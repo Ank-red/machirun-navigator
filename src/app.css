@@ -1,0 +1,46 @@
+:root {
+  --font:
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic",
+    "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --font-mono:
+    ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  min-block-size: 100%;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+/* BeerCSS reset.css の角丸伝播を抑止 */
+:where(article, dialog)
+  > :where(div, p, ul, ol, nav, section, form, header, footer) {
+  border-radius: 0;
+}
+
+/* 狭幅コンテナでフローティングラベルが右端からはみ出すのを防止 */
+.field.label > label {
+  max-inline-size: calc(100% - 1.5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 円形ボタンのアクティブ時四角化を抑制 */
+:is(button, .button).circle:active,
+:is(button, .button).circle.active {
+  border-radius: 50% !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog {
+    transition: none !important;
+  }
+}
