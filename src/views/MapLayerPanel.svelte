@@ -30,6 +30,15 @@
 
   let uploadNotice = $state("");
   let tileUrlInput = $state("");
+  let expandedCategories = $state<Record<string, boolean>>(
+    Object.fromEntries(
+      categories.map((spec) => [spec.id, spec.defaultVisible]),
+    ),
+  );
+
+  function toggleCategoryExpanded(id: string): void {
+    expandedCategories[id] = !expandedCategories[id];
+  }
 
   function layersInCategory(category: LayerCategoryId) {
     return navState.layers.filter((l) => l.category === category);
@@ -103,9 +112,9 @@
 
   <div class="layer-groups">
     {#each categoryGroups as { spec, items } (spec.id)}
-      <details open={spec.defaultVisible}>
-        <summary class="cat-summary">
-          <label class="checkbox">
+      <section class="cat-group">
+        <div class="cat-header">
+          <label class="checkbox max cat-checkbox">
             <input
               type="checkbox"
               checked={isCategoryAnyVisible(spec.id)}
@@ -120,24 +129,35 @@
               {spec.label} ({items.length})
             </span>
           </label>
-        </summary>
-        <div class="layer-items">
-          {#each items as layer (layer.id)}
-            <label class="checkbox layer-row">
-              <input
-                type="checkbox"
-                checked={layer.visible}
-                onchange={() => toggleLayerVisible(layer.id)}
-              />
-              <span>
-                <span class="color-dot" style={`background:${layer.color}`}
-                ></span>
-                {layer.label} ({layer.features.length})
-              </span>
-            </label>
-          {/each}
+          <button
+            type="button"
+            class="circle transparent small"
+            aria-expanded={Boolean(expandedCategories[spec.id])}
+            aria-label={`${spec.label}のレイヤーを${expandedCategories[spec.id] ? "折りたたむ" : "展開する"}`}
+            onclick={() => toggleCategoryExpanded(spec.id)}
+          >
+            <i>{expandedCategories[spec.id] ? "expand_less" : "expand_more"}</i>
+          </button>
         </div>
-      </details>
+        {#if expandedCategories[spec.id]}
+          <div class="layer-items">
+            {#each items as layer (layer.id)}
+              <label class="checkbox layer-row">
+                <input
+                  type="checkbox"
+                  checked={layer.visible}
+                  onchange={() => toggleLayerVisible(layer.id)}
+                />
+                <span>
+                  <span class="color-dot" style={`background:${layer.color}`}
+                  ></span>
+                  {layer.label} ({layer.features.length})
+                </span>
+              </label>
+            {/each}
+          </div>
+        {/if}
+      </section>
     {/each}
   </div>
 
@@ -218,10 +238,24 @@
     overflow-y: auto;
   }
 
+  .panel-card > :global(*) {
+    flex-shrink: 0;
+  }
+
   .hit-list {
+    display: block;
+    flex: 0 0 auto;
     max-block-size: 160px;
     overflow-y: auto;
     border-radius: 0.5rem;
+    padding: 0;
+    margin: 0;
+  }
+
+  .hit-list li {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
 
   .hit-button {
@@ -235,10 +269,16 @@
     gap: 0.4rem;
   }
 
-  .cat-summary {
-    cursor: pointer;
+  .cat-header {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding-block: 0.15rem;
+  }
+
+  .cat-checkbox {
     font-weight: 600;
-    padding-block: 0.25rem;
+    min-inline-size: 0;
   }
 
   .layer-items {
