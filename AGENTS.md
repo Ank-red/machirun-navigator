@@ -2,7 +2,7 @@
 
 ## リポジトリ概要
 
-- 種別: Private（`"private": true` / `"license": "UNLICENSED"`）
+- 種別: Public（`"private": true` / `"license": "GPL-3.0-only"`）
 - 技術スタック: Bun + Vite + Svelte 5 + BeerCSS v5 + `@ankred/toolkit-ui`
 - 主目的: VRChat ワールド「町林市」のローカルマップ・バス路線・施設 GeoJSON レイヤー閲覧アプリ
 

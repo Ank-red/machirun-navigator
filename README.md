@@ -1,6 +1,6 @@
 # Machirun Navigator
 
-VRChat ワールド「町林市」のローカルマップ・バス路線・施設 GeoJSON レイヤーを閲覧するための Private 開発用ビューアです。
+VRChat ワールド「町林市」のローカルマップ・バス路線・施設 GeoJSON レイヤーを閲覧するための公開ビューアです。
 
 ## 主な機能
 
@@ -33,4 +33,4 @@ bun run build
 
 ## データ保護ポリシー
 
-本リポジトリは Private (`UNLICENSED`) です。`layers/*.json` および `public/local-map/` 配下のローカルテストデータは絶対にコミット・プッシュしないでください。
+本リポジトリのソースコードは `GPL-3.0-only` です。ただし、`layers/*.json` および `public/local-map/` 配下のローカルテストデータは絶対にコミット・プッシュしないでください。

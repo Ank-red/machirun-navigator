@@ -13,7 +13,15 @@
       "misskey": "https://misskey.io/@Ankred"
     }
   },
-  "license": "UNLICENSED",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/Ank-red/machirun-navigator",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ank-red/machirun-navigator.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ank-red/machirun-navigator/issues"
+  },
   "scripts": {
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
