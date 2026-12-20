@@ -67,7 +67,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAwMDAwMDAwMDAwMDAwMDAKUldTMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVBNUI5N0EzQkZEMDMyNEMKUldSTU10Qy9vNWRiV3YzKzVyUjh2aTEwZFhSYmVKVWdycTFhWTlrUW11SkhDWHVVZG9zcHdjNk0K",
       "endpoints": [
         "https://github.com/Ank-red/machirun-navigator/releases/latest/download/latest.json"
       ],
