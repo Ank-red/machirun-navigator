@@ -1,375 +1,211 @@
-<!-- Canvas マップ描画・パン/ズーム操作・地物ヒットテスト・サイドパネル統合ビュー -->
+<!-- @ankred/toolkit-machirun 統合マップ・レイヤー・オルソ調整・経路探索・Tauri 連携ビュー -->
 <script lang="ts">
-  import { onMount } from "svelte";
   import {
-    computeLayersBounds,
-    fitBoundsToCamera,
-    hitTestFeatures,
-    type MapCamera,
-    panCameraBy,
-    projectToScreen,
-    zoomCameraAt,
-  } from "../core/geoProjection.ts";
-  import type { MapFeature } from "../core/types.ts";
+    MapCanvas,
+    MapFeatureSheet,
+    MapLayerPanel,
+    MapRoutePanel,
+  } from "@ankred/toolkit-machirun/svelte";
+  import { IS_TAURI } from "../core/platform.ts";
   import {
+    addLocalGeoJsonFiles,
+    assignRouteEndpointFromHit,
+    clearActiveRoute,
+    fitAllVisibleLayers,
+    focusRouteStep,
+    getDataSourceOptions,
+    loadManifestFromUrl,
     navState,
-    requestFitToLayers,
+    pickAndLoadLocalMapFolder,
+    runRouteSearch,
+    setLayerVisible,
+    switchDataSource,
+    updateMapBackground,
   } from "../states/navigatorState.svelte.ts";
-  import MapDetailCard from "./MapDetailCard.svelte";
-  import MapLayerPanel from "./MapLayerPanel.svelte";
+  import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
+  import OrthoAdjustCard from "./OrthoAdjustCard.svelte";
 
-  let canvasEl: HTMLCanvasElement | undefined = $state();
-  let stageEl: HTMLElement | undefined = $state();
-  let viewWidth = $state(800);
-  let viewHeight = $state(560);
   let panelOpen = $state(true);
+  let uploadNotice = $state("");
+  let activePanelTab = $state<"layers" | "route" | "desktop">("layers");
 
-  let camera: MapCamera = $state({
-    centerLon: 135.99,
-    centerLat: 36.0,
-    pixelsPerLonDeg: 18000,
-  });
+  const dataSourceOptions = $derived(getDataSourceOptions());
 
-  let dragging = false;
-  let movedDistance = 0;
-  let lastPointer = { x: 0, y: 0 };
-  let overlayImage: HTMLImageElement | null = null;
-  let loadedOverlayUrl = "";
-
-  function syncOverlayImage(): void {
-    const cfg = navState.tileConfig;
-    if (!cfg || cfg.kind !== "image") {
-      overlayImage = null;
-      loadedOverlayUrl = "";
-      return;
-    }
-    if (cfg.url === loadedOverlayUrl) return;
-    loadedOverlayUrl = cfg.url;
-    const img = new Image();
-    img.onload = () => {
-      overlayImage = img;
-      draw();
-    };
-    img.src = cfg.url;
+  async function handleGeoJsonUpload(ev: Event): Promise<void> {
+    const input = ev.currentTarget as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+    const count = await addLocalGeoJsonFiles(input.files);
+    uploadNotice = `${count} 件のローカルレイヤーを追加しました。`;
+    input.value = "";
   }
 
-  function fitAll(): void {
-    const visibleLayers = navState.layers.filter((l) => l.visible);
-    const target = visibleLayers.length > 0 ? visibleLayers : navState.layers;
-    const bounds = computeLayersBounds(target);
-    camera = fitBoundsToCamera(bounds, viewWidth, viewHeight, 44);
+  function handleZoomDelta(delta: number): void {
+    navState.mapZoom = Math.max(1, Math.min(20, navState.mapZoom + delta));
   }
-
-  function drawGrid(ctx: CanvasRenderingContext2D, isDark: boolean): void {
-    const step =
-      camera.pixelsPerLonDeg > 80000
-        ? 0.001
-        : camera.pixelsPerLonDeg > 25000
-          ? 0.005
-          : 0.01;
-
-    ctx.save();
-    ctx.strokeStyle = isDark
-      ? "rgba(255, 255, 255, 0.08)"
-      : "rgba(0, 0, 0, 0.08)";
-    ctx.fillStyle = isDark
-      ? "rgba(255, 255, 255, 0.45)"
-      : "rgba(0, 0, 0, 0.45)";
-    ctx.lineWidth = 1;
-    ctx.font = "11px monospace";
-
-    const halfLon = viewWidth / 2 / camera.pixelsPerLonDeg;
-    const cosLat = Math.max(0.1, Math.cos((camera.centerLat * Math.PI) / 180));
-    const halfLat = (viewHeight / 2 / camera.pixelsPerLonDeg) * cosLat;
-
-    const startLon = Math.floor((camera.centerLon - halfLon) / step) * step;
-    const endLon = camera.centerLon + halfLon;
-    for (let lon = startLon; lon <= endLon; lon += step) {
-      const p = projectToScreen(
-        [lon, camera.centerLat],
-        camera,
-        viewWidth,
-        viewHeight,
-      );
-      ctx.beginPath();
-      ctx.moveTo(p.x, 0);
-      ctx.lineTo(p.x, viewHeight);
-      ctx.stroke();
-      ctx.fillText(lon.toFixed(3), p.x + 4, viewHeight - 8);
-    }
-
-    const startLat = Math.floor((camera.centerLat - halfLat) / step) * step;
-    const endLat = camera.centerLat + halfLat;
-    for (let lat = startLat; lat <= endLat; lat += step) {
-      const p = projectToScreen(
-        [camera.centerLon, lat],
-        camera,
-        viewWidth,
-        viewHeight,
-      );
-      ctx.beginPath();
-      ctx.moveTo(0, p.y);
-      ctx.lineTo(viewWidth, p.y);
-      ctx.stroke();
-      ctx.fillText(lat.toFixed(3), 6, p.y - 4);
-    }
-    ctx.restore();
-  }
-
-  function drawFeature(
-    ctx: CanvasRenderingContext2D,
-    feature: MapFeature,
-    color: string,
-    isSelected: boolean,
-    isDark: boolean,
-  ): void {
-    const g = feature.geometry;
-    if (g.type === "LineString" || g.type === "MultiLineString") {
-      const lines = g.type === "LineString" ? [g.coordinates] : g.coordinates;
-      ctx.save();
-      ctx.strokeStyle = isSelected ? "#ffeb3b" : color;
-      ctx.lineWidth = isSelected ? 6 : 3.2;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      for (const line of lines) {
-        if (line.length < 2) continue;
-        ctx.beginPath();
-        const first = projectToScreen(line[0]!, camera, viewWidth, viewHeight);
-        ctx.moveTo(first.x, first.y);
-        for (let i = 1; i < line.length; i += 1) {
-          const pt = projectToScreen(line[i]!, camera, viewWidth, viewHeight);
-          ctx.lineTo(pt.x, pt.y);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else if (g.type === "Polygon") {
-      ctx.save();
-      ctx.fillStyle = `${color}33`;
-      ctx.strokeStyle = isSelected ? "#ffeb3b" : color;
-      ctx.lineWidth = isSelected ? 3 : 1.8;
-      for (const ring of g.coordinates) {
-        if (ring.length < 3) continue;
-        ctx.beginPath();
-        const first = projectToScreen(ring[0]!, camera, viewWidth, viewHeight);
-        ctx.moveTo(first.x, first.y);
-        for (let i = 1; i < ring.length; i += 1) {
-          const pt = projectToScreen(ring[i]!, camera, viewWidth, viewHeight);
-          ctx.lineTo(pt.x, pt.y);
-        }
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else {
-      const pt = projectToScreen(g.coordinates, camera, viewWidth, viewHeight);
-      if (
-        pt.x < -30 ||
-        pt.x > viewWidth + 30 ||
-        pt.y < -30 ||
-        pt.y > viewHeight + 30
-      ) {
-        return;
-      }
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, isSelected ? 8 : 5.5, 0, Math.PI * 2);
-      ctx.fillStyle = isSelected ? "#ffeb3b" : color;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = isDark ? "#121316" : "#ffffff";
-      ctx.stroke();
-
-      if (isSelected || camera.pixelsPerLonDeg > 32000) {
-        ctx.font = isSelected ? "bold 12px sans-serif" : "11px sans-serif";
-        ctx.fillStyle = isDark ? "#f5f5f5" : "#1a1a1a";
-        ctx.fillText(feature.label, pt.x + 9, pt.y + 4);
-      }
-      ctx.restore();
-    }
-  }
-
-  function draw(): void {
-    const canvas = canvasEl;
-    if (!canvas) return;
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-    canvas.width = Math.round(viewWidth * dpr);
-    canvas.height = Math.round(viewHeight * dpr);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const isDark = navState.themeResolved === "dark";
-    ctx.fillStyle = isDark ? "#16191f" : "#eef2f6";
-    ctx.fillRect(0, 0, viewWidth, viewHeight);
-
-    const cfg = navState.tileConfig;
-    if (cfg?.kind === "image" && overlayImage) {
-      const tl = projectToScreen(
-        [cfg.bounds.minLon, cfg.bounds.maxLat],
-        camera,
-        viewWidth,
-        viewHeight,
-      );
-      const br = projectToScreen(
-        [cfg.bounds.maxLon, cfg.bounds.minLat],
-        camera,
-        viewWidth,
-        viewHeight,
-      );
-      ctx.save();
-      ctx.globalAlpha = navState.tileOpacity;
-      ctx.drawImage(overlayImage, tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-      ctx.restore();
-    }
-
-    if (navState.showGrid) {
-      drawGrid(ctx, isDark);
-    }
-
-    const selectedId = navState.selected?.feature.id ?? "";
-    // 路線・ポリゴンを先に描画し、その上にポイントを載せる
-    for (const layer of navState.layers) {
-      if (!layer.visible) continue;
-      for (const f of layer.features) {
-        if (f.geometry.type !== "Point") {
-          drawFeature(ctx, f, layer.color, f.id === selectedId, isDark);
-        }
-      }
-    }
-    for (const layer of navState.layers) {
-      if (!layer.visible) continue;
-      for (const f of layer.features) {
-        if (f.geometry.type === "Point") {
-          drawFeature(ctx, f, layer.color, f.id === selectedId, isDark);
-        }
-      }
-    }
-  }
-
-  function handlePointerDown(ev: PointerEvent): void {
-    dragging = true;
-    movedDistance = 0;
-    lastPointer = { x: ev.clientX, y: ev.clientY };
-    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-  }
-
-  function handlePointerMove(ev: PointerEvent): void {
-    if (!dragging) return;
-    const dx = ev.clientX - lastPointer.x;
-    const dy = ev.clientY - lastPointer.y;
-    movedDistance += Math.hypot(dx, dy);
-    lastPointer = { x: ev.clientX, y: ev.clientY };
-    camera = panCameraBy(camera, dx, dy);
-  }
-
-  function handlePointerUp(ev: PointerEvent): void {
-    if (!dragging) return;
-    dragging = false;
-    if (movedDistance < 6 && canvasEl) {
-      const rect = canvasEl.getBoundingClientRect();
-      const pt = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-      const hit = hitTestFeatures(
-        pt,
-        navState.layers,
-        camera,
-        viewWidth,
-        viewHeight,
-      );
-      if (hit) {
-        navState.selected = {
-          layerId: hit.layer.id,
-          layerLabel: hit.layer.label,
-          category: hit.layer.category,
-          feature: hit.feature,
-        };
-      } else {
-        navState.selected = null;
-      }
-    }
-  }
-
-  function handleWheel(ev: WheelEvent): void {
-    ev.preventDefault();
-    if (!canvasEl) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const anchor = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-    const factor = ev.deltaY < 0 ? 1.18 : 1 / 1.18;
-    camera = zoomCameraAt(camera, anchor, factor, viewWidth, viewHeight);
-  }
-
-  function focusSelectedFeature(): void {
-    const sel = navState.selected;
-    if (!sel) return;
-    const g = sel.feature.geometry;
-    const coord =
-      g.type === "Point"
-        ? g.coordinates
-        : g.type === "LineString"
-          ? g.coordinates[Math.floor(g.coordinates.length / 2)]
-          : g.coordinates[0]?.[0];
-    if (!coord) return;
-    camera = {
-      centerLon: coord[0],
-      centerLat: coord[1],
-      pixelsPerLonDeg: Math.max(camera.pixelsPerLonDeg, 45000),
-    };
-  }
-
-  onMount(() => {
-    const el = stageEl;
-    if (!el) return;
-    const observer = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (!rect) return;
-      viewWidth = Math.max(240, Math.round(rect.width));
-      viewHeight = Math.max(320, Math.round(rect.height));
-      draw();
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  });
-
-  $effect(() => {
-    // 状態変更を購読して再描画
-    void navState.layers.map((l) => `${l.id}:${l.visible}`);
-    void navState.selected;
-    void navState.showGrid;
-    void navState.tileOpacity;
-    void navState.tileConfig;
-    void navState.themeResolved;
-    void camera;
-    void viewWidth;
-    void viewHeight;
-    syncOverlayImage();
-    draw();
-  });
-
-  $effect(() => {
-    if (navState.fitRequestId > 0) {
-      fitAll();
-    }
-  });
 </script>
 
 <div class={["map-layout", !panelOpen && "panel-collapsed"]}>
   {#if panelOpen}
     <aside class="panel-column">
-      <MapLayerPanel onSelectFeature={focusSelectedFeature} />
+      <div class="panel-tabs" role="tablist" aria-label="マップ操作パネル切替">
+        <button
+          type="button"
+          class={[
+            "small max",
+            activePanelTab === "layers" ? "primary" : "border",
+          ]}
+          onclick={() => (activePanelTab = "layers")}
+        >
+          <i>layers</i>
+          <span>レイヤー</span>
+        </button>
+        <button
+          type="button"
+          class={[
+            "small max",
+            activePanelTab === "route" ? "primary" : "border",
+          ]}
+          onclick={() => (activePanelTab = "route")}
+        >
+          <i>route</i>
+          <span>経路</span>
+        </button>
+        {#if IS_TAURI}
+          <button
+            type="button"
+            class={[
+              "small max",
+              activePanelTab === "desktop" ? "primary" : "border",
+            ]}
+            onclick={() => (activePanelTab = "desktop")}
+          >
+            <i>settings_input_antenna</i>
+            <span>連携</span>
+          </button>
+        {/if}
+      </div>
+
+      {#if navState.errorMessage}
+        <div class="error-container padding round small-text">
+          {navState.errorMessage}
+        </div>
+      {/if}
+
+      {#if navState.noticeMessage}
+        <div class="surface-container-high padding round small-text">
+          {navState.noticeMessage}
+        </div>
+      {/if}
+
+      {#if activePanelTab === "layers"}
+        <MapLayerPanel
+          layers={navState.layers}
+          background={navState.background}
+          bind:searchQuery={navState.layerSearchQuery}
+          {dataSourceOptions}
+          activeDataSourceId={navState.activeSourceId}
+          onToggleLayer={setLayerVisible}
+          onBackgroundChange={updateMapBackground}
+          onDataSourceChange={(id) => void switchDataSource(id)}
+        />
+
+        {#if navState.activeSourceId === "remote"}
+          <article class="border no-elevate source-card">
+            <h6 class="small">リモートマニフェスト配信</h6>
+            <div class="field label border small">
+              <input
+                id="nav-remote-manifest-url"
+                type="url"
+                bind:value={navState.customRemoteManifestUrl}
+                placeholder="https://example.com/map/manifest.json"
+              />
+              <label for="nav-remote-manifest-url"
+                >manifest.json URL (HTTPS)</label
+              >
+            </div>
+            <button
+              type="button"
+              class="small responsive"
+              onclick={() =>
+                void loadManifestFromUrl(
+                  navState.customRemoteManifestUrl,
+                  "remote",
+                )}
+            >
+              <i>cloud_download</i>
+              <span>リモート地図を読み込む</span>
+            </button>
+          </article>
+        {/if}
+
+        <article class="border no-elevate source-card">
+          <div class="row wrap">
+            <label class="button small border">
+              <i>upload_file</i>
+              <span>GeoJSON 追加</span>
+              <input
+                type="file"
+                accept=".json,.geojson"
+                multiple
+                hidden
+                onchange={handleGeoJsonUpload}
+              />
+            </label>
+            {#if IS_TAURI}
+              <button
+                type="button"
+                class="small border"
+                onclick={() => void pickAndLoadLocalMapFolder()}
+              >
+                <i>folder_open</i>
+                <span>ローカルフォルダ読込</span>
+              </button>
+            {/if}
+          </div>
+          {#if IS_TAURI && navState.localFolderPath}
+            <p class="small-text muted no-margin path-text">
+              読込元: {navState.localFolderPath}
+            </p>
+          {/if}
+          {#if uploadNotice}
+            <p class="small-text primary-text no-margin">{uploadNotice}</p>
+          {/if}
+        </article>
+
+        <OrthoAdjustCard />
+      {:else if activePanelTab === "route"}
+        <MapRoutePanel
+          nodes={navState.routeEndpoints}
+          bind:startId={navState.routeStartId}
+          bind:goalId={navState.routeGoalId}
+          routePlan={navState.routePlan}
+          progress={navState.routeProgress}
+          onFindRoute={runRouteSearch}
+          onClearRoute={clearActiveRoute}
+          onSelectStep={focusRouteStep}
+        />
+        <p class="small-text muted no-margin padding-inline">
+          探索対象エッジ数: {navState.roadEdgeCount}（地図上の施設を選択して出発地・目的地に指定できます）
+        </p>
+      {:else if IS_TAURI}
+        <DesktopSettingsCard />
+      {/if}
     </aside>
   {/if}
 
-  <section class="map-stage surface-container-low" bind:this={stageEl}>
-    <canvas
-      bind:this={canvasEl}
-      class="map-canvas"
-      onpointerdown={handlePointerDown}
-      onpointermove={handlePointerMove}
-      onpointerup={handlePointerUp}
-      onpointercancel={handlePointerUp}
-      onwheel={handleWheel}
-    ></canvas>
+  <section class="map-stage surface-container-low">
+    <MapCanvas
+      layers={navState.layers}
+      background={navState.background}
+      coordinateTransform={navState.coordinateTransform}
+      bind:center={navState.mapCenter}
+      bind:zoom={navState.mapZoom}
+      selectedFeature={navState.selectedHit?.feature ?? null}
+      routePlan={navState.routePlan}
+      position={navState.currentPosition}
+      onSelectFeature={(hit) => (navState.selectedHit = hit)}
+      ariaLabel="町林市インタラクティブ地図"
+    />
 
     <div class="map-toolbar">
       <button
@@ -386,14 +222,7 @@
         class="circle small surface-container-high"
         title="拡大"
         aria-label="拡大"
-        onclick={() =>
-          (camera = zoomCameraAt(
-            camera,
-            { x: viewWidth / 2, y: viewHeight / 2 },
-            1.3,
-            viewWidth,
-            viewHeight,
-          ))}
+        onclick={() => handleZoomDelta(1)}
       >
         <i>add</i>
       </button>
@@ -402,14 +231,7 @@
         class="circle small surface-container-high"
         title="縮小"
         aria-label="縮小"
-        onclick={() =>
-          (camera = zoomCameraAt(
-            camera,
-            { x: viewWidth / 2, y: viewHeight / 2 },
-            1 / 1.3,
-            viewWidth,
-            viewHeight,
-          ))}
+        onclick={() => handleZoomDelta(-1)}
       >
         <i>remove</i>
       </button>
@@ -418,17 +240,25 @@
         class="circle small surface-container-high"
         title="全体表示"
         aria-label="全体表示"
-        onclick={requestFitToLayers}
+        onclick={fitAllVisibleLayers}
       >
         <i>fit_screen</i>
       </button>
     </div>
 
-    {#if navState.selected}
+    {#if navState.selectedHit}
       <div class="detail-overlay">
-        <MapDetailCard
-          selected={navState.selected}
-          onClose={() => (navState.selected = null)}
+        <MapFeatureSheet
+          hit={navState.selectedHit}
+          onClose={() => (navState.selectedHit = null)}
+          onSetRouteStart={(hit) => {
+            assignRouteEndpointFromHit(hit, "start");
+            activePanelTab = "route";
+          }}
+          onSetRouteGoal={(hit) => {
+            assignRouteEndpointFromHit(hit, "goal");
+            activePanelTab = "route";
+          }}
         />
       </div>
     {/if}
@@ -445,7 +275,7 @@
 <style>
   .map-layout {
     display: grid;
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+    grid-template-columns: minmax(290px, 360px) minmax(0, 1fr);
     gap: 0.75rem;
     align-items: start;
   }
@@ -455,7 +285,34 @@
   }
 
   .panel-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
     min-inline-size: 0;
+    max-block-size: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    padding-inline-end: 0.15rem;
+  }
+
+  .panel-tabs {
+    display: flex;
+    gap: 0.35rem;
+  }
+
+  .panel-tabs button {
+    margin: 0;
+  }
+
+  .source-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0.8rem;
+  }
+
+  .path-text {
+    overflow-wrap: anywhere;
   }
 
   .map-stage {
@@ -463,22 +320,10 @@
     min-inline-size: 0;
     inline-size: 100%;
     block-size: calc(100dvh - 5.5rem);
-    min-block-size: 420px;
+    min-block-size: 440px;
     border-radius: 1rem;
     overflow: hidden;
     border: 1px solid var(--outline-variant);
-  }
-
-  .map-canvas {
-    display: block;
-    inline-size: 100%;
-    block-size: 100%;
-    touch-action: none;
-    cursor: grab;
-  }
-
-  .map-canvas:active {
-    cursor: grabbing;
   }
 
   .map-toolbar {
@@ -488,13 +333,17 @@
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+    z-index: 5;
   }
 
   .detail-overlay {
     position: absolute;
     left: 0.75rem;
     bottom: 0.75rem;
-    max-inline-size: min(340px, calc(100% - 1.5rem));
+    max-inline-size: min(360px, calc(100% - 1.5rem));
+    max-block-size: 45%;
+    overflow-y: auto;
+    z-index: 5;
   }
 
   .status-chip {
@@ -507,11 +356,24 @@
     padding: 0.35rem 0.75rem;
     border-radius: 999px;
     font-size: 0.85rem;
+    z-index: 5;
   }
 
-  @media (max-width: 820px) {
+  .muted {
+    opacity: 0.78;
+  }
+
+  .padding-inline {
+    padding-inline: 0.25rem;
+  }
+
+  @media (max-width: 860px) {
     .map-layout {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel-column {
+      max-block-size: none;
     }
 
     .map-stage {

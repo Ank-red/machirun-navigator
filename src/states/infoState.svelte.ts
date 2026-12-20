@@ -1,0 +1,141 @@
+/** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は IS_TAURI のみ） */
+
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { buildReleaseSections } from "../core/changelog.ts";
+import type { ReleaseSection } from "../core/changelog.ts";
+import { IS_TAURI } from "../core/platform.ts";
+import type {
+  LicenseAttribution,
+  UpdateChannel,
+  UpdateCheckSummary,
+  UpdateProgressEvent,
+} from "../core/types.ts";
+import { UpdaterService } from "../core/updater.ts";
+
+const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
+  {
+    name: "Machirun Navigator",
+    license: "GPL-3.0-only",
+    description:
+      "VRChat ワールド「町林市」向けのマップ・路線・経路探索・施設レイヤー閲覧アプリ。",
+    url: "https://github.com/Ank-red/machirun-navigator",
+  },
+  {
+    name: "@ankred/toolkit-machirun",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description: "共通地図描画・座標変換・経路探索・E2EE テレメトリ基盤。",
+    url: "https://github.com/Ank-red/toolkit-machirun",
+  },
+  {
+    name: "Tauri v2 / Svelte 5 / BeerCSS",
+    license: "MIT / Apache-2.0",
+    description: "デスクトップアプリ基盤およびリアクティブ UI フレームワーク。",
+    url: "https://v2.tauri.app/",
+  },
+];
+
+/** 情報タブの状態管理クラス */
+export class InfoState {
+  readonly title = __APP_TITLE__;
+  readonly version = __APP_VERSION__;
+  readonly description = __APP_DESCRIPTION__;
+  readonly license =
+    typeof __APP_LICENSE__ === "string" ? __APP_LICENSE__ : "GPL-3.0-only";
+  readonly authorName = __APP_AUTHOR_NAME__;
+  readonly authorUrl = __APP_AUTHOR_URL__;
+  readonly repositoryUrl = __APP_REPOSITORY_URL__;
+  readonly issuesUrl: string;
+  readonly homepageUrl = __APP_HOMEPAGE__;
+  readonly readmeHtml =
+    typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
+  readonly licenseAttributions = LICENSE_ATTRIBUTIONS;
+  readonly sections: ReleaseSection[];
+
+  readonly channelOptions: ReadonlyArray<{
+    readonly value: UpdateChannel;
+    readonly label: string;
+  }> = [
+    { value: "stable", label: "安定版" },
+    { value: "pre-release", label: "プレリリース" },
+  ];
+
+  updateChannel = $state<UpdateChannel>(UpdaterService.getChannel());
+  isCheckingUpdate = $state(false);
+  updateStatusMessage = $state("");
+  updateErrorMessage = $state("");
+
+  constructor() {
+    this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
+    this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
+  }
+
+  formatDownloadBytes(progress: UpdateProgressEvent | null): string {
+    if (!progress) return "";
+    const dl = UpdaterService.formatBytes(progress.downloadedBytes);
+    if (progress.totalBytes && progress.totalBytes > 0) {
+      return `${dl} / ${UpdaterService.formatBytes(progress.totalBytes)}`;
+    }
+    return dl;
+  }
+
+  async openExternalUrl(url: string): Promise<void> {
+    const trimmed = url.trim();
+    if (!trimmed) return;
+    if (IS_TAURI) {
+      try {
+        await openUrl(trimmed);
+        return;
+      } catch {
+        // フォールバック
+      }
+    }
+    window.open(trimmed, "_blank", "noopener,noreferrer");
+  }
+
+  async changeChannel(
+    nextChannel: UpdateChannel,
+    onResult: (summary: UpdateCheckSummary) => void,
+    isUpdating: boolean,
+  ): Promise<void> {
+    if (!IS_TAURI) return;
+    this.updateChannel = nextChannel;
+    UpdaterService.setChannel(nextChannel);
+    onResult({ sameMajor: null, majorUpgrade: null });
+    this.updateStatusMessage = "";
+    this.updateErrorMessage = "";
+    await this.checkUpdate(onResult, isUpdating);
+  }
+
+  async checkUpdate(
+    onResult: (summary: UpdateCheckSummary) => void,
+    isUpdating: boolean,
+  ): Promise<void> {
+    if (!IS_TAURI || this.isCheckingUpdate || isUpdating) return;
+    this.isCheckingUpdate = true;
+    this.updateStatusMessage = "";
+    this.updateErrorMessage = "";
+    try {
+      const summary = await UpdaterService.checkAllUpdates(
+        this.updateChannel,
+        true,
+      );
+      onResult(summary);
+      if (!summary.sameMajor) {
+        const notice = UpdaterService.getLastCheckNotice();
+        if (notice) {
+          this.updateStatusMessage = notice;
+        } else if (summary.majorUpgrade) {
+          const currentMajor = this.version.split(".")[0] || "1";
+          this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は現在の v${currentMajor} 系で最新です（下に大型アップデートの案内があります）。`;
+        } else {
+          this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は最新です。`;
+        }
+      }
+    } catch (err) {
+      this.updateErrorMessage =
+        err instanceof Error ? err.message : String(err);
+    } finally {
+      this.isCheckingUpdate = false;
+    }
+  }
+}

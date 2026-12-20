@@ -1,18 +1,28 @@
-<!-- アプリ全体のシェル（ヘッダー・タブ切替・初回マニフェスト読込） -->
+<!-- アプリ全体のシェル（ヘッダー・タブ切替・初回マニフェスト読込・Tauri 専用更新通知） -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { IS_TAURI } from "./core/platform.ts";
+  import {
+    applyDesktopUpdate,
+    desktopState,
+    initializeDesktopServices,
+  } from "./states/desktopState.svelte.ts";
   import {
     cycleNavigatorTheme,
     getNavigatorThemeIcon,
     getNavigatorThemeLabel,
-    loadManifestLayers,
+    loadManifestFromUrl,
     navState,
   } from "./states/navigatorState.svelte.ts";
-  import GuideView from "./views/Guide.svelte";
+  import InfoView from "./views/Info.svelte";
   import MapView from "./views/Map.svelte";
 
   onMount(() => {
-    void loadManifestLayers();
+    void loadManifestFromUrl();
+    if (IS_TAURI) {
+      return initializeDesktopServices();
+    }
+    return undefined;
   });
 </script>
 
@@ -20,6 +30,24 @@
   <nav class="wrap-safe">
     <i class="primary-text">map</i>
     <h6 class="max app-title">{__APP_TITLE__}</h6>
+
+    {#if IS_TAURI && desktopState.availableUpdate}
+      <button
+        type="button"
+        class="primary small"
+        disabled={desktopState.isUpdating}
+        onclick={() => void applyDesktopUpdate("same-major")}
+        title={`最新バージョン v${desktopState.availableUpdate.version} が利用可能です`}
+      >
+        <i>system_update_alt</i>
+        <span>
+          {desktopState.isUpdating
+            ? `更新中 (${desktopState.updateProgress}%)`
+            : `v${desktopState.availableUpdate.version} に更新`}
+        </span>
+      </button>
+    {/if}
+
     <div class="tabs app-tabs" role="tablist" aria-label="表示切替">
       <button
         type="button"
@@ -31,13 +59,14 @@
       </button>
       <button
         type="button"
-        class={["transparent", navState.activeTab === "guide" && "active"]}
-        onclick={() => (navState.activeTab = "guide")}
+        class={["transparent", navState.activeTab === "info" && "active"]}
+        onclick={() => (navState.activeTab = "info")}
       >
-        <i>menu_book</i>
-        <span>ガイド</span>
+        <i>info</i>
+        <span>情報</span>
       </button>
     </div>
+
     <button
       type="button"
       class="circle transparent"
@@ -54,7 +83,7 @@
   {#if navState.activeTab === "map"}
     <MapView />
   {:else}
-    <GuideView />
+    <InfoView />
   {/if}
 </main>
 

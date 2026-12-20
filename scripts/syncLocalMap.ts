@@ -1,4 +1,4 @@
-/** ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期して manifest.json を生成する開発補助スクリプト */
+/** ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2 を生成する補助スクリプト */
 
 import {
   copyFileSync,
@@ -7,27 +7,23 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
+import { MAP_CATEGORY_SPECS } from "@ankred/toolkit-machirun/layers";
+import type {
+  MapLayerCategory,
+  MapLayerManifestEntry,
+  MapManifestV2,
+  MapTileManifestEntry,
+} from "@ankred/toolkit-machirun";
+import {
+  classifyLayerFileName,
+  formatLayerLabel,
+  pickLayerColor,
+} from "../src/core/layerCatalog.ts";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-interface ManifestLayerEntry {
-  fileName: string;
-  size: number;
-  featureCount: number;
-  updatedAt: string;
-}
-
-interface LocalMapManifest {
-  generatedAt: string;
-  sourceDir: string;
-  totalLayers: number;
-  layers: ManifestLayerEntry[];
-  tiles: unknown | null;
-}
 
 function hasForbiddenKeys(
   value: unknown,
@@ -55,7 +51,7 @@ function hasForbiddenKeys(
 }
 
 function safeParseJson(raw: string): unknown {
-  return JSON.parse(raw, (key, val) => {
+  return JSON.parse(raw, (key, val: unknown) => {
     if (FORBIDDEN_KEYS.has(key)) {
       return undefined;
     }
@@ -88,14 +84,12 @@ function main(): void {
 
   if (!existsSync(layersDir)) {
     console.warn(
-      "[sync:local-map] layers/ が見つかりません。空の manifest.json を出力して続行します。",
+      "[sync:local-map] layers/ が見つかりません。空の MapManifestV2 を出力して続行します。",
     );
-    const emptyManifest: LocalMapManifest = {
+    const emptyManifest: MapManifestV2 = {
+      schemaVersion: 2,
       generatedAt: new Date().toISOString(),
-      sourceDir: "layers",
-      totalLayers: 0,
       layers: [],
-      tiles: null,
     };
     writeFileSync(
       manifestPath,
@@ -105,20 +99,21 @@ function main(): void {
     return;
   }
 
-  // 既存コピーを掃除して最新構成に同期する
   rmSync(outLayersDir, { recursive: true, force: true });
   mkdirSync(outLayersDir, { recursive: true });
 
   const entries = readdirSync(layersDir, { withFileTypes: true })
     .filter(
       (entry) =>
-        entry.isFile() && extname(entry.name).toLowerCase() === ".json",
+        entry.isFile() &&
+        [".json", ".geojson"].includes(extname(entry.name).toLowerCase()),
     )
     .map((entry) => entry.name)
     .sort((a, b) => a.localeCompare(b, "ja"));
 
-  const manifestLayers: ManifestLayerEntry[] = [];
-  let tilesConfig: unknown | null = null;
+  const counts = new Map<MapLayerCategory, number>();
+  const manifestLayers: MapLayerManifestEntry[] = [];
+  let tiles: MapTileManifestEntry[] | undefined;
 
   for (const fileName of entries) {
     const safeName = basename(fileName);
@@ -143,33 +138,53 @@ function main(): void {
     }
 
     if (safeName.toLowerCase() === "tiles.json") {
-      tilesConfig = parsed;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        if (obj.kind === "xyz" && typeof obj.urlTemplate === "string") {
+          tiles = [
+            {
+              id: "local-xyz",
+              name: typeof obj.name === "string" ? obj.name : "XYZ タイル",
+              tileUrlTemplate: obj.urlTemplate,
+              minZoom: typeof obj.minZoom === "number" ? obj.minZoom : 0,
+              maxZoom: typeof obj.maxZoom === "number" ? obj.maxZoom : 18,
+            },
+          ];
+        }
+      }
       continue;
     }
 
     const destPath = join(outLayersDir, safeName);
     copyFileSync(srcPath, destPath);
-    const stat = statSync(srcPath);
+
+    const category = classifyLayerFileName(safeName);
+    const idx = counts.get(category) ?? 0;
+    counts.set(category, idx + 1);
+    const spec = MAP_CATEGORY_SPECS[category];
 
     manifestLayers.push({
-      fileName: safeName,
-      size: stat.size,
+      id: safeName,
+      name: formatLayerLabel(safeName),
+      category,
+      url: `/local-map/layers/${encodeURIComponent(safeName)}`,
+      color: pickLayerColor(category, idx),
+      zIndex: spec.zIndex,
+      defaultVisible: category === "shop" ? false : spec.defaultVisible,
       featureCount: extractFeatureCount(parsed),
-      updatedAt: stat.mtime.toISOString(),
     });
   }
 
-  const manifest: LocalMapManifest = {
+  const manifest: MapManifestV2 = {
+    schemaVersion: 2,
     generatedAt: new Date().toISOString(),
-    sourceDir: "layers",
-    totalLayers: manifestLayers.length,
     layers: manifestLayers,
-    tiles: tilesConfig,
+    ...(tiles ? { tiles } : {}),
   };
 
   writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
   console.log(
-    `[sync:local-map] ${manifestLayers.length} 件のレイヤーを public/local-map/ へ同期しました。`,
+    `[sync:local-map] ${manifestLayers.length} 件のレイヤーを MapManifestV2 として同期しました。`,
   );
 }
 
