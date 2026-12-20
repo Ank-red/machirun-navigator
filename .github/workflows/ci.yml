@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - prime
+      - develop
   pull_request:
     branches:
       - prime
@@ -25,9 +26,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify private repository safety
+      - name: Verify package metadata
         run: |
-          bun -e "const pkg = await Bun.file('package.json').json(); if (pkg.private !== true) throw new Error('private true is required'); if (pkg.license !== 'UNLICENSED') throw new Error('UNLICENSED is required');"
+          bun -e "const pkg = await Bun.file('package.json').json(); if (pkg.private !== true) throw new Error('private true is required'); if (pkg.license !== 'GPL-3.0-only') throw new Error('GPL-3.0-only is required');"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
