@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-site
 .svelte-check/
 .worktrees/
 context*.md
@@ -10,3 +11,5 @@ context*.md
 !.env.example
 /layers/
 /public/local-map/
+/src-tauri/target/
+/src-tauri/gen/schemas/

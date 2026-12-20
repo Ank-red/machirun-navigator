@@ -1,129 +1,144 @@
-/** GeoJSON・レイヤーカテゴリ・背景タイル・配信ソースの型定義 */
+/** アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用） */
 
-/** CRS84 座標ペア [経度(lon), 緯度(lat)] */
-export type LngLat = readonly [number, number];
+import type {
+  GeoBounds,
+  MapLayerCategory,
+  MapLayerSource,
+  WorldBounds2D,
+  WorldCoordinateTransform,
+  WorldPoint,
+} from "@ankred/toolkit-machirun";
 
-/** GeoJSON Point ジオメトリ */
-export interface GeoPoint {
-  type: "Point";
-  coordinates: LngLat;
+/** 地図データソース種別 */
+export type MapSourceKind = "local" | "remote" | "tauri-folder";
+
+/** 地図配信ソース設定 */
+export interface MapSourceProfile {
+  /** ソース種別 */
+  readonly kind: MapSourceKind;
+  /** UI 表示ラベル */
+  readonly label: string;
+  /** `manifest.json` 取得 URL（`tauri-folder` 時は空文字可） */
+  readonly manifestUrl: string;
+  /** ローカルフォルダ絶対パス（`tauri-folder` 時のみ使用） */
+  readonly folderPath?: string;
 }
 
-/** GeoJSON LineString ジオメトリ */
-export interface GeoLineString {
-  type: "LineString";
-  coordinates: LngLat[];
+/** オルソ画像背景の地理・ワールド境界スナップショット */
+export interface OrthoBoundsSnapshot {
+  /** 地理座標境界（度） */
+  readonly geoBounds: GeoBounds;
+  /** ワールド平面座標境界（メートル） */
+  readonly worldBounds: WorldBounds2D;
 }
 
-/** GeoJSON MultiLineString ジオメトリ */
-export interface GeoMultiLineString {
-  type: "MultiLineString";
-  coordinates: LngLat[][];
+/** 経路探索用エンドポイント候補一覧とワールド座標対応表 */
+export interface RouteEndpointCatalog {
+  /** UI 選択肢一覧 */
+  readonly options: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly category?: MapLayerCategory;
+  }>;
+  /** 候補 ID → ワールド座標の参照マップ */
+  readonly coordinates: Map<string, WorldPoint>;
 }
 
-/** GeoJSON Polygon ジオメトリ */
-export interface GeoPolygon {
-  type: "Polygon";
-  coordinates: LngLat[][];
+/** 地図レイヤー読み込み結果 */
+export interface LoadedMapDataset {
+  /** 読み込み済みレイヤー配列 */
+  readonly layers: MapLayerSource[];
+  /** 生成日時（ISO 8601） */
+  readonly generatedAt: string;
+  /** データバージョン（省略可） */
+  readonly dataVersion?: string;
+  /** 座標変換パラメータ */
+  readonly coordinateTransform: WorldCoordinateTransform;
+  /** マニフェスト定義または地物群から算出した全体地理境界 */
+  readonly bounds: GeoBounds;
+  /** マニフェストに含まれる背景タイル候補 */
+  readonly tilePresets: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly tileUrlTemplate: string;
+    readonly minZoom: number;
+    readonly maxZoom: number;
+    readonly bounds?: GeoBounds;
+    readonly tileSize?: number;
+  }>;
 }
 
-/** 対応する GeoJSON ジオメトリ共用体 */
-export type SupportedGeometry =
-  GeoPoint | GeoLineString | GeoMultiLineString | GeoPolygon;
-
-/** 検証済み GeoJSON 地物 */
-export interface MapFeature {
-  id: string;
-  geometry: SupportedGeometry;
-  properties: Record<string, string | number | boolean | null>;
-  label: string;
+/** OSC 受信設定 */
+export interface OscConfig {
+  /** バインド対象ループバックホスト（`127.0.0.1` / `localhost` / `::1`） */
+  readonly host: string;
+  /** UDP 受信ポート番号（1〜65535、既定 `9001`） */
+  readonly recvPort: number;
 }
 
-/** レイヤーカテゴリ識別子 */
-export type LayerCategoryId =
-  "bus-route" | "bus-stop" | "public" | "tourism" | "shop";
-
-/** カテゴリごとの宣言的表示仕様 */
-export interface LayerCategorySpec {
-  id: LayerCategoryId;
-  label: string;
-  icon: string;
-  color: string;
-  defaultVisible: boolean;
-  sortOrder: number;
+/** VRChat `/usercamera/Pose` 座標・姿勢 */
+export interface OscPose {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rx: number;
+  readonly ry: number;
+  readonly rz: number;
 }
 
-/** 読込済みレイヤー情報 */
-export interface MapLayer {
-  id: string;
-  fileName: string;
-  label: string;
-  category: LayerCategoryId;
-  color: string;
-  visible: boolean;
-  features: MapFeature[];
-  source: "manifest" | "local-upload";
+/** OSC 座標受信イベント */
+export interface OscPoseEvent {
+  readonly pose: OscPose;
+  readonly receivedAt: string;
 }
 
-/** 緯度経度バウンディングボックス */
-export interface GeoBounds {
-  minLon: number;
-  maxLon: number;
-  minLat: number;
-  maxLat: number;
+/** OSC 受信ステータス */
+export interface OscStatus {
+  readonly isListening: boolean;
+  readonly host: string;
+  readonly recvPort: number;
+  readonly latestPose: OscPose | null;
+  readonly lastReceivedAt: string | null;
 }
 
-/** XYZ タイル背景設定 */
-export interface XyzTileLayerConfig {
-  kind: "xyz";
-  name: string;
-  urlTemplate: string;
-  minZoom?: number;
-  maxZoom?: number;
-  opacity?: number;
+/** ビルド時注入される単一コミット情報 */
+export interface CommitEntry {
+  readonly hash: string;
+  readonly date: string;
+  readonly subject: string;
+  readonly versionTag?: string;
 }
 
-/** 単一オルソ画像背景設定 */
-export interface ImageOverlayTileConfig {
-  kind: "image";
-  name: string;
-  url: string;
-  bounds: GeoBounds;
-  opacity?: number;
+/** アップデート確認チャンネル種別 */
+export type UpdateChannel = "stable" | "pre-release";
+
+/** アップデート適用スコープ種別 */
+export type UpdateScope = "same-major" | "major";
+
+/** 検出済みアップデート情報 */
+export interface AvailableUpdateInfo {
+  readonly version: string;
+  readonly body: string;
+  readonly date: string | null;
 }
 
-/** 背景タイル設定（XYZ タイルまたは単一オルソ画像） */
-export type TileLayerConfig = XyzTileLayerConfig | ImageOverlayTileConfig;
-
-/** マップデータ配信ソース設定（ローカル / 将来のクラウド配信切替対応） */
-export interface MapSourceConfig {
-  kind: "local" | "remote";
-  label: string;
-  manifestUrl: string;
-  layersBaseUrl: string;
+/** 同一メジャー優先更新・大型アップデート確認サマリ */
+export interface UpdateCheckSummary {
+  readonly sameMajor: AvailableUpdateInfo | null;
+  readonly majorUpgrade: AvailableUpdateInfo | null;
 }
 
-/** local-map/manifest.json のエントリ */
-export interface ManifestLayerEntry {
-  fileName: string;
-  size: number;
-  featureCount: number;
-  updatedAt: string;
+/** ダウンロード進捗イベント */
+export interface UpdateProgressEvent {
+  readonly downloadedBytes: number;
+  readonly totalBytes: number | null;
+  readonly percent: number;
 }
 
-/** local-map/manifest.json 全体構造 */
-export interface LocalMapManifest {
-  generatedAt: string;
-  sourceDir: string;
-  totalLayers: number;
-  layers: ManifestLayerEntry[];
-  tiles: TileLayerConfig | null;
-}
-
-/** 選択中地物の参照情報 */
-export interface SelectedFeatureRef {
-  layerId: string;
-  layerLabel: string;
-  category: LayerCategoryId;
-  feature: MapFeature;
+/** サードパーティライセンス帰属表示エントリ */
+export interface LicenseAttribution {
+  readonly name: string;
+  readonly license: string;
+  readonly description: string;
+  readonly url: string;
 }
