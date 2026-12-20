@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Machirun Navigator">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1565c0" />
+      <stop offset="100%" stop-color="#00897b" />
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#bg)" />
+  <path
+    d="M52 78l48-18 56 20 48-18v116l-48 18-56-20-48 18z"
+    fill="rgba(255,255,255,0.22)"
+    stroke="#ffffff"
+    stroke-width="10"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M100 60v116M156 80v116"
+    stroke="#ffffff"
+    stroke-opacity="0.7"
+    stroke-width="8"
+  />
+  <path
+    d="M128 56c-22 0-40 17-40 38 0 28 40 72 40 72s40-44 40-72c0-21-18-38-40-38z"
+    fill="#ffffff"
+  />
+  <circle cx="128" cy="94" r="15" fill="#1565c0" />
+</svg>

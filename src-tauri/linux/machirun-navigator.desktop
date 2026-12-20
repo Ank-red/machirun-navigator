@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=まちるん ナビゲーター
+Name[en]=Machirun Navigator
+GenericName=町林市マップ・経路探索アプリ
+GenericName[en]=Town Map & Route Navigator
+Comment=VRChatワールド「町林市」向けのマップ・路線・経路探索・施設レイヤー閲覧アプリ
+Exec=machirun-navigator
+Icon=machirun-navigator
+Terminal=false
+Categories=Utility;
+StartupWMClass=machirun-navigator
