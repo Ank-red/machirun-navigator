@@ -1,16 +1,22 @@
-/** layerCatalog の自動分類・プロトタイプ汚染拒否・非有限座標拒否の単体テスト */
+/** layerCatalog アダプタと @ankred/toolkit-machirun/layers 統合の単体テスト */
 
 import { describe, expect, test } from "bun:test";
 import {
+  normalizeMapManifest,
+  parseSafeGeoJson,
+} from "@ankred/toolkit-machirun/layers";
+import {
   classifyLayerFileName,
+  createLegacyLayerMetaResolver,
+  enrichFeatureCollectionProperties,
   formatLayerLabel,
-  parseGeoJsonText,
 } from "../src/core/layerCatalog.ts";
 
 describe("layerCatalog", () => {
   test("ファイル名からカテゴリと日本語ラベルを自動分類する", () => {
     expect(classifyLayerFileName("BusRouteKamogai_1.json")).toBe("bus-route");
     expect(classifyLayerFileName("BusStopCircular_2.json")).toBe("bus-stop");
+    expect(classifyLayerFileName("RoadMain_1.geojson")).toBe("road");
     expect(classifyLayerFileName("MachibayashiCityHall_13.json")).toBe(
       "public",
     );
@@ -21,52 +27,53 @@ describe("layerCatalog", () => {
     expect(formatLayerLabel("TourSpots_19.json")).toBe("観光スポット");
   });
 
-  test("プロトタイプ汚染キーをプロパティから排除する", () => {
-    const raw = JSON.stringify({
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          properties: JSON.parse(
-            '{"fid":"1","BusStopName":"安全バス停","__proto__":{"polluted":true},"constructor":{"bad":1}}',
-          ),
-          geometry: { type: "Point", coordinates: [136.0, 36.0] },
-        },
-      ],
-    });
-    const features = parseGeoJsonText(raw, "test");
-    expect(features.length).toBe(1);
-    expect(features[0]?.label).toBe("安全バス停");
-    expect(Object.hasOwn(features[0]!.properties, "__proto__")).toBe(false);
-    expect(Object.hasOwn(features[0]!.properties, "constructor")).toBe(false);
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  test("normalizeMapManifest の resolveLegacyLayerMeta としてレガシー名を解決する", () => {
+    const manifest = normalizeMapManifest(
+      {
+        schemaVersion: 1,
+        layers: ["BusRouteKamogai_1.json", "StoreBBurger_32.json"],
+      },
+      {
+        legacyBaseUrl: "/local-map/layers/",
+        resolveLegacyLayerMeta:
+          createLegacyLayerMetaResolver("/local-map/layers/"),
+      },
+    );
+    expect(manifest.schemaVersion).toBe(2);
+    expect(manifest.layers[0]?.name).toBe("鴨飼線");
+    expect(manifest.layers[0]?.category).toBe("bus-route");
+    expect(manifest.layers[0]?.url).toBe(
+      "/local-map/layers/BusRouteKamogai_1.json",
+    );
+    expect(manifest.layers[1]?.category).toBe("shop");
+    expect(manifest.layers[1]?.defaultVisible).toBe(false);
   });
 
-  test("範囲外・非有限座標や壊れた JSON を安全に拒否する", () => {
-    expect(parseGeoJsonText("{broken json", "test")).toEqual([]);
+  test("プロトタイプ汚染キーを拒否しレガシー地物名を補完する", () => {
+    const polluted =
+      '{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"__proto__":{"polluted":true}},"geometry":{"type":"Point","coordinates":[136.0,36.0]}}]}';
+    expect(() =>
+      parseSafeGeoJson(polluted, { enforceLonLatBounds: true }),
+    ).toThrow();
 
-    const outOfRange = JSON.stringify({
+    const safeRaw = JSON.stringify({
       type: "FeatureCollection",
       features: [
         {
           type: "Feature",
-          properties: { Name: "異常座標" },
-          geometry: { type: "Point", coordinates: [999, 36] },
-        },
-        {
-          type: "Feature",
-          properties: { Name: "null座標" },
-          geometry: { type: "Point", coordinates: [null, 36] },
-        },
-        {
-          type: "Feature",
-          properties: { Name: "正常座標" },
+          properties: { fid: 1, BusStopName: "市役所前" },
           geometry: { type: "Point", coordinates: [136.0, 36.0] },
         },
       ],
     });
-    const features = parseGeoJsonText(outOfRange, "test");
-    expect(features.length).toBe(1);
-    expect(features[0]?.label).toBe("正常座標");
+    const parsed = parseSafeGeoJson(safeRaw, { enforceLonLatBounds: true });
+    const enriched = enrichFeatureCollectionProperties(
+      parsed,
+      "stop-1",
+      "バス停",
+      "bus-stop",
+    );
+    expect(enriched.features[0]?.properties.name).toBe("市役所前");
+    expect(enriched.features[0]?.properties.category).toBe("bus-stop");
   });
 });
