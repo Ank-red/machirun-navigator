@@ -264,6 +264,7 @@
     gap: 0.65rem;
     min-inline-size: 0;
     max-block-size: calc(100dvh - 5.5rem);
+    overflow-x: hidden;
     overflow-y: auto;
     padding-inline-end: 0.15rem;
   }
@@ -300,6 +301,13 @@
     inset: 0;
     block-size: 100%;
     inline-size: 100%;
+  }
+
+  .map-stage > :global(.ank-map-canvas-host .ank-map-nav-controls) {
+    inset-block-start: auto;
+    inset-block-end: 0.75rem;
+    inset-inline-end: 0.75rem;
+    z-index: 4;
   }
 
   .map-topbar {

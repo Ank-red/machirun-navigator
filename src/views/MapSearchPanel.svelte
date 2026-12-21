@@ -3,6 +3,7 @@
   import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
   import {
+    buildSearchResultKey,
     SEARCH_CATEGORY_ORDER,
     SEARCH_CATEGORY_SPECS,
   } from "../core/mapSearch.ts";
@@ -34,10 +35,10 @@
     })),
   );
   const resultEntries = $derived(
-    results.map((item) => {
+    results.map((item, index) => {
       const title = resolveResultTitle(item);
       return {
-        key: `${item.layerId}-${item.feature.id ?? title}`,
+        key: buildSearchResultKey(item, title, index),
         item,
         title,
         catSpec: resolveCategorySpec(item.category),

@@ -6,7 +6,9 @@ import { sanitizeBeerCssFonts } from "../scripts/viteBeerCssFonts.ts";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
+  buildSearchResultKey,
   runNavigatorPlaceSearch,
+  SEARCH_CATEGORY_ORDER,
   selectHighlightedSearchResults,
 } from "../src/core/mapSearch.ts";
 import { createFallbackCoordinateTransform } from "../src/core/mapSources.ts";
@@ -255,6 +257,56 @@ describe("mapSearch", () => {
       "bus-transit",
     );
     expect(highlighted.every((r) => r.category === "bus-stop")).toBe(true);
+  });
+
+  test("同一レイヤー・同名・重複 ID やカテゴリチップでも描画キーが重複しない", () => {
+    expect(new Set(SEARCH_CATEGORY_ORDER).size).toBe(
+      SEARCH_CATEGORY_ORDER.length,
+    );
+
+    const dupLayer: MapLayerSource = {
+      entry: {
+        id: "TourSpots_1.json",
+        name: "観光スポット",
+        category: "tourism",
+        url: "/spots.geojson",
+      },
+      visible: true,
+      collection: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "dup-id",
+            geometry: { type: "Point", coordinates: [136.0, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            id: "dup-id",
+            geometry: { type: "Point", coordinates: [136.001, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [136.002, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [136.003, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+        ],
+      },
+    };
+
+    const dupResults = runNavigatorPlaceSearch([dupLayer], "熱凪", null);
+    expect(dupResults.length).toBe(4);
+    const keys = dupResults.map((item, index) =>
+      buildSearchResultKey(item, String(item.feature.properties.name), index),
+    );
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 

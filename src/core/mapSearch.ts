@@ -268,6 +268,25 @@ export function selectHighlightedSearchResults(
   return target.slice(0, limit);
 }
 
+/**
+ * 検索結果リスト描画用の重複しないキー文字列を生成する
+ *
+ * 同一レイヤー内に同名フィーチャや重複 ID・ID 欠損が存在しても衝突しないよう、
+ * 配列インデックスを末尾へ付与して一意性を保証する。
+ *
+ * @param item 検索結果項目
+ * @param title 表示タイトル文字列
+ * @param index 結果配列内の 0 始まりインデックス
+ * @returns `{#each}` キーとして安全な一意文字列
+ */
+export function buildSearchResultKey(
+  item: MapSearchResult,
+  title: string,
+  index: number,
+): string {
+  return `${item.layerId}-${String(item.feature.id ?? title)}-${index}`;
+}
+
 function matchesCategoryChipSpec(
   item: MapSearchResult,
   spec: SearchCategoryChipSpec,
