@@ -1,39 +1,57 @@
-<!-- 消費者向けインタラクティブ地図・レイヤー・経路探索・Tauri 連携ビュー -->
+<!-- Google マップ型検索駆動 UI・マルチモーダルライブナビ・Tauri 連携ビュー -->
 <script lang="ts">
   import { untrack } from "svelte";
   import {
     MapCanvas,
     MapFeatureSheet,
-    MapLayerPanel,
     MapRoutePanel,
   } from "@ankred/toolkit-machirun/svelte";
   import { IS_TAURI } from "../core/platform.ts";
+  import { CURRENT_POSITION_ENDPOINT_ID } from "../core/routingAdapter.ts";
   import {
     assignRouteEndpointFromHit,
     clearActiveRoute,
+    clearPlaceSearch,
+    computeHighlightedSearchResults,
+    computePlaceSearchResults,
     fitAllVisibleLayers,
     focusRouteStep,
+    focusSearchResult,
     loadCloudMap,
     navState,
     runRouteSearch,
-    setLayerVisible,
+    setTravelMode,
+    toggleCategoryChip,
+    toggleOrientationMode,
   } from "../states/navigatorState.svelte.ts";
   import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
+  import MapNavHudBanner from "./MapNavHudBanner.svelte";
+  import MapSearchPanel from "./MapSearchPanel.svelte";
 
   let panelOpen = $state(true);
-  let activePanelTab = $state<"layers" | "route" | "desktop">("layers");
-  let lastAutoSearchPair = "";
+  let activePanelTab = $state<"search" | "route" | "desktop">("search");
+  let lastAutoSearchKey = "";
+
+  const searchResults = $derived(computePlaceSearchResults());
+  const highlightedResults = $derived(
+    computeHighlightedSearchResults(searchResults),
+  );
+  const hasCurrentPosition = $derived(navState.currentPosition !== null);
 
   $effect(() => {
     const start = navState.routeStartId;
     const goal = navState.routeGoalId;
+    const mode = navState.travelMode;
+    navState.routeStartPinnedByUser = Boolean(
+      start && start !== CURRENT_POSITION_ENDPOINT_ID,
+    );
     if (!start || !goal) {
-      lastAutoSearchPair = "";
+      lastAutoSearchKey = "";
       return;
     }
-    const pair = `${start}\0${goal}`;
-    if (pair === lastAutoSearchPair) return;
-    lastAutoSearchPair = pair;
+    const key = `${start}\0${goal}\0${mode}`;
+    if (key === lastAutoSearchKey) return;
+    lastAutoSearchKey = key;
     untrack(() => {
       runRouteSearch(start, goal);
     });
@@ -48,12 +66,12 @@
           type="button"
           class={[
             "small max",
-            activePanelTab === "layers" ? "primary" : "border",
+            activePanelTab === "search" ? "primary" : "border",
           ]}
-          onclick={() => (activePanelTab = "layers")}
+          onclick={() => (activePanelTab = "search")}
         >
-          <i>layers</i>
-          <span>レイヤー</span>
+          <i>search</i>
+          <span>検索</span>
         </button>
         <button
           type="button"
@@ -102,27 +120,32 @@
         </div>
       {/if}
 
-      {#if activePanelTab === "layers"}
-        <MapLayerPanel
-          layers={navState.layers}
-          background={navState.background}
-          bind:searchQuery={navState.layerSearchQuery}
-          showAdvancedControls={false}
-          onToggleLayer={setLayerVisible}
+      {#if activePanelTab === "search"}
+        <MapSearchPanel
+          bind:query={navState.placeSearchQuery}
+          activeChipId={navState.activeCategoryChipId}
+          results={searchResults}
+          onToggleChip={toggleCategoryChip}
+          onClearSearch={clearPlaceSearch}
+          onSelectResult={focusSearchResult}
         />
       {:else if activePanelTab === "route"}
         <MapRoutePanel
           nodes={navState.routeEndpoints}
           bind:startId={navState.routeStartId}
           bind:goalId={navState.routeGoalId}
+          bind:travelMode={navState.travelMode}
+          {hasCurrentPosition}
+          currentPositionId={CURRENT_POSITION_ENDPOINT_ID}
           routePlan={navState.routePlan}
           progress={navState.routeProgress}
-          onFindRoute={runRouteSearch}
+          onFindRoute={(start, goal) => runRouteSearch(start, goal)}
           onClearRoute={clearActiveRoute}
           onSelectStep={focusRouteStep}
+          onChangeTravelMode={setTravelMode}
         />
         <p class="small-text muted no-margin padding-inline">
-          地図上の施設やバス停を選んで出発地・目的地に設定できます。
+          地図上の建物・施設・バス停を選んで出発地・目的地に設定できます。
         </p>
       {:else if IS_TAURI}
         <DesktopSettingsCard />
@@ -132,35 +155,49 @@
 
   <section class="map-stage surface-container-low">
     <div class="map-topbar">
-      <button
-        type="button"
-        class="small surface-container-high panel-toggle-btn"
-        aria-label={panelOpen ? "パネルを隠す" : "パネルを表示"}
-        onclick={() => (panelOpen = !panelOpen)}
-      >
-        <i>{panelOpen ? "left_panel_close" : "left_panel_open"}</i>
-        <span>{panelOpen ? "パネルを閉じる" : "メニュー"}</span>
-      </button>
+      <div class="topbar-row">
+        <button
+          type="button"
+          class="small surface-container-high panel-toggle-btn"
+          aria-label={panelOpen ? "パネルを隠す" : "パネルを表示"}
+          onclick={() => (panelOpen = !panelOpen)}
+        >
+          <i>{panelOpen ? "left_panel_close" : "left_panel_open"}</i>
+          <span>{panelOpen ? "閉じる" : "検索・経路"}</span>
+        </button>
 
-      <div class="topbar-actions">
-        <button
-          type="button"
-          class="small surface-container-high"
-          disabled={navState.loading}
-          onclick={() => void loadCloudMap()}
-        >
-          <i>refresh</i>
-          <span>最新の地図に更新</span>
-        </button>
-        <button
-          type="button"
-          class="small surface-container-high"
-          onclick={fitAllVisibleLayers}
-        >
-          <i>fit_screen</i>
-          <span>全体を表示</span>
-        </button>
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="small surface-container-high"
+            disabled={navState.loading}
+            onclick={() => void loadCloudMap()}
+          >
+            <i>refresh</i>
+            <span class="m l">最新の地図に更新</span>
+          </button>
+          <button
+            type="button"
+            class="small surface-container-high"
+            onclick={fitAllVisibleLayers}
+          >
+            <i>fit_screen</i>
+            <span class="m l">全体を表示</span>
+          </button>
+        </div>
       </div>
+
+      {#if navState.routePlan}
+        <MapNavHudBanner
+          routePlan={navState.routePlan}
+          progress={navState.routeProgress}
+          travelMode={navState.travelMode}
+          orientationMode={navState.orientationMode}
+          rerouteNotice={navState.rerouteNotice}
+          onToggleOrientation={toggleOrientationMode}
+          onStopRoute={clearActiveRoute}
+        />
+      {/if}
     </div>
 
     <MapCanvas
@@ -169,7 +206,13 @@
       coordinateTransform={navState.coordinateTransform}
       bind:center={navState.mapCenter}
       bind:zoom={navState.mapZoom}
+      bind:bearingDeg={navState.mapBearingDeg}
+      bind:orientationMode={navState.orientationMode}
+      bind:followPosition={navState.followPosition}
       selectedFeature={navState.selectedHit?.feature ?? null}
+      highlightedFeatures={highlightedResults}
+      allowHiddenPoiSelect={true}
+      showNavigationControls={true}
       routePlan={navState.routePlan}
       position={navState.currentPosition}
       onSelectFeature={(hit) => (navState.selectedHit = hit)}
@@ -265,15 +308,21 @@
     left: 0.75rem;
     right: 0.75rem;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.4rem;
+    flex-direction: column;
+    gap: 0.5rem;
     z-index: 5;
     pointer-events: none;
   }
 
-  .map-topbar button {
+  .topbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .topbar-row button {
     margin: 0;
     pointer-events: auto;
   }

@@ -1,4 +1,4 @@
-<!-- アプリ全体のシェル（ヘッダー・タブ切替・初回マニフェスト読込・Tauri 専用更新通知） -->
+<!-- アプリ全体のシェル（ヘッダー・タブ切替・初回マニフェスト読込・Tauri 専用更新通知・VR 同期） -->
 <script lang="ts">
   import { onMount } from "svelte";
   import { IS_TAURI } from "./core/platform.ts";
@@ -14,21 +14,42 @@
     loadCloudMap,
     navState,
   } from "./states/navigatorState.svelte.ts";
+  import {
+    initializeVrOverlay,
+    syncVrOverlayPanelNow,
+  } from "./states/vrOverlayState.svelte.ts";
   import InfoView from "./views/Info.svelte";
   import MapView from "./views/Map.svelte";
 
   onMount(() => {
     void loadCloudMap();
     if (IS_TAURI) {
-      return initializeDesktopServices();
+      const cleanupDesktop = initializeDesktopServices();
+      const cleanupVr = initializeVrOverlay();
+      return () => {
+        cleanupVr();
+        cleanupDesktop();
+      };
     }
     return undefined;
+  });
+
+  $effect(() => {
+    if (!IS_TAURI) return;
+    void navState.routePlan;
+    void navState.routeProgress;
+    void navState.routeGoalId;
+    void navState.travelMode;
+    void navState.orientationMode;
+    void navState.currentPosition;
+    void desktopState.oscListening;
+    syncVrOverlayPanelNow();
   });
 </script>
 
 <header class="surface-container app-header">
   <nav class="wrap-safe">
-    <i class="primary-text">map</i>
+    <i class="primary-text app-brand-icon">map</i>
     <h6 class="max app-title">{__APP_TITLE__}</h6>
 
     {#if IS_TAURI && desktopState.availableUpdate}
@@ -49,7 +70,12 @@
     {/if}
 
     {#if !IS_TAURI}
-      <a class="button border small" href="/download/">
+      <a
+        class="button border small download-link"
+        href="/download/"
+        aria-label="デスクトップ版をダウンロード"
+        title="デスクトップ版"
+      >
         <i>download</i>
         <span class="m l">デスクトップ版</span>
       </a>
@@ -76,7 +102,7 @@
 
     <button
       type="button"
-      class="circle transparent"
+      class="circle transparent theme-btn"
       aria-label={`テーマ切替（現在: ${getNavigatorThemeLabel()}）`}
       title={`テーマ: ${getNavigatorThemeLabel()}`}
       onclick={cycleNavigatorTheme}
@@ -105,7 +131,7 @@
 
   .wrap-safe {
     min-inline-size: 0;
-    gap: 0.5rem;
+    gap: 0.45rem;
   }
 
   .app-title {
@@ -117,6 +143,13 @@
 
   .app-tabs {
     border: none;
+    flex-shrink: 0;
+  }
+
+  .download-link,
+  .theme-btn {
+    flex-shrink: 0;
+    margin: 0;
   }
 
   .app-main {
@@ -124,5 +157,48 @@
     max-inline-size: 100%;
     padding: 0.75rem;
     box-sizing: border-box;
+  }
+
+  @media (max-width: 600px) {
+    .app-header {
+      padding-inline: 0.45rem;
+    }
+
+    .wrap-safe {
+      gap: 0.25rem;
+    }
+
+    .app-brand-icon {
+      font-size: 1.25rem;
+    }
+
+    .app-title {
+      font-size: 0.92rem;
+      letter-spacing: 0;
+    }
+
+    .download-link {
+      padding-inline: 0.45rem;
+      block-size: 2rem;
+      inline-size: 2rem;
+      padding: 0;
+    }
+
+    .app-tabs button {
+      padding-inline: 0.5rem;
+      block-size: 2rem;
+      font-size: 0.8rem;
+      gap: 0.2rem;
+    }
+
+    .theme-btn {
+      --_size: 2rem;
+    }
+  }
+
+  @media (max-width: 460px) {
+    .app-tabs button i {
+      display: none;
+    }
   }
 </style>

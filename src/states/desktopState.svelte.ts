@@ -2,7 +2,10 @@
 
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
-import type { PositionSnapshot } from "@ankred/toolkit-machirun";
+import type {
+  PositionSnapshot,
+  WorldCoordinateTransform,
+} from "@ankred/toolkit-machirun";
 import {
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
@@ -24,13 +27,16 @@ import type {
   UpdateScope,
 } from "../core/types.ts";
 import { UpdaterService } from "../core/updater.ts";
-import { applyCurrentPositionSnapshot } from "./navigatorState.svelte.ts";
+import {
+  applyCurrentPositionSnapshot,
+  onCoordinateTransformChange,
+} from "./navigatorState.svelte.ts";
 
 const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
 const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
 const BUFFER_SYNC_INTERVAL_MS = 5_000;
 
-const positionTracker = new PositionTracker();
+let positionTracker = new PositionTracker();
 
 const telemetrySender = new CloudTelemetrySender({
   endpointUrl: CLOUD_TELEMETRY_ENDPOINT_URL,
@@ -76,7 +82,21 @@ export const desktopState = $state({
 
 let unlistenPose: (() => void) | null = null;
 let unsubTracker: (() => void) | null = null;
+let unsubTransform: (() => void) | null = null;
 let bufferSyncTimer: ReturnType<typeof setInterval> | null = null;
+
+function bindPositionTracker(
+  coordinateTransform?: WorldCoordinateTransform,
+): void {
+  unsubTracker?.();
+  positionTracker = new PositionTracker(
+    coordinateTransform ? { coordinateTransform } : undefined,
+  );
+  unsubTracker = positionTracker.subscribe((snapshot) => {
+    desktopState.latestPosition = snapshot;
+    applyCurrentPositionSnapshot(snapshot);
+  }, false);
+}
 
 /**
  * Tauri 環境起動時に OSC イベント購読・テレメトリ設定復元・自動アップデート確認を初期化する
@@ -94,10 +114,9 @@ export function initializeDesktopServices(): () => void {
     desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
   }, BUFFER_SYNC_INTERVAL_MS);
 
-  unsubTracker = positionTracker.subscribe((snapshot) => {
-    desktopState.latestPosition = snapshot;
-    applyCurrentPositionSnapshot(snapshot);
-  }, false);
+  unsubTransform = onCoordinateTransformChange((transform) => {
+    bindPositionTracker(transform);
+  });
 
   void getOscStatus()
     .then((status) => {
@@ -139,6 +158,8 @@ export function initializeDesktopServices(): () => void {
     }
     unlistenPose?.();
     unlistenPose = null;
+    unsubTransform?.();
+    unsubTransform = null;
     unsubTracker?.();
     unsubTracker = null;
     telemetrySender.setEnabled(false);
