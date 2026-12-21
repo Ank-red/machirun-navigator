@@ -1,5 +1,12 @@
 # 更新履歴
 
+## [1.0.0-pre.5] - 2026-12-22
+
+### 🐛 修正
+
+- 手動の地図更新で最新の道路データをすぐ取得できるよう改善 ([`c07b725`](https://github.com/Ank-red/machirun-navigator/commit/c07b725))
+- 移動ログに速度と補正済みの向きを記録し、終了時の送信と案内表示を改善 ([`268e546`](https://github.com/Ank-red/machirun-navigator/commit/268e546))
+
 ## [1.0.0-pre.4] - 2026-12-22
 
 ### 🛠️ 変更・改善
