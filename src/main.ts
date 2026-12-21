@@ -2,6 +2,7 @@
 
 import "beercss";
 import "material-dynamic-colors";
+import "@fontsource-variable/noto-sans-jp";
 import "./app.css";
 import { mount } from "svelte";
 import { registerSW } from "virtual:pwa-register";

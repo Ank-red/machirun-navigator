@@ -6,6 +6,7 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import packageJson from "./package.json" with { type: "json" };
+import { beerCssFontSanitizerPlugin } from "./scripts/viteBeerCssFonts.ts";
 import {
   patchReadmeDefines,
   readmeAssetsPlugin,
@@ -55,6 +56,7 @@ export default defineConfig(() => {
       appMeta.APP_REPOSITORY_URL,
     ),
     plugins: [
+      beerCssFontSanitizerPlugin(),
       readmeAssetsPlugin(import.meta.dirname),
       {
         name: "html-transform-site",

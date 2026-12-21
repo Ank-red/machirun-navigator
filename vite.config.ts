@@ -7,6 +7,7 @@ import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import type { Plugin } from "vite";
 import packageJson from "./package.json" with { type: "json" };
+import { beerCssFontSanitizerPlugin } from "./scripts/viteBeerCssFonts.ts";
 import {
   patchReadmeDefines,
   readmeAssetsPlugin,
@@ -44,6 +45,7 @@ export default defineConfig(() => {
       appMeta.APP_REPOSITORY_URL,
     ),
     plugins: [
+      beerCssFontSanitizerPlugin(),
       readmeAssetsPlugin(import.meta.dirname),
       svelte(),
       VitePWA({
@@ -77,8 +79,26 @@ export default defineConfig(() => {
           navigateFallback: "index.html",
           navigateFallbackDenylist: [/^\/download(?:\/|$)/],
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-          globIgnores: ["local-map/**", "download/**"],
+          globIgnores: [
+            "local-map/**",
+            "download/**",
+            "**/noto-sans-jp-*.woff2",
+          ],
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.woff2$/,
+              handler: "CacheFirst",
+              options: {
+                cacheName: "machirun-fonts",
+                expiration: {
+                  maxEntries: 200,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/v1\//,
               handler: "NetworkOnly",
