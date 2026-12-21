@@ -11,14 +11,14 @@
     cycleNavigatorTheme,
     getNavigatorThemeIcon,
     getNavigatorThemeLabel,
-    loadManifestFromUrl,
+    loadCloudMap,
     navState,
   } from "./states/navigatorState.svelte.ts";
   import InfoView from "./views/Info.svelte";
   import MapView from "./views/Map.svelte";
 
   onMount(() => {
-    void loadManifestFromUrl();
+    void loadCloudMap();
     if (IS_TAURI) {
       return initializeDesktopServices();
     }

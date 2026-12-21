@@ -4,18 +4,20 @@
 
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
-- 解析対象モジュール数: **39**
-- 総行数: **5,408** 行
+- 解析対象モジュール数: **41**
+- 総行数: **5,133** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **2**
 
 | レイヤー        | ファイル                                | 行数 | 要約                                                                                                                      |
 | :-------------- | :-------------------------------------- | ---: | :------------------------------------------------------------------------------------------------------------------------ |
+| `dist-site`     | `dist-site/assets/index.y_jjgD7l.js`    |   29 | —                                                                                                                         |
 | `scripts`       | `scripts/syncLocalMap.ts`               |  192 | ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2 を生成する補助スクリプト |
 | `scripts`       | `scripts/viteReadmeAssets.ts`           |  174 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                                                   |
 | `site`          | `site/site.ts`                          |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                                                    |
-| `src`           | `src/app.d.ts`                          |   25 | アプリ共通のグローバル型参照定義（Svelte / Vite / @ankred/toolkit-dev env / BeerCSS）                                     |
+| `src`           | `src/app.d.ts`                          |   28 | アプリ共通のグローバル型参照定義（Svelte / Vite / @ankred/toolkit-dev env / BeerCSS）                                     |
 | `src/core`      | `src/core/changelog.ts`                 |  175 | コミット履歴のバージョン・カテゴリ別整形ヘルパー                                                                          |
+| `src/core`      | `src/core/cloudConfig.ts`               |   15 | クラウド地図カタログおよびテレメトリ API の接続先定数                                                                     |
 | `src/core`      | `src/core/layerCatalog.ts`              |  172 | レガシーレイヤーファイル名の分類・日本語ラベル解決アダプタ（normalizeMapManifest 接続用）                                 |
 | `src/core`      | `src/core/localMapBridge.ts`            |   72 | Tauri 専用ローカル地図フォルダ選択・安全読込ブリッジ                                                                      |
 | `src/core`      | `src/core/mapSources.ts`                |  233 | 配信ソース解決・マニフェスト互換正規化・地理／ワールド境界変換モジュール                                                  |
@@ -26,10 +28,10 @@
 | `src/core`      | `src/core/telemetryService.ts`          |   97 | オプトイン式 E2EE 移動ログ収集・封筒書き出し／送信サービス（既定 Fail-Closed）                                            |
 | `src/core`      | `src/core/types.ts`                     |  145 | アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用）                                  |
 | `src/core`      | `src/core/updater.ts`                   |  397 | デスクトップアプリ専用ソフトウェア自動アップデートサービス                                                                |
-| `src`           | `src/main.ts`                           |   17 | Machirun Navigator のエントリポイント（BeerCSS 読込・テーマ初期化・App マウント）                                         |
-| `src/states`    | `src/states/desktopState.svelte.ts`     |  235 | デスクトップ（Tauri）専用状態管理：OSC 受信・E2EE テレメトリ・自動アップデート                                            |
+| `src`           | `src/main.ts`                           |   23 | Machirun Navigator のエントリポイント（BeerCSS 読込・テーマ初期化・Web 限定 PWA 登録・App マウント）                      |
+| `src/states`    | `src/states/desktopState.svelte.ts`     |  245 | デスクトップ（Tauri）専用状態管理：OSC 受信・クラウド匿名移動ログ送信・自動アップデート                                   |
 | `src/states`    | `src/states/infoState.svelte.ts`        |  142 | ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は IS_TAURI のみ）                                        |
-| `src/states`    | `src/states/navigatorState.svelte.ts`   |  719 | 地図データソース・レイヤー・背景・オルソ位置調整・経路探索・テーマ状態の一元管理                                          |
+| `src/states`    | `src/states/navigatorState.svelte.ts`   |  292 | クラウド地図・レイヤー・経路探索・テーマ状態の一元管理                                                                    |
 | `src/states`    | `src/states/siteReleaseState.svelte.ts` |  124 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                                                        |
 | `src-tauri`     | `src-tauri/build.rs`                    |    5 | Tauri v2 ビルドスクリプト                                                                                                 |
 | `src-tauri/src` | `src-tauri/src/commands/local_map.rs`   |   50 | ローカル地図フォルダ選択・安全読込の Tauri コマンド窓口。                                                                 |
@@ -48,8 +50,8 @@
 | `src-tauri/src` | `src-tauri/src/services/osc.rs`         |  414 | ローカルループバック限定の VRChat OSC 座標受信サービス。                                                                  |
 | `src-tauri/src` | `src-tauri/src/services/telemetry.rs`   |  218 | オプトイン式 E2EE 移動ログ封筒の書き出し／HTTPS Drop Box 送信サービス。                                                   |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs`     |  280 | ソフトウェア自動更新（tauri-plugin-updater）サービス。                                                                    |
-| `root`          | `vite.config.ts`                        |   38 | Vite ビルド設定（デスクトップアプリ／Web ビューア共通）                                                                   |
-| `root`          | `vite.site.config.ts`                   |   80 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                                                        |
+| `root`          | `vite.config.ts`                        |  112 | Vite ビルド設定（デスクトップアプリ／Web PWA 共通）                                                                       |
+| `root`          | `vite.site.config.ts`                   |   95 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                                                        |
 
 ## 2. モジュール依存関係図
 
@@ -57,16 +59,18 @@
 
 ```mermaid
 flowchart LR
+  n_dist_site["dist-site (1)"]
   n_root["root (2)"]
   n_scripts["scripts (2)"]
   n_site["site (1)"]
   n_src["src (2)"]
   n_src_tauri["src-tauri (1)"]
   n_src_tauri_src["src-tauri/src (16)"]
-  n_src_core["src/core (11)"]
+  n_src_core["src/core (12)"]
   n_src_states["src/states (4)"]
   n_root --> n_scripts
   n_scripts --> n_src_core
+  n_src --> n_src_core
   n_src --> n_src_states
   n_src_states --> n_src_core
 ```
@@ -176,31 +180,20 @@ flowchart LR
 | `function` | `export function recordTelemetryIfAllowed( collector: TelemetryCollector, sample: PositionSample, ): boolean`                                                                        | `src/core/telemetryService.ts`        | 同意済みかつデスクトップ環境の場合のみサンプルを記録する                                      |
 | `function` | `export function classifyVersionUpgrade( currentVersion: string, candidateVersion: string, ): UpdateScope \| null`                                                                   | `src/core/updater.ts`                 | 現在バージョンと候補バージョンを比較し、同一メジャー更新・メジャー引き上げ・対象外を分類する  |
 | `function` | `export function selectUpdateEndpointsFromReleases( rawReleases: unknown, channel: UpdateChannel, currentVersion: string, ): SelectedUpdateEndpoints`                                | `src/core/updater.ts`                 | GitHub Releases 一覧 JSON から同一メジャー優先・メジャー引き上げ別エンドポイントを解決する    |
-| `function` | `export function initializeDesktopServices(): () => void`                                                                                                                            | `src/states/desktopState.svelte.ts`   | Tauri 環境起動時に OSC イベント購読と自動アップデート確認を初期化する                         |
-| `function` | `export async function handleStartOsc(): Promise<void>`                                                                                                                              | `src/states/desktopState.svelte.ts`   | OSC ループバック受信を開始する                                                                |
-| `function` | `export async function handleStopOsc(): Promise<void>`                                                                                                                               | `src/states/desktopState.svelte.ts`   | OSC 受信を停止する                                                                            |
-| `function` | `export function setTelemetryOptIn(enabled: boolean): void`                                                                                                                          | `src/states/desktopState.svelte.ts`   | オプトイン同意状態を切り替える（OFF でバッファ即時破棄）                                      |
-| `function` | `export async function flushTelemetryEnvelope( mode: "file" \| "dropbox", ): Promise<void>`                                                                                          | `src/states/desktopState.svelte.ts`   | 収集済み移動ログを E2EE 封筒化し、ファイル保存または HTTPS Drop Box へ送信する                |
+| `function` | `export function initializeDesktopServices(): () => void`                                                                                                                            | `src/states/desktopState.svelte.ts`   | Tauri 環境起動時に OSC イベント購読・テレメトリ設定復元・自動アップデート確認を初期化する     |
+| `function` | `export async function handleStartOsc(): Promise<void>`                                                                                                                              | `src/states/desktopState.svelte.ts`   | VRChat OSC ループバック受信を開始する                                                         |
+| `function` | `export async function handleStopOsc(): Promise<void>`                                                                                                                               | `src/states/desktopState.svelte.ts`   | VRChat OSC 受信を停止する                                                                     |
+| `function` | `export function setTelemetryOptIn(enabled: boolean): void`                                                                                                                          | `src/states/desktopState.svelte.ts`   | 匿名移動ログ送信の同意状態を切り替える（OFF 時に未送信バッファを即時破棄）                    |
+| `function` | `export async function flushTelemetryNow(): Promise<void>`                                                                                                                           | `src/states/desktopState.svelte.ts`   | 未送信の匿名移動ログを今すぐクラウドへ送信する                                                |
 | `function` | `export async function applyDesktopUpdate( scope: UpdateScope = "same-major", ): Promise<void>`                                                                                      | `src/states/desktopState.svelte.ts`   | アップデート適用処理（同一メジャーまたは大型）                                                |
 | `function` | `export function initializeNavigatorTheme(): void`                                                                                                                                   | `src/states/navigatorState.svelte.ts` | テーマを初期化し、システム配色変更に追従する                                                  |
 | `function` | `export function cycleNavigatorTheme(): void`                                                                                                                                        | `src/states/navigatorState.svelte.ts` | テーマモードを切り替える                                                                      |
 | `function` | `export function getNavigatorThemeIcon(): string`                                                                                                                                    | `src/states/navigatorState.svelte.ts` | 現在のテーマアイコン名                                                                        |
 | `function` | `export function getNavigatorThemeLabel(): string`                                                                                                                                   | `src/states/navigatorState.svelte.ts` | 現在のテーマ表示ラベル                                                                        |
-| `function` | `export function getDataSourceOptions()`                                                                                                                                             | `src/states/navigatorState.svelte.ts` | データソース選択肢（UI 向け）                                                                 |
-| `function` | `export async function loadManifestFromUrl( manifestUrl: string = DEFAULT_LOCAL_MANIFEST_URL, sourceKind: "local" \| "remote" = "local", ): Promise<void>`                           | `src/states/navigatorState.svelte.ts` | HTTP / ローカル静的配信の manifest.json からレイヤー群を読み込む                              |
-| `function` | `export async function pickAndLoadLocalMapFolder(): Promise<void>`                                                                                                                   | `src/states/navigatorState.svelte.ts` | Tauri 専用: ローカルフォルダ選択ダイアログから安全検証付きで地図を読み込む                    |
-| `function` | `export async function loadLocalMapFromFolder( folderPath: string, ): Promise<void>`                                                                                                 | `src/states/navigatorState.svelte.ts` | Tauri 専用: 指定されたローカルフォルダ内の manifest.json とレイヤーを検証読込する             |
-| `function` | `export async function switchDataSource(sourceId: string): Promise<void>`                                                                                                            | `src/states/navigatorState.svelte.ts` | データソース切替を処理する                                                                    |
+| `function` | `export async function loadCloudMap(): Promise<void>`                                                                                                                                | `src/states/navigatorState.svelte.ts` | クラウドカタログから全レイヤー・道路グラフ・座標変換・初期視点を読み込む                      |
 | `function` | `export function setLayerVisible(layerId: string, visible: boolean): void`                                                                                                           | `src/states/navigatorState.svelte.ts` | レイヤーの表示状態を切り替える                                                                |
-| `function` | `export function updateMapBackground(next: MapBackgroundConfig): void`                                                                                                               | `src/states/navigatorState.svelte.ts` | 背景設定を変更する（既存 blob: URL は不要になったら解放）                                     |
-| `function` | `export function updateBackgroundOpacity(opacity: number): void`                                                                                                                     | `src/states/navigatorState.svelte.ts` | 背景不透明度を更新する                                                                        |
-| `function` | `export function setLocalOverlayImageFile(file: File): void`                                                                                                                         | `src/states/navigatorState.svelte.ts` | ブラウザ選択のオルソ背景画像を設定する                                                        |
-| `function` | `export function updateOrthoGeoBounds(bounds: GeoBounds): void`                                                                                                                      | `src/states/navigatorState.svelte.ts` | オルソ画像の地理境界を更新する                                                                |
-| `function` | `export function updateOrthoWorldBounds(worldBounds: WorldBounds2D): void`                                                                                                           | `src/states/navigatorState.svelte.ts` | オルソ画像のワールド境界を更新し、GeoBounds へ逆変換して反映する                              |
-| `function` | `export function getCurrentOrthoWorldBounds(): WorldBounds2D`                                                                                                                        | `src/states/navigatorState.svelte.ts` | 現在のオルソ画像のワールド境界を返す                                                          |
-| `function` | `export async function addLocalGeoJsonFiles(files: FileList): Promise<number>`                                                                                                       | `src/states/navigatorState.svelte.ts` | 追加のローカル GeoJSON ファイルをブラウザから取り込む                                         |
 | `function` | `export function fitAllVisibleLayers(): void`                                                                                                                                        | `src/states/navigatorState.svelte.ts` | 表示中の全レイヤーが収まるようビューポートをフィットする                                      |
-| `function` | `export function assignRouteEndpointFromHit( hit: MapFeatureHit, role: "start" \| "goal", ): void`                                                                                   | `src/states/navigatorState.svelte.ts` | 選択中地物を出発地または目的地へセットする                                                    |
+| `function` | `export function assignRouteEndpointFromHit( hit: MapFeatureHit, role: "start" \| "goal", ): void`                                                                                   | `src/states/navigatorState.svelte.ts` | 選択中地物の最寄り道路ノードを出発地または目的地へ設定する                                    |
 | `function` | `export function runRouteSearch(startId: string, goalId: string): void`                                                                                                              | `src/states/navigatorState.svelte.ts` | 経路を探索して結果を反映する                                                                  |
 | `function` | `export function clearActiveRoute(): void`                                                                                                                                           | `src/states/navigatorState.svelte.ts` | 経路をクリアする                                                                              |
 | `function` | `export function focusRouteStep(step: RouteGuidanceStep): void`                                                                                                                      | `src/states/navigatorState.svelte.ts` | 案内ステップ位置へ地図中心を移動する                                                          |

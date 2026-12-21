@@ -1,21 +1,23 @@
-/** デスクトップ（Tauri）専用状態管理：OSC 受信・E2EE テレメトリ・自動アップデート */
+/** デスクトップ（Tauri）専用状態管理：OSC 受信・クラウド匿名移動ログ送信・自動アップデート */
 
+import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
+import {
+  CLOUD_TELEMETRY_ENDPOINT_URL,
+  CLOUD_TELEMETRY_PUBKEY_URL,
+} from "../core/cloudConfig.ts";
 import {
   getOscStatus,
   startOscListener,
   stopOscListener,
   subscribeOscPose,
 } from "../core/oscBridge.ts";
-import { IS_TAURI } from "../core/platform.ts";
 import {
-  createFailClosedTelemetryCollector,
-  exportTelemetryEnvelopeToFile,
-  parseTelemetryPublicKeyJson,
-  recordTelemetryIfAllowed,
-  sendTelemetryEnvelopeToDropbox,
-} from "../core/telemetryService.ts";
+  IS_TAURI,
+  readStorageBoolean,
+  writeStorageBoolean,
+} from "../core/platform.ts";
 import type {
   AvailableUpdateInfo,
   UpdateProgressEvent,
@@ -24,8 +26,28 @@ import type {
 import { UpdaterService } from "../core/updater.ts";
 import { applyCurrentPositionSnapshot } from "./navigatorState.svelte.ts";
 
+const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
+const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+const BUFFER_SYNC_INTERVAL_MS = 5_000;
+
 const positionTracker = new PositionTracker();
-const telemetryCollector = createFailClosedTelemetryCollector();
+
+const telemetrySender = new CloudTelemetrySender({
+  endpointUrl: CLOUD_TELEMETRY_ENDPOINT_URL,
+  publicKeyUrl: CLOUD_TELEMETRY_PUBKEY_URL,
+  flushIntervalMs: TELEMETRY_FLUSH_INTERVAL_MS,
+  collectorOptions: {
+    minDistanceM: 5,
+    bucketDurationMs: 60_000,
+    maxBufferSize: 500,
+  },
+  onError: (err) => {
+    desktopState.telemetryError =
+      err instanceof Error
+        ? `移動ログの送信に失敗しました: ${err.message}`
+        : "移動ログの送信に失敗しました。";
+  },
+});
 
 /** Tauri デスクトップ専用リアクティブ状態 */
 export const desktopState = $state({
@@ -36,10 +58,8 @@ export const desktopState = $state({
   oscError: "",
   latestPosition: null as PositionSnapshot | null,
 
-  // オプトイン E2EE 移動ログ収集（既定 false Fail-Closed）
+  // オプトイン匿名移動ログ送信（既定 false Fail-Closed、localStorage 永続化）
   telemetryOptedIn: false,
-  telemetryPublicKeyInput: "",
-  telemetryDropboxUrl: import.meta.env.VITE_TELEMETRY_DROPBOX_URL ?? "",
   telemetryBufferedCount: 0,
   telemetryNotice: "",
   telemetryError: "",
@@ -56,13 +76,23 @@ export const desktopState = $state({
 
 let unlistenPose: (() => void) | null = null;
 let unsubTracker: (() => void) | null = null;
+let bufferSyncTimer: ReturnType<typeof setInterval> | null = null;
 
 /**
- * Tauri 環境起動時に OSC イベント購読と自動アップデート確認を初期化する
+ * Tauri 環境起動時に OSC イベント購読・テレメトリ設定復元・自動アップデート確認を初期化する
  * （非 Tauri 環境では完全 No-Op）
  */
 export function initializeDesktopServices(): () => void {
   if (!IS_TAURI) return () => {};
+
+  const savedOptIn = readStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, false);
+  telemetrySender.setEnabled(savedOptIn);
+  desktopState.telemetryOptedIn = telemetrySender.enabled;
+  desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
+
+  bufferSyncTimer = setInterval(() => {
+    desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
+  }, BUFFER_SYNC_INTERVAL_MS);
 
   unsubTracker = positionTracker.subscribe((snapshot) => {
     desktopState.latestPosition = snapshot;
@@ -90,8 +120,8 @@ export function initializeDesktopServices(): () => void {
       source: "osc" as const,
     };
     positionTracker.pushSample(sample);
-    if (recordTelemetryIfAllowed(telemetryCollector, sample)) {
-      desktopState.telemetryBufferedCount = telemetryCollector.bufferedCount;
+    if (telemetrySender.recordSample(sample)) {
+      desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
     }
   }).then((unlisten) => {
     unlistenPose = unlisten;
@@ -103,14 +133,20 @@ export function initializeDesktopServices(): () => void {
   });
 
   return () => {
+    if (bufferSyncTimer !== null) {
+      clearInterval(bufferSyncTimer);
+      bufferSyncTimer = null;
+    }
     unlistenPose?.();
     unlistenPose = null;
     unsubTracker?.();
     unsubTracker = null;
+    telemetrySender.setEnabled(false);
+    desktopState.telemetryBufferedCount = 0;
   };
 }
 
-/** OSC ループバック受信を開始する */
+/** VRChat OSC ループバック受信を開始する */
 export async function handleStartOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
@@ -127,7 +163,7 @@ export async function handleStartOsc(): Promise<void> {
   }
 }
 
-/** OSC 受信を停止する */
+/** VRChat OSC 受信を停止する */
 export async function handleStopOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
@@ -139,71 +175,46 @@ export async function handleStopOsc(): Promise<void> {
   }
 }
 
-/** オプトイン同意状態を切り替える（OFF でバッファ即時破棄） */
+/** 匿名移動ログ送信の同意状態を切り替える（OFF 時に未送信バッファを即時破棄） */
 export function setTelemetryOptIn(enabled: boolean): void {
   if (!IS_TAURI) return;
   desktopState.telemetryNotice = "";
   desktopState.telemetryError = "";
-  telemetryCollector.setOptedIn(enabled);
-  desktopState.telemetryOptedIn = telemetryCollector.optedIn;
-  desktopState.telemetryBufferedCount = telemetryCollector.bufferedCount;
-  if (!enabled) {
-    desktopState.telemetryNotice =
-      "移動ログ収集を停止し、未送信バッファを破棄しました。";
-  }
+  writeStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, enabled);
+  telemetrySender.setEnabled(enabled);
+  desktopState.telemetryOptedIn = telemetrySender.enabled;
+  desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
+  desktopState.telemetryNotice = enabled
+    ? "匿名移動ログの送信を有効にしました（60 秒ごとに自動送信します）。"
+    : "匿名移動ログの送信を停止し、未送信データを破棄しました。";
 }
 
-/** 収集済み移動ログを E2EE 封筒化し、ファイル保存または HTTPS Drop Box へ送信する */
-export async function flushTelemetryEnvelope(
-  mode: "file" | "dropbox",
-): Promise<void> {
+/** 未送信の匿名移動ログを今すぐクラウドへ送信する */
+export async function flushTelemetryNow(): Promise<void> {
   if (!IS_TAURI || desktopState.telemetryBusy) return;
   desktopState.telemetryNotice = "";
   desktopState.telemetryError = "";
 
-  if (!telemetryCollector.optedIn) {
+  if (!telemetrySender.enabled) {
     desktopState.telemetryError =
-      "先に移動ログ収集への同意を有効にしてください。";
+      "先に匿名移動ログの送信を有効にしてください。";
+    return;
+  }
+  if (telemetrySender.bufferedCount === 0) {
+    desktopState.telemetryNotice = "送信待ちの移動ログはありません。";
     return;
   }
 
-  const keyConfig = parseTelemetryPublicKeyJson(
-    desktopState.telemetryPublicKeyInput,
-  );
-  if (!keyConfig) {
-    desktopState.telemetryError =
-      "有効な受信側公開鍵 JSON（keyId / publicKeyBase64Url）を入力してください。";
-    return;
-  }
-
-  telemetryCollector.setRecipientKey(keyConfig);
   desktopState.telemetryBusy = true;
   try {
-    const envelope = await telemetryCollector.flush();
-    desktopState.telemetryBufferedCount = telemetryCollector.bufferedCount;
-    if (!envelope) {
-      desktopState.telemetryNotice = "送信対象の移動ログサンプルがありません。";
-      return;
+    const sent = await telemetrySender.flush();
+    desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
+    if (sent) {
+      desktopState.telemetryNotice = "匿名移動ログを送信しました。";
+    } else if (!desktopState.telemetryError) {
+      desktopState.telemetryNotice =
+        "現在、送信を受け付けていないか対象データがありません。";
     }
-
-    if (mode === "file") {
-      const savedPath = await exportTelemetryEnvelopeToFile(envelope);
-      desktopState.telemetryNotice = savedPath
-        ? `暗号化封筒を保存しました: ${savedPath}`
-        : "封筒の保存をキャンセルしました。";
-    } else {
-      const endpoint = desktopState.telemetryDropboxUrl.trim();
-      if (!endpoint) {
-        desktopState.telemetryError =
-          "HTTPS Drop Box の送信先 URL を入力してください。";
-        return;
-      }
-      const status = await sendTelemetryEnvelopeToDropbox(endpoint, envelope);
-      desktopState.telemetryNotice = `暗号化封筒を送信しました (HTTP ${status})。`;
-    }
-  } catch (err) {
-    desktopState.telemetryError =
-      err instanceof Error ? err.message : String(err);
   } finally {
     desktopState.telemetryBusy = false;
   }
