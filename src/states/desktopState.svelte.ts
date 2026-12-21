@@ -21,6 +21,12 @@ import {
   readStorageBoolean,
   writeStorageBoolean,
 } from "../core/platform.ts";
+import {
+  attachOscPoseTelemetrySubscription,
+  createTelemetryLifecycleController,
+  resolveTelemetryFlushFeedback,
+  TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
+} from "../core/telemetryService.ts";
 import type {
   AvailableUpdateInfo,
   UpdateProgressEvent,
@@ -41,7 +47,7 @@ let positionTracker = new PositionTracker();
 const telemetrySender = new CloudTelemetrySender({
   endpointUrl: CLOUD_TELEMETRY_ENDPOINT_URL,
   publicKeyUrl: CLOUD_TELEMETRY_PUBKEY_URL,
-  flushIntervalMs: TELEMETRY_FLUSH_INTERVAL_MS,
+  flushIntervalMs: TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
   collectorOptions: {
     minDistanceM: 5,
     bucketDurationMs: 60_000,
@@ -52,6 +58,18 @@ const telemetrySender = new CloudTelemetrySender({
       err instanceof Error
         ? `移動ログの送信に失敗しました: ${err.message}`
         : "移動ログの送信に失敗しました。";
+  },
+});
+
+const telemetryLifecycle = createTelemetryLifecycleController({
+  sender: telemetrySender,
+  flushIntervalMs: TELEMETRY_FLUSH_INTERVAL_MS,
+  bufferSyncIntervalMs: BUFFER_SYNC_INTERVAL_MS,
+  onBufferedCountChange: (count) => {
+    desktopState.telemetryBufferedCount = count;
+  },
+  onFlushSucceeded: () => {
+    desktopState.telemetryError = "";
   },
 });
 
@@ -83,7 +101,6 @@ export const desktopState = $state({
 let unlistenPose: (() => void) | null = null;
 let unsubTracker: (() => void) | null = null;
 let unsubTransform: (() => void) | null = null;
-let bufferSyncTimer: ReturnType<typeof setInterval> | null = null;
 
 function bindPositionTracker(
   coordinateTransform?: WorldCoordinateTransform,
@@ -105,14 +122,14 @@ function bindPositionTracker(
 export function initializeDesktopServices(): () => void {
   if (!IS_TAURI) return () => {};
 
+  let disposed = false;
+
   const savedOptIn = readStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, false);
   telemetrySender.setEnabled(savedOptIn);
   desktopState.telemetryOptedIn = telemetrySender.enabled;
   desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
 
-  bufferSyncTimer = setInterval(() => {
-    desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
-  }, BUFFER_SYNC_INTERVAL_MS);
+  const stopTelemetryLifecycle = telemetryLifecycle.start();
 
   unsubTransform = onCoordinateTransformChange((transform) => {
     bindPositionTracker(transform);
@@ -120,7 +137,7 @@ export function initializeDesktopServices(): () => void {
 
   void getOscStatus()
     .then((status) => {
-      if (!status) return;
+      if (disposed || !status) return;
       desktopState.oscHost = status.host;
       desktopState.oscPort = status.recvPort;
       desktopState.oscListening = status.isListening;
@@ -129,41 +146,36 @@ export function initializeDesktopServices(): () => void {
       // 初期状態取得失敗は無視
     });
 
-  void subscribeOscPose((event) => {
-    const sample = {
-      timestampMs: Date.parse(event.receivedAt) || Date.now(),
-      x: event.pose.x,
-      y: event.pose.y,
-      z: event.pose.z,
-      yawDeg: ((event.pose.ry % 360) + 360) % 360,
-      source: "osc" as const,
-    };
-    positionTracker.pushSample(sample);
-    if (telemetrySender.recordSample(sample)) {
+  void attachOscPoseTelemetrySubscription({
+    subscribe: subscribeOscPose,
+    pushSample: (sample) => positionTracker.pushSample(sample),
+    recordSnapshot: (snapshot) => telemetrySender.recordSample(snapshot),
+    onRecorded: () => {
       desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
-    }
-  }).then((unlisten) => {
-    unlistenPose = unlisten;
+    },
+    isDisposed: () => disposed,
+    onUnlistenReady: (unlisten) => {
+      unlistenPose = unlisten;
+    },
+  }).catch(() => {
+    // OSC 購読登録失敗は無視
   });
 
   void UpdaterService.checkAllUpdates().then((summary) => {
+    if (disposed) return;
     desktopState.availableUpdate = summary.sameMajor;
     desktopState.availableMajorUpdate = summary.majorUpgrade;
   });
 
   return () => {
-    if (bufferSyncTimer !== null) {
-      clearInterval(bufferSyncTimer);
-      bufferSyncTimer = null;
-    }
+    disposed = true;
+    stopTelemetryLifecycle();
     unlistenPose?.();
     unlistenPose = null;
     unsubTransform?.();
     unsubTransform = null;
     unsubTracker?.();
     unsubTracker = null;
-    telemetrySender.setEnabled(false);
-    desktopState.telemetryBufferedCount = 0;
   };
 }
 
@@ -214,7 +226,6 @@ export function setTelemetryOptIn(enabled: boolean): void {
 export async function flushTelemetryNow(): Promise<void> {
   if (!IS_TAURI || desktopState.telemetryBusy) return;
   desktopState.telemetryNotice = "";
-  desktopState.telemetryError = "";
 
   if (!telemetrySender.enabled) {
     desktopState.telemetryError =
@@ -222,20 +233,30 @@ export async function flushTelemetryNow(): Promise<void> {
     return;
   }
   if (telemetrySender.bufferedCount === 0) {
+    desktopState.telemetryError = "";
     desktopState.telemetryNotice = "送信待ちの移動ログはありません。";
     return;
   }
 
+  if (!telemetryLifecycle.isFlushing()) {
+    desktopState.telemetryError = "";
+  }
   desktopState.telemetryBusy = true;
   try {
-    const sent = await telemetrySender.flush();
+    const sent = await telemetryLifecycle.flush();
     desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
-    if (sent) {
-      desktopState.telemetryNotice = "匿名移動ログを送信しました。";
-    } else if (!desktopState.telemetryError) {
-      desktopState.telemetryNotice =
-        "現在、送信を受け付けていないか対象データがありません。";
+    if (!sent && !telemetrySender.enabled && !desktopState.telemetryError) {
+      // 送信途中でユーザーが明示的に OFF にした場合は、setTelemetryOptIn(false) の案内を維持する
+      return;
     }
+    const feedback = resolveTelemetryFlushFeedback({
+      sent,
+      enabled: telemetrySender.enabled,
+      bufferedCount: telemetrySender.bufferedCount,
+      errorMessage: desktopState.telemetryError,
+    });
+    desktopState.telemetryNotice = feedback.notice;
+    desktopState.telemetryError = feedback.error;
   } finally {
     desktopState.telemetryBusy = false;
   }
