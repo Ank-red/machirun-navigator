@@ -23,7 +23,7 @@ on:
           - "true"
           - "false"
       deploy_site:
-        description: "公式ダウンロードページ（GitHub Pages）を手動で再配備する"
+        description: "Web 版アプリと公式ダウンロードページ（Cloudflare Workers）を手動で再配備する"
         required: false
         default: false
         type: boolean
@@ -88,11 +88,8 @@ jobs:
       - name: Run frontend unit tests (including git safety check)
         run: bun test
 
-      - name: Build desktop frontend
-        run: bun run build
-
-      - name: Build official download site
-        run: bun run build:site
+      - name: Build web bundle (app, site & /download/)
+        run: bun run build:web
 
       - name: Rust format check
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
@@ -238,20 +235,29 @@ jobs:
           INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
         run: bunx @ankred/toolkit-dev ci-release --finalize --fix-updater-json --release-id "$RELEASE_ID" --tag "$TAG_NAME" --prerelease "$INPUT_PRERELEASE"
 
-  deploy-site:
-    name: Deploy Official Site (GitHub Pages)
+  deploy-web:
+    name: Deploy Web App & Download Site (Cloudflare Workers)
     needs: [verify, prepare-release, finalize-release]
     if: ${{ !failure() && !cancelled() && needs.verify.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.deploy_site == true) || (needs.finalize-release.result == 'success' && needs.prepare-release.outputs.is_prerelease != 'true')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check Cloudflare deploy secrets
+        id: cf_secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLOUDFLARE_API_TOKEN および CLOUDFLARE_ACCOUNT_ID が未設定のため、Cloudflare Workers へのデプロイをスキップしました。"
+          fi
+
       - name: Checkout repository
+        if: steps.cf_secrets.outputs.configured == 'true'
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -259,24 +265,22 @@ jobs:
           persist-credentials: false
 
       - name: Setup Bun
+        if: steps.cf_secrets.outputs.configured == 'true'
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
       - name: Install dependencies
+        if: steps.cf_secrets.outputs.configured == 'true'
         run: bun install --frozen-lockfile
 
-      - name: Build official site
-        run: bun run build:site
+      - name: Build web bundle (app, site & /download/)
+        if: steps.cf_secrets.outputs.configured == 'true'
+        run: bun run build:web
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist-site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Deploy to Cloudflare Workers
+        if: steps.cf_secrets.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deploy

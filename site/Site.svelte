@@ -32,6 +32,10 @@
       </div>
 
       <div class="header-actions">
+        <a class="button border small" href="/">
+          <i>map</i>
+          <span>Web 版マップを開く</span>
+        </a>
         <a
           class="button border small"
           href={site.passengerPortalUrl}
@@ -63,7 +67,7 @@
           </span>
           <span class="chip small border no-margin">
             <i>route</i>
-            <span>経路探索・XYZ タイル</span>
+            <span>クラウド地図・経路探索</span>
           </span>
           <span class="chip small border no-margin">
             <i>sensors</i>
@@ -76,6 +80,10 @@
         <p class="muted no-margin">{site.appDescription}</p>
 
         <div class="hero-links">
+          <a class="button border" href="/">
+            <i>map</i>
+            <span>Web 版マップを開く</span>
+          </a>
           <a
             class="button primary"
             href={site.releasesPageUrl}

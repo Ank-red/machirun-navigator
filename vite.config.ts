@@ -75,8 +75,9 @@ export default defineConfig(() => {
         },
         workbox: {
           navigateFallback: "index.html",
+          navigateFallbackDenylist: [/^\/download(?:\/|$)/],
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-          globIgnores: ["local-map/**"],
+          globIgnores: ["local-map/**", "download/**"],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/v1\//,

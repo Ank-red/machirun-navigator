@@ -48,6 +48,13 @@
       </button>
     {/if}
 
+    {#if !IS_TAURI}
+      <a class="button border small" href="/download/">
+        <i>download</i>
+        <span class="m l">デスクトップ版</span>
+      </a>
+    {/if}
+
     <div class="tabs app-tabs" role="tablist" aria-label="表示切替">
       <button
         type="button"
