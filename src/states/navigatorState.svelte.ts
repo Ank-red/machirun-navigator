@@ -1,14 +1,13 @@
-/** 地図データソース・レイヤー・背景・オルソ位置調整・経路探索・テーマ状態の一元管理 */
+/** クラウド地図・検索駆動表示・マルチモーダル経路案内・テーマ状態の一元管理 */
 
 import {
-  computeGeoBoundsFromFeatures,
-  geoToWorld,
-} from "@ankred/toolkit-machirun/geo";
+  fetchCloudMapBundle,
+  resolveFeatureNearestRoadNodeId,
+} from "@ankred/toolkit-machirun/cloud";
 import {
-  normalizeMapManifest,
-  parseSafeGeoJson,
-  validateMapAssetUrl,
-} from "@ankred/toolkit-machirun/layers";
+  computeGeoBoundsFromFeatures,
+  worldToGeo,
+} from "@ankred/toolkit-machirun/geo";
 import { evaluateRouteProgress } from "@ankred/toolkit-machirun/routing";
 import {
   getThemeModeIcon,
@@ -18,52 +17,43 @@ import {
 import type {
   GeoBounds,
   GeoPoint,
+  GeoPosition,
   MapBackgroundConfig,
   MapFeatureHit,
   MapLayerSource,
-  MapManifestV2,
+  MapOrientationMode,
+  MapSearchResult,
   PositionSnapshot,
   RoadGraph,
+  RouteEndpointOption,
   RouteGuidanceStep,
   RoutePlan,
   RouteProgress,
-  WorldBounds2D,
+  TravelMode,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import { CLOUD_MAP_CATALOG_URL } from "../core/cloudConfig.ts";
 import {
-  classifyLayerFileName,
-  createLegacyLayerMetaResolver,
-  enrichFeatureCollectionProperties,
-  formatLayerLabel,
-  pickLayerColor,
-} from "../core/layerCatalog.ts";
+  applyCategoryChipLayerVisibility,
+  applyInitialBasemapVisibility,
+  runNavigatorPlaceSearch,
+  selectHighlightedSearchResults,
+} from "../core/mapSearch.ts";
+import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
-  pickLocalMapFolder,
-  readLocalMapImage,
-  readLocalMapManifest,
-  readLocalMapText,
-} from "../core/localMapBridge.ts";
-import {
-  adaptLegacyManifestInput,
-  buildInitialMapSources,
   createFallbackCoordinateTransform,
   DEFAULT_GEO_BOUNDS,
-  DEFAULT_LOCAL_MANIFEST_URL,
-  deriveBaseUrlFromManifestUrl,
   estimateZoomForBounds,
-  extractRelativeAssetPath,
-  geoBoundsToWorldBounds,
-  getPrimaryManifestTilePreset,
-  validateManifestUrl,
-  worldBoundsToGeoBounds,
 } from "../core/mapSources.ts";
-import { IS_TAURI } from "../core/platform.ts";
+import { AutoRerouteMonitor } from "../core/navigationMonitor.ts";
 import {
-  buildNavigatorRoadGraph,
-  extractRouteEndpointCatalog,
+  CURRENT_POSITION_ENDPOINT_ID,
   findNavigatorRoute,
+  selectTransitLayers,
 } from "../core/routingAdapter.ts";
-import type { MapSourceProfile, RouteEndpointCatalog } from "../core/types.ts";
+import type { RouteEndpointCatalog } from "../core/types.ts";
+import { nextOrientationMode, nextTravelMode } from "../core/vrOverlay.ts";
+import type { NavigatorVrActionId } from "../core/vrOverlay.ts";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
@@ -71,15 +61,14 @@ const themeController = new ThemeController({
   allowSystem: true,
 });
 
-const initialSources = buildInitialMapSources(
-  import.meta.env.VITE_MAP_MANIFEST_URL,
-  IS_TAURI,
-);
-
 const initialTransform = createFallbackCoordinateTransform(DEFAULT_GEO_BOUNDS);
+const rerouteMonitor = new AutoRerouteMonitor();
+const transformListeners = new Set<
+  (transform: WorldCoordinateTransform) => void
+>();
 
 let roadGraph: RoadGraph = { schemaVersion: 1, nodes: [], edges: [] };
-let endpointCatalog: RouteEndpointCatalog = {
+const EMPTY_ENDPOINT_CATALOG: RouteEndpointCatalog = {
   options: [],
   coordinates: new Map(),
 };
@@ -89,38 +78,53 @@ export const navState = $state({
   loading: false,
   errorMessage: "",
   noticeMessage: "",
+  rerouteNotice: "",
   activeTab: "map" as "map" | "info",
-  sources: initialSources as MapSourceProfile[],
-  activeSourceId: "local",
-  customRemoteManifestUrl: import.meta.env.VITE_MAP_MANIFEST_URL ?? "",
-  localFolderPath: "",
+  worldName: "",
   manifestGeneratedAt: "",
   dataVersion: "",
   layers: [] as MapLayerSource[],
-  layerSearchQuery: "",
+  placeSearchQuery: "",
+  activeCategoryChipId: null as SearchCategoryChipId | null,
   selectedHit: null as MapFeatureHit | null,
   background: { kind: "none" } as MapBackgroundConfig,
-  orthoBaseGeoBounds: { ...DEFAULT_GEO_BOUNDS } as GeoBounds,
   coordinateTransform: initialTransform as WorldCoordinateTransform,
   mapCenter: {
     lon: (DEFAULT_GEO_BOUNDS.minLon + DEFAULT_GEO_BOUNDS.maxLon) * 0.5,
     lat: (DEFAULT_GEO_BOUNDS.minLat + DEFAULT_GEO_BOUNDS.maxLat) * 0.5,
   } as GeoPoint,
   mapZoom: 14,
+  mapBearingDeg: 0,
+  orientationMode: "north-up" as MapOrientationMode,
+  followPosition: false,
+  travelMode: "driving" as TravelMode,
   routeStartId: "",
   routeGoalId: "",
-  routeEndpoints: [] as ReadonlyArray<{
-    readonly id: string;
-    readonly label: string;
-    readonly category?: MapLayerSource["entry"]["category"];
-  }>,
+  routeStartPinnedByUser: false,
+  routeEndpoints: [] as ReadonlyArray<RouteEndpointOption>,
   routePlan: null as RoutePlan | null,
   routeProgress: null as RouteProgress | null,
-  roadEdgeCount: 0,
   currentPosition: null as PositionSnapshot | null,
   themeMode: themeController.mode,
   themeResolved: themeController.resolved,
 });
+
+/**
+ * 座標変換パラメータ更新時の購読コールバックを登録する
+ *
+ * 登録直後に現在値で 1 回呼び出し、解除関数を返す。
+ */
+export function onCoordinateTransformChange(
+  listener: (transform: WorldCoordinateTransform) => void,
+): () => void {
+  transformListeners.add(listener);
+  listener(
+    $state.snapshot(navState.coordinateTransform) as WorldCoordinateTransform,
+  );
+  return () => {
+    transformListeners.delete(listener);
+  };
+}
 
 /** テーマを初期化し、システム配色変更に追従する */
 export function initializeNavigatorTheme(): void {
@@ -150,312 +154,50 @@ export function getNavigatorThemeLabel(): string {
   return getThemeModeLabel(navState.themeMode);
 }
 
-/** データソース選択肢（UI 向け） */
-export function getDataSourceOptions() {
-  return navState.sources.map((src) => ({
-    id: src.kind,
-    label: src.label,
-    description: src.manifestUrl || src.folderPath || undefined,
-  }));
-}
+/** クラウドカタログから全レイヤー・道路グラフ・座標変換・初期視点を読み込む */
+export async function loadCloudMap(): Promise<void> {
+  if (navState.loading) return;
+  navState.loading = true;
+  navState.errorMessage = "";
+  navState.noticeMessage = "";
+  navState.rerouteNotice = "";
 
-function rebuildRoutingStructures(): void {
-  const layers = $state.snapshot(navState.layers) as MapLayerSource[];
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  roadGraph = buildNavigatorRoadGraph(layers, transform);
-  endpointCatalog = extractRouteEndpointCatalog(layers, transform);
-  navState.routeEndpoints = endpointCatalog.options;
-  navState.roadEdgeCount = roadGraph.edges.length;
-  navState.routePlan = null;
-  navState.routeProgress = null;
-}
-
-function fitCameraToBounds(bounds: GeoBounds): void {
-  navState.mapCenter = {
-    lon: (bounds.minLon + bounds.maxLon) * 0.5,
-    lat: (bounds.minLat + bounds.maxLat) * 0.5,
-  };
-  navState.mapZoom = estimateZoomForBounds(bounds);
-}
-
-function applyLoadedDataset(
-  manifest: MapManifestV2,
-  loadedLayers: MapLayerSource[],
-  rawLegacyTiles: unknown,
-): void {
-  const computedBounds =
-    manifest.bounds ??
-    computeGeoBoundsFromFeatures(loadedLayers.map((l) => l.collection)) ??
-    DEFAULT_GEO_BOUNDS;
-  const transform =
-    manifest.coordinateTransform ??
-    createFallbackCoordinateTransform(computedBounds);
-
-  navState.layers = loadedLayers;
-  navState.selectedHit = null;
-  navState.manifestGeneratedAt = manifest.generatedAt;
-  navState.dataVersion = manifest.dataVersion ?? "";
-  navState.coordinateTransform = transform;
-  navState.orthoBaseGeoBounds = { ...computedBounds };
-
-  const primaryTile = getPrimaryManifestTilePreset(manifest);
-  if (primaryTile) {
-    navState.background = {
-      kind: "xyz",
-      tileUrlTemplate: primaryTile.tileUrlTemplate,
-      minZoom: primaryTile.minZoom,
-      maxZoom: primaryTile.maxZoom,
-      ...(primaryTile.bounds ? { bounds: primaryTile.bounds } : {}),
-      opacity: 0.85,
-      ...(primaryTile.tileSize ? { tileSize: primaryTile.tileSize } : {}),
-    };
-  } else {
-    applyLegacyTilesObject(rawLegacyTiles);
-  }
-
-  fitCameraToBounds(computedBounds);
-  rebuildRoutingStructures();
-}
-
-function applyLegacyTilesObject(rawTiles: unknown): void {
-  if (!rawTiles || typeof rawTiles !== "object" || Array.isArray(rawTiles)) {
-    return;
-  }
-  const obj = rawTiles as Record<string, unknown>;
-  if (obj.kind === "xyz" && typeof obj.urlTemplate === "string") {
-    const safeCheck = validateMapAssetUrl(
-      obj.urlTemplate
-        .replaceAll("{z}", "0")
-        .replaceAll("{x}", "0")
-        .replaceAll("{y}", "0"),
+  try {
+    const bundle = await fetchCloudMapBundle({
+      catalogUrl: CLOUD_MAP_CATALOG_URL,
+    });
+    roadGraph = bundle.roadGraph;
+    const baseLayers = applyInitialBasemapVisibility(bundle.layers);
+    navState.layers = applyCategoryChipLayerVisibility(
+      baseLayers,
+      navState.activeCategoryChipId,
     );
-    if (!safeCheck) return;
-    navState.background = {
-      kind: "xyz",
-      tileUrlTemplate: obj.urlTemplate,
-      minZoom: typeof obj.minZoom === "number" ? obj.minZoom : 0,
-      maxZoom: typeof obj.maxZoom === "number" ? obj.maxZoom : 18,
-      opacity: typeof obj.opacity === "number" ? obj.opacity : 0.85,
-    };
-  } else if (
-    obj.kind === "image" &&
-    typeof obj.url === "string" &&
-    obj.bounds &&
-    typeof obj.bounds === "object"
-  ) {
-    const safeUrl = validateMapAssetUrl(obj.url);
-    const b = obj.bounds as Record<string, unknown>;
-    if (
-      safeUrl &&
-      typeof b.minLon === "number" &&
-      typeof b.maxLon === "number" &&
-      typeof b.minLat === "number" &&
-      typeof b.maxLat === "number"
-    ) {
-      navState.background = {
-        kind: "image",
-        imageUrl: safeUrl,
-        bounds: {
-          minLon: b.minLon,
-          maxLon: b.maxLon,
-          minLat: b.minLat,
-          maxLat: b.maxLat,
-        },
-        opacity: typeof obj.opacity === "number" ? obj.opacity : 0.75,
-      };
+    navState.background = { kind: "none" };
+    navState.coordinateTransform = bundle.coordinateTransform;
+    for (const listener of transformListeners) {
+      listener(bundle.coordinateTransform);
     }
-  }
-}
-
-/** HTTP / ローカル静的配信の `manifest.json` からレイヤー群を読み込む */
-export async function loadManifestFromUrl(
-  manifestUrl: string = DEFAULT_LOCAL_MANIFEST_URL,
-  sourceKind: "local" | "remote" = "local",
-): Promise<void> {
-  const safeUrl = validateManifestUrl(manifestUrl);
-  if (!safeUrl) {
+    navState.routeEndpoints = [...bundle.routeEndpoints];
+    navState.mapCenter = bundle.center;
+    navState.mapZoom = bundle.zoom;
+    navState.mapBearingDeg = 0;
+    navState.worldName = bundle.world?.name ?? "";
+    navState.dataVersion = bundle.manifest.dataVersion ?? "";
+    navState.manifestGeneratedAt = bundle.manifest.generatedAt;
+    navState.selectedHit = null;
+    navState.routeStartId =
+      navState.currentPosition && !navState.routeStartPinnedByUser
+        ? CURRENT_POSITION_ENDPOINT_ID
+        : "";
+    navState.routeGoalId = "";
+    navState.routePlan = null;
+    navState.routeProgress = null;
+    rerouteMonitor.reset();
+  } catch {
     navState.errorMessage =
-      "マニフェスト URL は HTTPS または同一オリジン相対パスのみ指定できます。";
-    return;
-  }
-
-  navState.loading = true;
-  navState.errorMessage = "";
-  navState.activeSourceId = sourceKind;
-
-  try {
-    const res = await fetch(safeUrl, { cache: "no-store" });
-    if (!res.ok) {
-      navState.layers = [];
-      navState.manifestGeneratedAt = "";
-      navState.errorMessage =
-        sourceKind === "local"
-          ? "ローカルマップの manifest.json が見つかりません。bun run sync:local-map を実行するか、GeoJSON を追加してください。"
-          : `リモートマニフェストの取得に失敗しました (HTTP ${res.status})。`;
-      return;
-    }
-
-    const rawJson = (await res.json()) as unknown;
-    const baseUrl = deriveBaseUrlFromManifestUrl(safeUrl);
-    const layersBaseUrl = `${baseUrl}layers/`;
-    const adapted = adaptLegacyManifestInput(rawJson, layersBaseUrl);
-    const manifest = normalizeMapManifest(adapted, {
-      legacyBaseUrl: layersBaseUrl,
-      resolveLegacyLayerMeta: createLegacyLayerMetaResolver(layersBaseUrl),
-    });
-
-    const loadedLayers: MapLayerSource[] = [];
-    for (const entry of manifest.layers) {
-      const layerRes = await fetch(entry.url, { cache: "no-store" });
-      if (!layerRes.ok) continue;
-      const layerText = await layerRes.text();
-      try {
-        const parsed = parseSafeGeoJson(layerText, {
-          enforceLonLatBounds: true,
-        });
-        const enriched = enrichFeatureCollectionProperties(
-          parsed,
-          entry.id,
-          entry.name,
-          entry.category,
-        );
-        if (enriched.features.length > 0) {
-          loadedLayers.push({
-            entry: { ...entry, featureCount: enriched.features.length },
-            collection: enriched,
-            visible: entry.defaultVisible ?? true,
-          });
-        }
-      } catch {
-        // 不正な単一レイヤーはスキップし他のレイヤー表示を継続する
-      }
-    }
-
-    const rawTiles =
-      rawJson && typeof rawJson === "object" && !Array.isArray(rawJson)
-        ? (rawJson as Record<string, unknown>).tiles
-        : null;
-    applyLoadedDataset(manifest, loadedLayers, rawTiles);
-  } catch (err) {
-    navState.errorMessage = `マップデータの読み込みに失敗しました: ${String(err)}`;
+      "地図データを読み込めませんでした。通信状態を確認のうえ、再試行してください。";
   } finally {
     navState.loading = false;
-  }
-}
-
-/** Tauri 専用: ローカルフォルダ選択ダイアログから安全検証付きで地図を読み込む */
-export async function pickAndLoadLocalMapFolder(): Promise<void> {
-  if (!IS_TAURI) return;
-  const selected = await pickLocalMapFolder();
-  if (!selected) return;
-  await loadLocalMapFromFolder(selected);
-}
-
-/** Tauri 専用: 指定されたローカルフォルダ内の `manifest.json` とレイヤーを検証読込する */
-export async function loadLocalMapFromFolder(
-  folderPath: string,
-): Promise<void> {
-  if (!IS_TAURI) return;
-  navState.loading = true;
-  navState.errorMessage = "";
-  navState.activeSourceId = "tauri-folder";
-  navState.localFolderPath = folderPath;
-
-  try {
-    const manifestResult = await readLocalMapManifest(folderPath);
-    const rawJson = JSON.parse(manifestResult.manifestJson) as unknown;
-    const adapted = adaptLegacyManifestInput(rawJson, "/layers/");
-    const manifest = normalizeMapManifest(adapted, {
-      legacyBaseUrl: "/layers/",
-      resolveLegacyLayerMeta: createLegacyLayerMetaResolver("/layers/"),
-    });
-
-    const loadedLayers: MapLayerSource[] = [];
-    for (const entry of manifest.layers) {
-      const rel = extractRelativeAssetPath(entry.url);
-      if (!rel) continue;
-      try {
-        const asset = await readLocalMapText(folderPath, rel);
-        const parsed = parseSafeGeoJson(asset.content, {
-          enforceLonLatBounds: true,
-        });
-        const enriched = enrichFeatureCollectionProperties(
-          parsed,
-          entry.id,
-          entry.name,
-          entry.category,
-        );
-        if (enriched.features.length > 0) {
-          loadedLayers.push({
-            entry: { ...entry, featureCount: enriched.features.length },
-            collection: enriched,
-            visible: entry.defaultVisible ?? true,
-          });
-        }
-      } catch {
-        // 不正・欠落レイヤーはスキップする
-      }
-    }
-
-    let rawTiles =
-      rawJson && typeof rawJson === "object" && !Array.isArray(rawJson)
-        ? (rawJson as Record<string, unknown>).tiles
-        : null;
-    if (
-      rawTiles &&
-      typeof rawTiles === "object" &&
-      !Array.isArray(rawTiles) &&
-      (rawTiles as Record<string, unknown>).kind === "image"
-    ) {
-      const rawUrl = String((rawTiles as Record<string, unknown>).url ?? "");
-      const relImg = extractRelativeAssetPath(rawUrl);
-      if (relImg) {
-        try {
-          const imgAsset = await readLocalMapImage(folderPath, relImg);
-          rawTiles = {
-            ...(rawTiles as Record<string, unknown>),
-            url: imgAsset.dataUrl,
-          };
-        } catch {
-          rawTiles = null;
-        }
-      }
-    }
-
-    applyLoadedDataset(manifest, loadedLayers, rawTiles);
-    navState.noticeMessage = `ローカル地図フォルダを読み込みました（${loadedLayers.length} 件）`;
-  } catch (err) {
-    navState.errorMessage = `ローカル地図フォルダの読み込みに失敗しました: ${String(err)}`;
-  } finally {
-    navState.loading = false;
-  }
-}
-
-/** データソース切替を処理する */
-export async function switchDataSource(sourceId: string): Promise<void> {
-  if (sourceId === "local") {
-    await loadManifestFromUrl(DEFAULT_LOCAL_MANIFEST_URL, "local");
-    return;
-  }
-  if (sourceId === "remote") {
-    const url = navState.customRemoteManifestUrl.trim();
-    if (!url) {
-      navState.activeSourceId = "remote";
-      navState.errorMessage =
-        "リモート配信マニフェスト URL（HTTPS）を入力して読込を実行してください。";
-      return;
-    }
-    await loadManifestFromUrl(url, "remote");
-    return;
-  }
-  if (sourceId === "tauri-folder" && IS_TAURI) {
-    if (navState.localFolderPath) {
-      await loadLocalMapFromFolder(navState.localFolderPath);
-    } else {
-      await pickAndLoadLocalMapFolder();
-    }
   }
 }
 
@@ -468,138 +210,54 @@ export function setLayerVisible(layerId: string, visible: boolean): void {
   }
 }
 
-/** 背景設定を変更する（既存 `blob:` URL は不要になったら解放） */
-export function updateMapBackground(next: MapBackgroundConfig): void {
-  if (
-    navState.background.kind === "image" &&
-    navState.background.imageUrl.startsWith("blob:") &&
-    (next.kind !== "image" || next.imageUrl !== navState.background.imageUrl)
-  ) {
-    URL.revokeObjectURL(navState.background.imageUrl);
-  }
-  navState.background = next;
+/** ワンタップカテゴリチップを切り替える（`bus-transit` は `bus-route` レイヤー可視性に連動） */
+export function toggleCategoryChip(chipId: SearchCategoryChipId): void {
+  const nextId = navState.activeCategoryChipId === chipId ? null : chipId;
+  navState.activeCategoryChipId = nextId;
+  navState.layers = applyCategoryChipLayerVisibility(navState.layers, nextId);
 }
 
-/** 背景不透明度を更新する */
-export function updateBackgroundOpacity(opacity: number): void {
-  const clamped = Math.max(0, Math.min(1, opacity));
-  if (navState.background.kind === "image") {
-    navState.background = { ...navState.background, opacity: clamped };
-  } else if (navState.background.kind === "xyz") {
-    navState.background = { ...navState.background, opacity: clamped };
-  }
+/** 検索条件（文字列・カテゴリチップ）をまとめてクリアする */
+export function clearPlaceSearch(): void {
+  navState.placeSearchQuery = "";
+  navState.activeCategoryChipId = null;
+  navState.layers = applyCategoryChipLayerVisibility(navState.layers, null);
 }
 
-/** ブラウザ選択のオルソ背景画像を設定する */
-export function setLocalOverlayImageFile(file: File): void {
-  const url = URL.createObjectURL(file);
-  const currentOpacity =
-    navState.background.kind === "image" || navState.background.kind === "xyz"
-      ? (navState.background.opacity ?? 0.75)
-      : 0.75;
-  const bounds =
-    navState.background.kind === "image"
-      ? navState.background.bounds
-      : navState.orthoBaseGeoBounds;
-  updateMapBackground({
-    kind: "image",
-    imageUrl: url,
-    bounds: { ...bounds },
-    opacity: currentOpacity,
-  });
+/** 現在の検索クエリ・アクティブチップに対する全レイヤー横断検索結果を返す */
+export function computePlaceSearchResults(): MapSearchResult[] {
+  const refPoint = resolveSearchReferencePoint();
+  return runNavigatorPlaceSearch(
+    navState.layers,
+    navState.placeSearchQuery,
+    navState.activeCategoryChipId,
+    refPoint,
+  );
 }
 
-/** オルソ画像の地理境界を更新する */
-export function updateOrthoGeoBounds(bounds: GeoBounds): void {
-  if (navState.background.kind !== "image") return;
-  if (bounds.minLon >= bounds.maxLon || bounds.minLat >= bounds.maxLat) return;
-  navState.background = {
-    ...navState.background,
-    bounds: { ...bounds },
+/** 地図ピン強調表示用の検索結果一覧を返す */
+export function computeHighlightedSearchResults(
+  results: readonly MapSearchResult[],
+): MapSearchResult[] {
+  return selectHighlightedSearchResults(results, navState.activeCategoryChipId);
+}
+
+/** 検索結果をクリックした際にズームして詳細シートを開く */
+export function focusSearchResult(result: MapSearchResult): void {
+  navState.followPosition = false;
+  navState.selectedHit = {
+    layerId: result.layerId,
+    feature: result.feature,
+    distancePx: 0,
+    geometryType: result.feature.geometry.type,
   };
-}
-
-/** オルソ画像のワールド境界を更新し、`GeoBounds` へ逆変換して反映する */
-export function updateOrthoWorldBounds(worldBounds: WorldBounds2D): void {
-  if (navState.background.kind !== "image") return;
-  if (
-    worldBounds.minX >= worldBounds.maxX ||
-    worldBounds.minZ >= worldBounds.maxZ
-  ) {
-    return;
-  }
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  const nextGeo = worldBoundsToGeoBounds(worldBounds, transform);
-  updateOrthoGeoBounds(nextGeo);
-}
-
-/** 現在のオルソ画像のワールド境界を返す */
-export function getCurrentOrthoWorldBounds(): WorldBounds2D {
-  const bounds =
-    navState.background.kind === "image"
-      ? navState.background.bounds
-      : navState.orthoBaseGeoBounds;
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  return geoBoundsToWorldBounds(bounds, transform);
-}
-
-/** 追加のローカル GeoJSON ファイルをブラウザから取り込む */
-export async function addLocalGeoJsonFiles(files: FileList): Promise<number> {
-  let added = 0;
-  for (const file of Array.from(files)) {
-    const rawText = await file.text();
-    try {
-      const parsed = parseSafeGeoJson(rawText, { enforceLonLatBounds: true });
-      const category = classifyLayerFileName(file.name);
-      const label = formatLayerLabel(file.name);
-      const id = `upload:${file.name}`;
-      const enriched = enrichFeatureCollectionProperties(
-        parsed,
-        id,
-        label,
-        category,
-      );
-      if (enriched.features.length === 0) continue;
-      const sameCatCount = navState.layers.filter(
-        (l) => l.entry.category === category,
-      ).length;
-      const nextLayer: MapLayerSource = {
-        entry: {
-          id,
-          name: label,
-          category,
-          url: `/local-upload/${encodeURIComponent(file.name)}`,
-          color: pickLayerColor(category, sameCatCount),
-          defaultVisible: true,
-          featureCount: enriched.features.length,
-        },
-        collection: enriched,
-        visible: true,
-      };
-      const existingIdx = navState.layers.findIndex((l) => l.entry.id === id);
-      if (existingIdx >= 0) {
-        navState.layers[existingIdx] = nextLayer;
-      } else {
-        navState.layers.push(nextLayer);
-      }
-      added += 1;
-    } catch {
-      // 不正な GeoJSON は無視して次のファイルへ進む
-    }
-  }
-  if (added > 0) {
-    fitAllVisibleLayers();
-    rebuildRoutingStructures();
-  }
-  return added;
+  navState.mapCenter = { lon: result.center[0], lat: result.center[1] };
+  navState.mapZoom = Math.max(navState.mapZoom, 16.5);
 }
 
 /** 表示中の全レイヤーが収まるようビューポートをフィットする */
 export function fitAllVisibleLayers(): void {
+  navState.followPosition = false;
   const visible = navState.layers.filter((l) => l.visible);
   const target = visible.length > 0 ? visible : navState.layers;
   const bounds =
@@ -608,7 +266,36 @@ export function fitAllVisibleLayers(): void {
   fitCameraToBounds(bounds);
 }
 
-/** 選択中地物を出発地または目的地へセットする */
+/** 地図回転追従モード（北が上 / 進行方向が上）を切り替える */
+export function toggleOrientationMode(): void {
+  const next = nextOrientationMode(navState.orientationMode);
+  navState.orientationMode = next;
+  if (next === "north-up") {
+    navState.mapBearingDeg = 0;
+  } else if (navState.currentPosition) {
+    navState.followPosition = true;
+  }
+}
+
+/** 移動手段モードを設定し、起終点が揃っている場合は即座に再探索する */
+export function setTravelMode(mode: TravelMode): void {
+  if (navState.travelMode === mode) return;
+  navState.travelMode = mode;
+  if (navState.routeStartId && navState.routeGoalId) {
+    runRouteSearch(navState.routeStartId, navState.routeGoalId);
+  }
+}
+
+/** 移動手段モードを循環切替する（VR オーバーレイ操作用） */
+export function cycleTravelMode(): void {
+  setTravelMode(nextTravelMode(navState.travelMode));
+}
+
+/**
+ * 選択中地物の最寄り道路ノードを出発地または目的地へ設定する
+ *
+ * 現在地が取得済みかつ出発地未固定の場合、目的地指定のみでも現在地から即座に経路探索する。
+ */
 export function assignRouteEndpointFromHit(
   hit: MapFeatureHit,
   role: "start" | "goal",
@@ -616,103 +303,256 @@ export function assignRouteEndpointFromHit(
   const transform = $state.snapshot(
     navState.coordinateTransform,
   ) as WorldCoordinateTransform;
-  const pos =
-    hit.feature.geometry.type === "Point"
-      ? hit.feature.geometry.coordinates
-      : hit.feature.geometry.type === "LineString"
-        ? hit.feature.geometry.coordinates[0]
-        : hit.feature.geometry.coordinates[0]?.[0];
-  if (!pos) return;
-  const id = String(hit.feature.id ?? `${hit.layerId}:sel`);
-  const label = hit.feature.properties.name?.trim() || id;
-  if (!endpointCatalog.coordinates.has(id)) {
-    endpointCatalog.coordinates.set(
-      id,
-      geoToWorld(
-        {
-          lon: pos[0],
-          lat: pos[1],
-          ...(pos[2] !== undefined ? { alt: pos[2] } : {}),
-        },
-        transform,
-      ),
-    );
+  const nodeId = resolveFeatureNearestRoadNodeId(
+    hit.feature,
+    roadGraph,
+    transform,
+  );
+  if (!nodeId) {
+    navState.noticeMessage =
+      "この地点の近くに案内できる道路が見つかりませんでした。";
+    return;
+  }
+
+  if (!navState.routeEndpoints.some((item) => item.id === nodeId)) {
+    const label = hit.feature.properties.name?.trim() || "選択地点";
     navState.routeEndpoints = [
-      { id, label, category: hit.feature.properties.category },
+      {
+        id: nodeId,
+        label,
+        ...(hit.feature.properties.category
+          ? { category: hit.feature.properties.category }
+          : {}),
+      },
       ...navState.routeEndpoints,
     ];
   }
+
   if (role === "start") {
-    navState.routeStartId = id;
+    navState.routeStartId = nodeId;
+    navState.routeStartPinnedByUser = true;
   } else {
-    navState.routeGoalId = id;
+    navState.routeGoalId = nodeId;
+    if (navState.currentPosition && !navState.routeStartPinnedByUser) {
+      navState.routeStartId = CURRENT_POSITION_ENDPOINT_ID;
+    }
+  }
+
+  navState.noticeMessage = "";
+  if (navState.routeStartId && navState.routeGoalId) {
+    runRouteSearch(navState.routeStartId, navState.routeGoalId);
   }
 }
 
+/** 現在の目的地の表示ラベルを取得する */
+export function getActiveDestinationLabel(): string {
+  if (!navState.routeGoalId) return "";
+  if (navState.routeGoalId === CURRENT_POSITION_ENDPOINT_ID) return "現在地";
+  return (
+    navState.routeEndpoints.find((item) => item.id === navState.routeGoalId)
+      ?.label ?? "目的地"
+  );
+}
+
 /** 経路を探索して結果を反映する */
-export function runRouteSearch(startId: string, goalId: string): void {
+export function runRouteSearch(
+  startId: string,
+  goalId: string,
+  options: { readonly isAutoReroute?: boolean } = {},
+): void {
+  if (startId && goalId && startId === goalId) {
+    navState.routePlan = null;
+    navState.routeProgress = null;
+    navState.noticeMessage = "出発地と目的地には別の地点を選択してください。";
+    return;
+  }
+
+  const transform = $state.snapshot(
+    navState.coordinateTransform,
+  ) as WorldCoordinateTransform;
+  const currentPos = navState.currentPosition;
+  const transitLayers =
+    navState.travelMode === "transit"
+      ? selectTransitLayers(navState.layers)
+      : undefined;
+
   const plan = findNavigatorRoute(
     roadGraph,
-    endpointCatalog,
+    EMPTY_ENDPOINT_CATALOG,
     startId,
     goalId,
-    navState.currentPosition?.yawDeg,
+    {
+      mode: navState.travelMode,
+      ...(currentPos?.yawDeg !== undefined
+        ? { startYawDeg: currentPos.yawDeg }
+        : {}),
+      currentPosition: currentPos
+        ? { x: currentPos.x, y: currentPos.y, z: currentPos.z }
+        : null,
+      ...(transitLayers ? { transitLayers } : {}),
+      coordinateTransform: transform,
+    },
   );
   if (!plan) {
     navState.routePlan = null;
     navState.routeProgress = null;
     navState.noticeMessage =
       roadGraph.edges.length === 0
-        ? "経路探索に使える道路・バス路線レイヤーが読み込まれていません。"
+        ? "経路案内用の道路データが読み込まれていません。"
         : "指定された 2 地点間の経路が見つかりませんでした。";
     return;
   }
+
   navState.routePlan = plan;
   navState.noticeMessage = "";
-  updateRouteProgressFromCurrentPosition();
+  navState.rerouteNotice = options.isAutoReroute
+    ? "ルートから外れたため再検索しました。"
+    : "";
+  if (!options.isAutoReroute) {
+    rerouteMonitor.reset();
+    const routeBounds = computeRouteGeoBounds(plan, transform);
+    if (routeBounds) {
+      navState.followPosition = false;
+      fitCameraToBounds(routeBounds, -0.3);
+    }
+  }
+  updateRouteProgressFromCurrentPosition(false);
 }
 
 /** 経路をクリアする */
 export function clearActiveRoute(): void {
   navState.routePlan = null;
   navState.routeProgress = null;
+  navState.routeGoalId = "";
+  navState.rerouteNotice = "";
+  rerouteMonitor.reset();
 }
 
 /** 案内ステップ位置へ地図中心を移動する */
 export function focusRouteStep(step: RouteGuidanceStep): void {
+  navState.followPosition = false;
   const transform = $state.snapshot(
     navState.coordinateTransform,
   ) as WorldCoordinateTransform;
-  const dx = step.point.x - transform.originX;
-  const dzRaw = step.point.z - transform.originZ;
-  const dz = transform.invertZ ? -dzRaw : dzRaw;
-  const rad = ((transform.rotationDeg ?? 0) * Math.PI) / 180;
-  const rx = dx * Math.cos(rad) - dz * Math.sin(rad);
-  const rz = dx * Math.sin(rad) + dz * Math.cos(rad);
-  navState.mapCenter = {
-    lon: transform.originLon + rx / transform.metersPerDegreeLon,
-    lat: transform.originLat + rz / transform.metersPerDegreeLat,
-  };
+  const geo = worldToGeo(step.point, transform);
+  navState.mapCenter = { lon: geo.lon, lat: geo.lat };
   navState.mapZoom = Math.max(navState.mapZoom, 16);
 }
 
-/** 現在地スナップショットを更新し、経路進行状況を再評価する */
+/** 現在地スナップショットを更新し、既定出発地の自動割当・進行評価・自動再探索を実行する */
 export function applyCurrentPositionSnapshot(
   snapshot: PositionSnapshot | null,
 ): void {
   navState.currentPosition = snapshot;
-  updateRouteProgressFromCurrentPosition();
+  if (snapshot && !navState.routeStartPinnedByUser) {
+    navState.routeStartId = CURRENT_POSITION_ENDPOINT_ID;
+  }
+  updateRouteProgressFromCurrentPosition(true);
 }
 
-function updateRouteProgressFromCurrentPosition(): void {
+/** VR オーバーレイからのボタン操作を実行する */
+export function handleVrOverlayAction(action: NavigatorVrActionId): void {
+  switch (action) {
+    case "toggle_heading_mode":
+      toggleOrientationMode();
+      return;
+    case "cycle_travel_mode":
+      cycleTravelMode();
+      return;
+    case "reroute_or_clear":
+      if (
+        navState.routeProgress?.isOffRoute ||
+        (!navState.routePlan && navState.routeStartId && navState.routeGoalId)
+      ) {
+        const startId = navState.currentPosition
+          ? CURRENT_POSITION_ENDPOINT_ID
+          : navState.routeStartId;
+        runRouteSearch(startId, navState.routeGoalId);
+      } else if (navState.routePlan) {
+        clearActiveRoute();
+      }
+      return;
+  }
+}
+
+function resolveSearchReferencePoint(): GeoPosition | undefined {
+  if (navState.currentPosition) {
+    const transform = $state.snapshot(
+      navState.coordinateTransform,
+    ) as WorldCoordinateTransform;
+    const pos = navState.currentPosition;
+    const geo = worldToGeo({ x: pos.x, y: pos.y, z: pos.z }, transform);
+    if (Number.isFinite(geo.lon) && Number.isFinite(geo.lat)) {
+      return [geo.lon, geo.lat];
+    }
+  }
+  return [navState.mapCenter.lon, navState.mapCenter.lat];
+}
+
+function fitCameraToBounds(bounds: GeoBounds, zoomOffset: number = 0): void {
+  navState.mapCenter = {
+    lon: (bounds.minLon + bounds.maxLon) * 0.5,
+    lat: (bounds.minLat + bounds.maxLat) * 0.5,
+  };
+  navState.mapZoom = Math.max(
+    2,
+    Math.min(
+      18,
+      Math.round((estimateZoomForBounds(bounds) + zoomOffset) * 10) / 10,
+    ),
+  );
+}
+
+function computeRouteGeoBounds(
+  plan: RoutePlan,
+  transform: WorldCoordinateTransform,
+): GeoBounds | null {
+  if (plan.points.length === 0) return null;
+  let minLon = Number.POSITIVE_INFINITY;
+  let maxLon = Number.NEGATIVE_INFINITY;
+  let minLat = Number.POSITIVE_INFINITY;
+  let maxLat = Number.NEGATIVE_INFINITY;
+  for (const pt of plan.points) {
+    const geo = worldToGeo(pt, transform);
+    if (!Number.isFinite(geo.lon) || !Number.isFinite(geo.lat)) continue;
+    if (geo.lon < minLon) minLon = geo.lon;
+    if (geo.lon > maxLon) maxLon = geo.lon;
+    if (geo.lat < minLat) minLat = geo.lat;
+    if (geo.lat > maxLat) maxLat = geo.lat;
+  }
+  if (!Number.isFinite(minLon) || !Number.isFinite(minLat)) return null;
+  return { minLon, minLat, maxLon, maxLat };
+}
+
+function updateRouteProgressFromCurrentPosition(
+  allowAutoReroute: boolean,
+): void {
   if (!navState.routePlan || !navState.currentPosition) {
     navState.routeProgress = null;
+    rerouteMonitor.reset();
     return;
   }
   const plan = $state.snapshot(navState.routePlan) as RoutePlan;
   const pos = navState.currentPosition;
-  navState.routeProgress = evaluateRouteProgress(
+  const progress = evaluateRouteProgress(
     { x: pos.x, y: pos.y, z: pos.z },
     plan,
   );
+  navState.routeProgress = progress;
+
+  if (
+    allowAutoReroute &&
+    rerouteMonitor.evaluate(
+      progress,
+      pos.timestampMs,
+      Boolean(navState.routeGoalId),
+    )
+  ) {
+    const rerouteStart = CURRENT_POSITION_ENDPOINT_ID;
+    if (rerouteStart !== navState.routeGoalId) {
+      runRouteSearch(rerouteStart, navState.routeGoalId, {
+        isAutoReroute: true,
+      });
+    }
+  }
 }

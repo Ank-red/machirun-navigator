@@ -1,13 +1,28 @@
 /** 公式ダウンロード＆使い方ページ向け Vite ビルド設定 */
+import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { createAppDefines, extractAppMeta } from "@ankred/toolkit-dev/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 import packageJson from "./package.json" with { type: "json" };
+import { beerCssFontSanitizerPlugin } from "./scripts/viteBeerCssFonts.ts";
 import {
   patchReadmeDefines,
   readmeAssetsPlugin,
 } from "./scripts/viteReadmeAssets.ts";
+
+/** 本番ビルド出力 `dist-site/` から未公開ローカル地図コピーを除外するプラグイン */
+function excludeLocalMapPlugin(rootDir: string): Plugin {
+  return {
+    name: "exclude-local-map-from-dist-site",
+    apply: "build",
+    closeBundle() {
+      const target = resolve(rootDir, "dist-site", "local-map");
+      rmSync(target, { recursive: true, force: true });
+    },
+  };
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -41,6 +56,7 @@ export default defineConfig(() => {
       appMeta.APP_REPOSITORY_URL,
     ),
     plugins: [
+      beerCssFontSanitizerPlugin(),
       readmeAssetsPlugin(import.meta.dirname),
       {
         name: "html-transform-site",
@@ -57,6 +73,7 @@ export default defineConfig(() => {
         },
       },
       svelte(),
+      excludeLocalMapPlugin(import.meta.dirname),
     ],
     clearScreen: false,
     server: {

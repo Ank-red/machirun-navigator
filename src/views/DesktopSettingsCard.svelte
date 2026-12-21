@@ -1,163 +1,300 @@
-<!-- Tauri デスクトップ専用：ループバック限定 OSC 受信・オプトイン E2EE 移動ログ収集カード -->
+<!-- Tauri デスクトップ専用：VRChat 現在地連携・SteamVR オーバーレイ・匿名移動ログ送信カード -->
 <script lang="ts">
+  import { IS_TAURI } from "../core/platform.ts";
   import {
     desktopState,
-    flushTelemetryEnvelope,
+    flushTelemetryNow,
     handleStartOsc,
     handleStopOsc,
     setTelemetryOptIn,
   } from "../states/desktopState.svelte.ts";
+  import {
+    refreshVrOverlayPreview,
+    selectVrOverlayPlacement,
+    switchVrPeerApp,
+    toggleVrOverlayRunning,
+    vrOverlayState,
+  } from "../states/vrOverlayState.svelte.ts";
 
   const uid = $props.id();
+
+  const vrStatusLabel = $derived.by(() => {
+    if (!vrOverlayState.status.running) return "停止中";
+    if (!vrOverlayState.status.steamvrConnected) return "SteamVR 待機中";
+    return vrOverlayState.status.visible ? "VR 表示中" : "待機中";
+  });
 </script>
 
-<article class="border no-elevate desktop-card">
-  <h6 class="small no-margin">
-    <i>sensors</i>
-    <span>OSC 位置受信（ループバック限定）</span>
-  </h6>
-  <p class="small-text muted no-margin">
-    VRChat の <code>/usercamera/Pose</code> をローカル宛先（<code
-      >127.0.0.1</code
-    >
-    / <code>::1</code>）のみで受信し、地図上の現在地マーカーへ反映します。
-  </p>
+{#if IS_TAURI}
+  <article class="border no-elevate desktop-card">
+    <h6 class="small no-margin card-heading">
+      <i>sensors</i>
+      <span>VRChat 現在地連携</span>
+    </h6>
+    <p class="small-text muted no-margin">
+      VRChat のカメラ位置を受信し、地図上に現在地マーカーを表示します。
+    </p>
 
-  <div class="osc-grid">
-    <div class="field label border small">
-      <input
-        id={`${uid}-osc-host`}
-        type="text"
-        bind:value={desktopState.oscHost}
-        disabled={desktopState.oscListening}
-      />
-      <label for={`${uid}-osc-host`}>ホスト</label>
+    <div class="row wrap">
+      {#if desktopState.oscListening}
+        <button
+          type="button"
+          class="error small responsive"
+          onclick={() => void handleStopOsc()}
+        >
+          <i>stop_circle</i>
+          <span>VRChat 現在地連携を停止</span>
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="primary small responsive"
+          onclick={() => void handleStartOsc()}
+        >
+          <i>play_arrow</i>
+          <span>VRChat 現在地連携を開始</span>
+        </button>
+      {/if}
     </div>
-    <div class="field label border small">
-      <input
-        id={`${uid}-osc-port`}
-        type="number"
-        min="1"
-        max="65535"
-        bind:value={desktopState.oscPort}
-        disabled={desktopState.oscListening}
-      />
-      <label for={`${uid}-osc-port`}>受信ポート</label>
-    </div>
-  </div>
 
-  <div class="row wrap">
-    {#if desktopState.oscListening}
-      <button
-        type="button"
-        class="error small"
-        onclick={() => void handleStopOsc()}
-      >
-        <i>stop_circle</i>
-        <span>受信を停止</span>
-      </button>
-    {:else}
-      <button
-        type="button"
-        class="primary small"
-        onclick={() => void handleStartOsc()}
-      >
-        <i>play_arrow</i>
-        <span>受信を開始</span>
-      </button>
+    <div class="small-text">
+      状態: {desktopState.oscListening ? "接続待機・受信中" : "停止中"}
+    </div>
+
+    {#if desktopState.latestPosition}
+      <div class="surface-container-low padding round small-text mono-text">
+        <div>
+          X: {desktopState.latestPosition.x.toFixed(1)} / Y: {desktopState.latestPosition.y.toFixed(
+            1,
+          )} / Z: {desktopState.latestPosition.z.toFixed(1)}
+        </div>
+        {#if desktopState.latestPosition.headingCalibrated}
+          <div class="primary-text">
+            方位補正済み（オフセット: {Math.round(
+              desktopState.latestPosition.headingOffsetDeg ?? 0,
+            )}°）
+          </div>
+        {/if}
+      </div>
     {/if}
-    <span class="small-text">
-      {desktopState.oscListening ? "待機・受信中" : "停止中"}
-    </span>
-  </div>
 
-  {#if desktopState.latestPosition}
-    <div class="surface-container-low padding round small-text mono-text">
-      X: {desktopState.latestPosition.x.toFixed(1)} / Y: {desktopState.latestPosition.y.toFixed(
-        1,
-      )} / Z: {desktopState.latestPosition.z.toFixed(1)}
+    {#if desktopState.oscError}
+      <p class="small-text error-text no-margin">{desktopState.oscError}</p>
+    {/if}
+
+    <details class="port-details">
+      <summary class="small-text muted">
+        接続ポート詳細設定（通常は変更不要）
+      </summary>
+      <div class="osc-grid">
+        <div class="field label border small">
+          <input
+            id={`${uid}-osc-host`}
+            name="oscHost"
+            type="text"
+            aria-label="OSC 受信ホスト"
+            bind:value={desktopState.oscHost}
+            disabled={desktopState.oscListening}
+          />
+          <label for={`${uid}-osc-host`}>ホスト</label>
+        </div>
+        <div class="field label border small">
+          <input
+            id={`${uid}-osc-port`}
+            name="oscPort"
+            type="number"
+            min="1"
+            max="65535"
+            aria-label="OSC 受信ポート"
+            bind:value={desktopState.oscPort}
+            disabled={desktopState.oscListening}
+          />
+          <label for={`${uid}-osc-port`}>受信ポート</label>
+        </div>
+      </div>
+    </details>
+  </article>
+
+  <article class="border no-elevate desktop-card">
+    <div class="vr-header">
+      <h6 class="small no-margin card-heading">
+        <i>vrpano</i>
+        <span>SteamVR オーバーレイ</span>
+      </h6>
+      <span
+        class={[
+          "chip tiny no-margin",
+          vrOverlayState.status.running &&
+          vrOverlayState.status.steamvrConnected
+            ? "primary"
+            : vrOverlayState.status.running
+              ? "secondary"
+              : "border",
+        ]}
+      >
+        {vrStatusLabel}
+      </span>
     </div>
-  {/if}
 
-  {#if desktopState.oscError}
-    <p class="small-text error-text no-margin">{desktopState.oscError}</p>
-  {/if}
-</article>
-
-<article class="border no-elevate desktop-card">
-  <h6 class="small no-margin">
-    <i>shield</i>
-    <span>移動ログ収集（任意・E2EE 暗号化）</span>
-  </h6>
-  <p class="small-text muted no-margin">
-    既定はオフです。同意した場合のみ匿名化された移動座標をメモリ内へ一時記録し、公開鍵で暗号化した封筒ファイル保存または指定
-    HTTPS 宛先へ送信できます。
-  </p>
-
-  <label class="switch">
-    <input
-      type="checkbox"
-      checked={desktopState.telemetryOptedIn}
-      onchange={(ev) => setTelemetryOptIn(ev.currentTarget.checked)}
-    />
-    <span>移動ログ収集に同意して記録する</span>
-  </label>
-
-  <div class="small-text">
-    未送信バッファ: {desktopState.telemetryBufferedCount} 件
-  </div>
-
-  <div class="field textarea label border small">
-    <textarea
-      id={`${uid}-pubkey`}
-      rows="3"
-      bind:value={desktopState.telemetryPublicKeyInput}
-      placeholder={'{"keyId":"...","publicKeyBase64Url":"..."}'}></textarea>
-    <label for={`${uid}-pubkey`}>受信側公開鍵 JSON</label>
-  </div>
-
-  <div class="field label border small">
-    <input
-      id={`${uid}-dropbox`}
-      type="url"
-      bind:value={desktopState.telemetryDropboxUrl}
-      placeholder="https://example.org/ingest"
-    />
-    <label for={`${uid}-dropbox`}>HTTPS Drop Box 送信先 URL（任意）</label>
-  </div>
-
-  <div class="row wrap">
-    <button
-      type="button"
-      class="small border"
-      disabled={!desktopState.telemetryOptedIn || desktopState.telemetryBusy}
-      onclick={() => void flushTelemetryEnvelope("file")}
-    >
-      <i>save</i>
-      <span>暗号化封筒を保存</span>
-    </button>
-    <button
-      type="button"
-      class="small primary"
-      disabled={!desktopState.telemetryOptedIn || desktopState.telemetryBusy}
-      onclick={() => void flushTelemetryEnvelope("dropbox")}
-    >
-      <i>send</i>
-      <span>HTTPS で送信</span>
-    </button>
-  </div>
-
-  {#if desktopState.telemetryNotice}
-    <p class="small-text primary-text no-margin">
-      {desktopState.telemetryNotice}
+    <p class="small-text muted no-margin">
+      SteamVR 起動時のみ自動で接続し、次案内・距離・方位を VR
+      空間に表示します（強制起動は行いません）。
     </p>
-  {/if}
-  {#if desktopState.telemetryError}
-    <p class="small-text error-text no-margin">
-      {desktopState.telemetryError}
-    </p>
-  {/if}
-</article>
+
+    <div class="row wrap">
+      <button
+        type="button"
+        class={[
+          "small responsive",
+          vrOverlayState.status.running ? "error" : "primary",
+        ]}
+        disabled={vrOverlayState.isBusy}
+        onclick={() => void toggleVrOverlayRunning()}
+      >
+        <i>{vrOverlayState.status.running ? "stop_circle" : "play_arrow"}</i>
+        <span>
+          {vrOverlayState.status.running
+            ? "VR オーバーレイを停止"
+            : "VR オーバーレイを開始"}
+        </span>
+      </button>
+    </div>
+
+    <div class="placement-row" role="group" aria-label="VR パネル配置">
+      <button
+        type="button"
+        class={[
+          "small max",
+          vrOverlayState.config.placement === "wrist" ? "primary" : "border",
+        ]}
+        aria-pressed={vrOverlayState.config.placement === "wrist"}
+        disabled={vrOverlayState.isBusy}
+        onclick={() => void selectVrOverlayPlacement("wrist")}
+      >
+        <i>watch</i>
+        <span>左手首</span>
+      </button>
+      <button
+        type="button"
+        class={[
+          "small max",
+          vrOverlayState.config.placement === "headLocked"
+            ? "primary"
+            : "border",
+        ]}
+        aria-pressed={vrOverlayState.config.placement === "headLocked"}
+        disabled={vrOverlayState.isBusy}
+        onclick={() => void selectVrOverlayPlacement("headLocked")}
+      >
+        <i>center_focus_strong</i>
+        <span>視界固定</span>
+      </button>
+    </div>
+
+    {#if vrOverlayState.previewDataUrl}
+      <div class="vr-preview fill round">
+        <img
+          src={vrOverlayState.previewDataUrl}
+          alt="VR オーバーレイの表示プレビュー"
+          class="vr-preview-img"
+        />
+      </div>
+    {/if}
+
+    <div class="row wrap middle-align">
+      <span class="small-text muted max">
+        {vrOverlayState.status.backendName}
+      </span>
+      <button
+        type="button"
+        class="small border"
+        disabled={vrOverlayState.isRenderingPreview}
+        onclick={() => void refreshVrOverlayPreview()}
+      >
+        <i>refresh</i>
+        <span>プレビュー更新</span>
+      </button>
+    </div>
+
+    {#if vrOverlayState.status.peers.length >= 2}
+      <div class="peer-row">
+        <span class="small-text muted">共存アプリ:</span>
+        {#each vrOverlayState.status.peers as peer (peer.appId)}
+          <button
+            type="button"
+            class={[
+              "chip tiny no-margin",
+              vrOverlayState.status.activePeerId === peer.appId
+                ? "primary"
+                : "border",
+            ]}
+            onclick={() => void switchVrPeerApp(peer.appId)}
+          >
+            {peer.shortLabel}
+          </button>
+        {/each}
+      </div>
+    {/if}
+
+    {#if vrOverlayState.errorMessage}
+      <p class="small-text error-text no-margin">
+        {vrOverlayState.errorMessage}
+      </p>
+    {:else if vrOverlayState.status.lastError}
+      <p class="small-text muted no-margin">
+        {vrOverlayState.status.lastError}
+      </p>
+    {/if}
+  </article>
+
+  <article class="border no-elevate desktop-card">
+    <h6 class="small no-margin card-heading">
+      <i>shield</i>
+      <span>匿名移動ログの送信協力</span>
+    </h6>
+
+    <label class="switch telemetry-switch">
+      <input
+        id={`${uid}-telemetry-opt-in`}
+        name="telemetryOptIn"
+        type="checkbox"
+        aria-label="匿名移動ログの送信に協力する"
+        checked={desktopState.telemetryOptedIn}
+        onchange={(ev) => setTelemetryOptIn(ev.currentTarget.checked)}
+      />
+      <span>匿名移動ログの送信に協力する（道路網の自動構築に活用されます）</span
+      >
+    </label>
+
+    <div class="row wrap middle-align">
+      <span class="small-text max">
+        送信待ち: {desktopState.telemetryBufferedCount} 件
+      </span>
+      <button
+        type="button"
+        class="small border"
+        disabled={!desktopState.telemetryOptedIn ||
+          desktopState.telemetryBusy ||
+          desktopState.telemetryBufferedCount === 0}
+        onclick={() => void flushTelemetryNow()}
+      >
+        <i>send</i>
+        <span>{desktopState.telemetryBusy ? "送信中…" : "今すぐ送信"}</span>
+      </button>
+    </div>
+
+    {#if desktopState.telemetryNotice}
+      <p class="small-text primary-text no-margin">
+        {desktopState.telemetryNotice}
+      </p>
+    {/if}
+    {#if desktopState.telemetryError}
+      <p class="small-text error-text no-margin">
+        {desktopState.telemetryError}
+      </p>
+    {/if}
+  </article>
+{/if}
 
 <style>
   .desktop-card {
@@ -168,10 +305,70 @@
     padding: 0.85rem;
   }
 
+  .card-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .vr-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .placement-row {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .placement-row button {
+    margin: 0;
+  }
+
+  .vr-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.35rem;
+    max-block-size: 13rem;
+    overflow: hidden;
+  }
+
+  .vr-preview-img {
+    max-inline-size: 100%;
+    max-block-size: 12rem;
+    object-fit: contain;
+  }
+
+  .peer-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .port-details {
+    border-top: 1px solid var(--outline-variant);
+    padding-top: 0.45rem;
+  }
+
+  .port-details summary {
+    cursor: pointer;
+    margin-bottom: 0.45rem;
+  }
+
   .osc-grid {
     display: grid;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 0.45rem;
+  }
+
+  .telemetry-switch {
+    align-items: flex-start;
+    gap: 0.65rem;
   }
 
   .muted {

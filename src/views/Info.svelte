@@ -29,6 +29,12 @@
       </div>
 
       <div class="row wrap link-actions">
+        {#if !IS_TAURI}
+          <a class="button primary small" href="/download/">
+            <i>install_desktop</i>
+            <span>デスクトップ版をダウンロード</span>
+          </a>
+        {/if}
         <button
           type="button"
           class="border small"
@@ -188,6 +194,25 @@
             </div>
           </div>
         {/if}
+      </div>
+    </article>
+  {:else}
+    <article class="border round info-card">
+      <div class="row wrap card-header">
+        <div class="max min-zero">
+          <h6 class="no-margin section-heading">
+            <i>desktop_windows</i>
+            <span>デスクトップ版アプリ</span>
+          </h6>
+          <p class="no-margin small-text muted description-text">
+            VRChat 現在地連携や自動更新を利用したい場合は、Windows / Linux
+            向けデスクトップ版を配布ページから入手できます。
+          </p>
+        </div>
+        <a class="button primary small" href="/download/">
+          <i>install_desktop</i>
+          <span>配布ページを開く</span>
+        </a>
       </div>
     </article>
   {/if}

@@ -1,0 +1,568 @@
+/** BeerCSS フォント整理・検索カテゴリ・自動再探索・マルチモーダル経路・VR パネル状態の単体テスト */
+
+import { describe, expect, test } from "bun:test";
+import type { MapLayerSource, RoutePlan } from "@ankred/toolkit-machirun";
+import { sanitizeBeerCssFonts } from "../scripts/viteBeerCssFonts.ts";
+import {
+  applyCategoryChipLayerVisibility,
+  applyInitialBasemapVisibility,
+  buildSearchResultKey,
+  runNavigatorPlaceSearch,
+  SEARCH_CATEGORY_ORDER,
+  selectHighlightedSearchResults,
+} from "../src/core/mapSearch.ts";
+import { createFallbackCoordinateTransform } from "../src/core/mapSources.ts";
+import {
+  AutoRerouteMonitor,
+  estimateRemainingDurationSec,
+  formatDistanceM,
+  formatDurationSec,
+} from "../src/core/navigationMonitor.ts";
+import {
+  buildNavigatorRoadGraph,
+  CURRENT_POSITION_ENDPOINT_ID,
+  extractRouteEndpointCatalog,
+  findNavigatorRoute,
+  selectTransitLayers,
+} from "../src/core/routingAdapter.ts";
+import {
+  buildNavigatorVrPanelState,
+  defaultVrOverlayConfig,
+  nextOrientationMode,
+  nextTravelMode,
+  normalizeVrOverlayConfig,
+} from "../src/core/vrOverlay.ts";
+
+function makePointLayer(
+  id: string,
+  name: string,
+  category: MapLayerSource["entry"]["category"],
+  lon: number,
+  lat: number,
+  featureName: string,
+  visible = true,
+): MapLayerSource {
+  return {
+    entry: { id, name, category, url: `/${id}.geojson` },
+    visible,
+    collection: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          id: `${id}-f1`,
+          geometry: { type: "Point", coordinates: [lon, lat] },
+          properties: { name: featureName, category },
+        },
+      ],
+    },
+  };
+}
+
+describe("sanitizeBeerCssFonts", () => {
+  test("未使用アイコン書体と jsdelivr CDN フォールバックを除去し Outlined 本体は残す", () => {
+    const sample = [
+      `@font-face{font-family:Material Symbols Outlined;font-style:normal;font-weight:400;font-display:swap;src:url(material-symbols-outlined.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/material-symbols-outlined.woff2) format("woff2")}`,
+      `@font-face{font-family:Material Symbols Rounded;font-style:normal;src:url(material-symbols-rounded.woff2) format("woff2")}`,
+      `@font-face { font-family: "Material Symbols Sharp"; src: url(material-symbols-sharp.woff2) format("woff2"); }`,
+      `@font-face { font-family: "Material Symbols Subset"; src: url(material-symbols-subset.woff2) format("woff2"); }`,
+      `:root{--font-icon:"Material Symbols Outlined"}`,
+    ].join("\n");
+
+    const sanitized = sanitizeBeerCssFonts(sample);
+    expect(sanitized).toContain("Material Symbols Outlined");
+    expect(sanitized).toContain("url(material-symbols-outlined.woff2)");
+    expect(sanitized).not.toContain("cdn.jsdelivr.net");
+    expect(sanitized).not.toContain("Material Symbols Rounded");
+    expect(sanitized).not.toContain("Material Symbols Sharp");
+    expect(sanitized).not.toContain("Material Symbols Subset");
+  });
+});
+
+describe("mapSearch", () => {
+  const sampleLayers: MapLayerSource[] = [
+    {
+      entry: {
+        id: "Buildings_Machibayashi.json",
+        name: "建物",
+        category: "building",
+        url: "/buildings.geojson",
+      },
+      visible: false,
+      collection: { type: "FeatureCollection", features: [] },
+    },
+    {
+      entry: {
+        id: "Roads_Machibayashi.json",
+        name: "道路",
+        category: "road",
+        url: "/roads.geojson",
+      },
+      visible: false,
+      collection: { type: "FeatureCollection", features: [] },
+    },
+    {
+      entry: {
+        id: "BusRouteCircular_1.json",
+        name: "循環線",
+        category: "bus-route",
+        url: "/bus-route.geojson",
+      },
+      visible: true,
+      collection: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "route-1",
+            geometry: {
+              type: "LineString",
+              coordinates: [
+                [136.0, 36.0],
+                [136.004, 36.0],
+              ],
+            },
+            properties: { name: "循環線", category: "bus-route" },
+          },
+        ],
+      },
+    },
+    makePointLayer(
+      "BusStopCircular_2.json",
+      "バス停：循環線",
+      "bus-stop",
+      136.001,
+      36.0,
+      "市役所前バス停",
+      true,
+    ),
+    makePointLayer(
+      "MachibayashiCityHospitals_1.json",
+      "病院",
+      "public",
+      136.002,
+      36.001,
+      "町林市民病院",
+      true,
+    ),
+    makePointLayer(
+      "KyobaraJinjacho_1.json",
+      "神社庁",
+      "public",
+      136.003,
+      36.001,
+      "京原神社庁",
+      false,
+    ),
+    makePointLayer(
+      "TourSpots_1.json",
+      "観光スポット",
+      "tourism",
+      136.003,
+      36.002,
+      "展望台",
+      false,
+    ),
+    makePointLayer(
+      "StoreConvenienceStoreSixTen_1.json",
+      "シクステン",
+      "shop",
+      136.002,
+      36.0,
+      "シクステン中央店",
+      false,
+    ),
+    makePointLayer(
+      "StoreBBurger_1.json",
+      "Bバーガー",
+      "shop",
+      136.0025,
+      36.0,
+      "Bバーガー駅前店",
+      false,
+    ),
+    makePointLayer(
+      "StoreTaishoOil_1.json",
+      "大正石油",
+      "shop",
+      136.0015,
+      36.002,
+      "大正石油SS",
+      false,
+    ),
+  ];
+
+  test("初期表示では Buildings_Machibayashi と Roads_Machibayashi のみ表示する", () => {
+    const initialized = applyInitialBasemapVisibility(sampleLayers);
+    const visibleIds = initialized
+      .filter((layer) => layer.visible)
+      .map((layer) => layer.entry.id);
+    expect(visibleIds).toEqual([
+      "Buildings_Machibayashi.json",
+      "Roads_Machibayashi.json",
+    ]);
+  });
+
+  test("バス路線・停留所チップの ON/OFF に連動して bus-route レイヤー可視性を切り替える", () => {
+    const initialized = applyInitialBasemapVisibility(sampleLayers);
+    const transitOn = applyCategoryChipLayerVisibility(
+      initialized,
+      "bus-transit",
+    );
+    expect(
+      transitOn.find((l) => l.entry.category === "bus-route")?.visible,
+    ).toBe(true);
+
+    const transitOff = applyCategoryChipLayerVisibility(transitOn, null);
+    expect(
+      transitOff.find((l) => l.entry.category === "bus-route")?.visible,
+    ).toBe(false);
+  });
+
+  test("6 カテゴリチップで店舗・公共・観光/神社・バス停を横断分類検索できる", () => {
+    expect(
+      runNavigatorPlaceSearch(sampleLayers, "", "public-hospital").map(
+        (r) => r.feature.properties.name,
+      ),
+    ).toContain("町林市民病院");
+
+    const shoppingNames = runNavigatorPlaceSearch(
+      sampleLayers,
+      "",
+      "shopping",
+    ).map((r) => r.feature.properties.name);
+    expect(shoppingNames).toEqual(["シクステン中央店"]);
+
+    const diningNames = runNavigatorPlaceSearch(sampleLayers, "", "dining").map(
+      (r) => r.feature.properties.name,
+    );
+    expect(diningNames).toEqual(["Bバーガー駅前店"]);
+
+    const gasNames = runNavigatorPlaceSearch(sampleLayers, "", "gas").map(
+      (r) => r.feature.properties.name,
+    );
+    expect(gasNames).toEqual(["大正石油SS"]);
+
+    const tourismNames = runNavigatorPlaceSearch(
+      sampleLayers,
+      "",
+      "tourism-shrine",
+    ).map((r) => r.feature.properties.name);
+    expect(tourismNames).toContain("展望台");
+    expect(tourismNames).toContain("京原神社庁");
+
+    const busResults = runNavigatorPlaceSearch(sampleLayers, "", "bus-transit");
+    const highlighted = selectHighlightedSearchResults(
+      busResults,
+      "bus-transit",
+    );
+    expect(highlighted.every((r) => r.category === "bus-stop")).toBe(true);
+  });
+
+  test("同一レイヤー・同名・重複 ID やカテゴリチップでも描画キーが重複しない", () => {
+    expect(new Set(SEARCH_CATEGORY_ORDER).size).toBe(
+      SEARCH_CATEGORY_ORDER.length,
+    );
+
+    const dupLayer: MapLayerSource = {
+      entry: {
+        id: "TourSpots_1.json",
+        name: "観光スポット",
+        category: "tourism",
+        url: "/spots.geojson",
+      },
+      visible: true,
+      collection: {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            id: "dup-id",
+            geometry: { type: "Point", coordinates: [136.0, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            id: "dup-id",
+            geometry: { type: "Point", coordinates: [136.001, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [136.002, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+          {
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [136.003, 36.0] },
+            properties: { name: "熱凪海岸" },
+          },
+        ],
+      },
+    };
+
+    const dupResults = runNavigatorPlaceSearch([dupLayer], "熱凪", null);
+    expect(dupResults.length).toBe(4);
+    const keys = dupResults.map((item, index) =>
+      buildSearchResultKey(item, String(item.feature.properties.name), index),
+    );
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("navigationMonitor", () => {
+  const baseProgress = (deviationM: number, isArrived = false) => ({
+    snappedPoint: { x: 0, y: 0, z: 0 },
+    edgeId: "e1",
+    distanceAlongRouteM: 0,
+    remainingDistanceM: 100,
+    nextStepIndex: 0,
+    distanceToNextStepM: 50,
+    deviationM,
+    isOffRoute: deviationM > 15,
+    isArrived,
+  });
+
+  test("3 回連続で deviationM > 35m の時のみクールダウン付きで自動再探索を発動する", () => {
+    const monitor = new AutoRerouteMonitor({
+      thresholdM: 35,
+      requiredConsecutiveCount: 3,
+      cooldownMs: 10_000,
+    });
+
+    expect(monitor.evaluate(baseProgress(40), 1000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(40), 2000, true)).toBe(false);
+    // 閾値以下でカウンタリセット
+    expect(monitor.evaluate(baseProgress(35), 3000, true)).toBe(false);
+    expect(monitor.consecutiveCount).toBe(0);
+
+    expect(monitor.evaluate(baseProgress(36), 4000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(42), 5000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 6000, true)).toBe(true);
+
+    // クールダウン中は発動しない
+    expect(monitor.evaluate(baseProgress(50), 7000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 8000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 9000, true)).toBe(false);
+
+    // クールダウン経過後は再び発動する
+    expect(monitor.evaluate(baseProgress(50), 17_000, true)).toBe(true);
+    // 到着済み時は発動しない
+    expect(monitor.evaluate(baseProgress(50, true), 30_000, true)).toBe(false);
+  });
+
+  test("距離・所要時間・残り時間比率を整形できる", () => {
+    expect(formatDistanceM(42.4)).toBe("42 m");
+    expect(formatDistanceM(1250)).toBe("1.3 km");
+    expect(formatDurationSec(45)).toBe("1 分未満");
+    expect(formatDurationSec(180)).toBe("約 3 分");
+    const plan: RoutePlan = {
+      points: [],
+      nodeIds: [],
+      edgeIds: [],
+      totalDistanceM: 1000,
+      steps: [],
+      estimatedDurationSec: 200,
+    };
+    expect(estimateRemainingDurationSec(plan, baseProgress(0))).toBeCloseTo(20);
+  });
+});
+
+describe("routingAdapter multimodal & current position", () => {
+  test("現在地予約 ID と walking / transit モードで経路探索できる", () => {
+    const transform = createFallbackCoordinateTransform({
+      minLon: 136.0,
+      maxLon: 136.01,
+      minLat: 36.0,
+      maxLat: 36.01,
+    });
+    const layers: MapLayerSource[] = [
+      {
+        entry: {
+          id: "road-1",
+          name: "幹線",
+          category: "road",
+          url: "/road.geojson",
+        },
+        visible: true,
+        collection: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [136.0, 36.0],
+                  [136.005, 36.0],
+                  [136.005, 36.005],
+                ],
+              },
+              properties: { name: "中央通り" },
+            },
+          ],
+        },
+      },
+      {
+        entry: {
+          id: "bus-route-1",
+          name: "循環線",
+          category: "bus-route",
+          url: "/bus.geojson",
+        },
+        visible: false,
+        collection: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [136.0, 36.0],
+                  [136.005, 36.0],
+                  [136.005, 36.005],
+                ],
+              },
+              properties: { name: "循環線" },
+            },
+          ],
+        },
+      },
+      {
+        entry: {
+          id: "stop-1",
+          name: "停留所",
+          category: "bus-stop",
+          url: "/stop.geojson",
+        },
+        visible: false,
+        collection: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: "s1",
+              geometry: { type: "Point", coordinates: [136.0, 36.0] },
+              properties: { name: "市役所前" },
+            },
+            {
+              type: "Feature",
+              id: "s2",
+              geometry: { type: "Point", coordinates: [136.005, 36.005] },
+              properties: { name: "町林駅" },
+            },
+          ],
+        },
+      },
+    ];
+
+    const graph = buildNavigatorRoadGraph(layers, transform);
+    const catalog = extractRouteEndpointCatalog(layers, transform);
+    const startWorld = catalog.coordinates.get("s1")!;
+
+    // 現在地未取得時は null
+    expect(
+      findNavigatorRoute(graph, catalog, CURRENT_POSITION_ENDPOINT_ID, "s2", {
+        mode: "driving",
+        currentPosition: null,
+      }),
+    ).toBeNull();
+
+    const walkPlan = findNavigatorRoute(
+      graph,
+      catalog,
+      CURRENT_POSITION_ENDPOINT_ID,
+      "s2",
+      { mode: "walking", currentPosition: startWorld },
+    );
+    expect(walkPlan).not.toBeNull();
+    expect(walkPlan!.travelMode).toBe("walking");
+
+    const transitPlan = findNavigatorRoute(
+      graph,
+      catalog,
+      CURRENT_POSITION_ENDPOINT_ID,
+      "s2",
+      {
+        mode: "transit",
+        currentPosition: startWorld,
+        transitLayers: selectTransitLayers(layers),
+        coordinateTransform: transform,
+      },
+    );
+    expect(transitPlan).not.toBeNull();
+    expect(transitPlan!.totalDistanceM).toBeGreaterThan(100);
+  });
+});
+
+describe("vrOverlay helpers", () => {
+  test("ナビ状態から VR パネル同期データを生成し、モード切替ヘルパーが循環する", () => {
+    expect(nextOrientationMode("north-up")).toBe("heading-up");
+    expect(nextOrientationMode("heading-up")).toBe("north-up");
+    expect(nextTravelMode("driving")).toBe("transit");
+    expect(nextTravelMode("transit")).toBe("walking");
+    expect(nextTravelMode("walking")).toBe("driving");
+
+    const normalized = normalizeVrOverlayConfig({ placement: "headLocked" });
+    expect(normalized.placement).toBe("headLocked");
+    expect(normalized.mountPreset).toBe(defaultVrOverlayConfig().mountPreset);
+
+    const panel = buildNavigatorVrPanelState({
+      routePlan: {
+        points: [],
+        nodeIds: [],
+        edgeIds: [],
+        totalDistanceM: 1200,
+        estimatedDurationSec: 180,
+        steps: [
+          {
+            index: 0,
+            maneuver: "right",
+            distanceM: 300,
+            instruction: "右折してください",
+            point: { x: 0, y: 0, z: 0 },
+            turnAngleDeg: 90,
+            transitLineName: "循環線",
+          },
+        ],
+      },
+      routeProgress: {
+        snappedPoint: { x: 0, y: 0, z: 0 },
+        edgeId: "e1",
+        distanceAlongRouteM: 200,
+        remainingDistanceM: 1000,
+        nextStepIndex: 0,
+        distanceToNextStepM: 120,
+        deviationM: 2,
+        isOffRoute: false,
+        isArrived: false,
+      },
+      destinationLabel: "町林駅",
+      travelMode: "transit",
+      orientationMode: "heading-up",
+      currentPosition: {
+        timestampMs: 1000,
+        x: 0,
+        y: 0,
+        z: 0,
+        yawDeg: 90.4,
+        speedMps: 10,
+        source: "osc",
+        sampleCount: 5,
+        headingCalibrated: true,
+      },
+      oscListening: true,
+      canReroute: true,
+    });
+
+    expect(panel.nextInstruction).toBe("右折してください");
+    expect(panel.destinationLabel).toBe("町林駅 (循環線)");
+    expect(panel.remainingDistanceText).toBe("1.0 km");
+    expect(panel.etaText).toBe("約 3 分");
+    expect(panel.headingDeg).toBe(90);
+    expect(panel.headingCalibrated).toBe(true);
+    expect(panel.speedKmh).toBe(36);
+    expect(panel.oscConnected).toBe(true);
+  });
+});

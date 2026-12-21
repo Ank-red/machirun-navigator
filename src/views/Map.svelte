@@ -1,47 +1,61 @@
-<!-- @ankred/toolkit-machirun 統合マップ・レイヤー・オルソ調整・経路探索・Tauri 連携ビュー -->
+<!-- Google マップ型検索駆動 UI・マルチモーダルライブナビ・Tauri 連携ビュー -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     MapCanvas,
     MapFeatureSheet,
-    MapLayerPanel,
     MapRoutePanel,
   } from "@ankred/toolkit-machirun/svelte";
   import { IS_TAURI } from "../core/platform.ts";
+  import { CURRENT_POSITION_ENDPOINT_ID } from "../core/routingAdapter.ts";
   import {
-    addLocalGeoJsonFiles,
     assignRouteEndpointFromHit,
     clearActiveRoute,
+    clearPlaceSearch,
+    computeHighlightedSearchResults,
+    computePlaceSearchResults,
     fitAllVisibleLayers,
     focusRouteStep,
-    getDataSourceOptions,
-    loadManifestFromUrl,
+    focusSearchResult,
+    loadCloudMap,
     navState,
-    pickAndLoadLocalMapFolder,
     runRouteSearch,
-    setLayerVisible,
-    switchDataSource,
-    updateMapBackground,
+    setTravelMode,
+    toggleCategoryChip,
+    toggleOrientationMode,
   } from "../states/navigatorState.svelte.ts";
   import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
-  import OrthoAdjustCard from "./OrthoAdjustCard.svelte";
+  import MapNavHudBanner from "./MapNavHudBanner.svelte";
+  import MapSearchPanel from "./MapSearchPanel.svelte";
 
   let panelOpen = $state(true);
-  let uploadNotice = $state("");
-  let activePanelTab = $state<"layers" | "route" | "desktop">("layers");
+  let activePanelTab = $state<"search" | "route" | "desktop">("search");
+  let lastAutoSearchKey = "";
 
-  const dataSourceOptions = $derived(getDataSourceOptions());
+  const searchResults = $derived(computePlaceSearchResults());
+  const highlightedResults = $derived(
+    computeHighlightedSearchResults(searchResults),
+  );
+  const hasCurrentPosition = $derived(navState.currentPosition !== null);
 
-  async function handleGeoJsonUpload(ev: Event): Promise<void> {
-    const input = ev.currentTarget as HTMLInputElement;
-    if (!input.files || input.files.length === 0) return;
-    const count = await addLocalGeoJsonFiles(input.files);
-    uploadNotice = `${count} 件のローカルレイヤーを追加しました。`;
-    input.value = "";
-  }
-
-  function handleZoomDelta(delta: number): void {
-    navState.mapZoom = Math.max(1, Math.min(20, navState.mapZoom + delta));
-  }
+  $effect(() => {
+    const start = navState.routeStartId;
+    const goal = navState.routeGoalId;
+    const mode = navState.travelMode;
+    navState.routeStartPinnedByUser = Boolean(
+      start && start !== CURRENT_POSITION_ENDPOINT_ID,
+    );
+    if (!start || !goal) {
+      lastAutoSearchKey = "";
+      return;
+    }
+    const key = `${start}\0${goal}\0${mode}`;
+    if (key === lastAutoSearchKey) return;
+    lastAutoSearchKey = key;
+    untrack(() => {
+      runRouteSearch(start, goal);
+    });
+  });
 </script>
 
 <div class={["map-layout", !panelOpen && "panel-collapsed"]}>
@@ -52,12 +66,12 @@
           type="button"
           class={[
             "small max",
-            activePanelTab === "layers" ? "primary" : "border",
+            activePanelTab === "search" ? "primary" : "border",
           ]}
-          onclick={() => (activePanelTab = "layers")}
+          onclick={() => (activePanelTab = "search")}
         >
-          <i>layers</i>
-          <span>レイヤー</span>
+          <i>search</i>
+          <span>検索</span>
         </button>
         <button
           type="button"
@@ -86,8 +100,17 @@
       </div>
 
       {#if navState.errorMessage}
-        <div class="error-container padding round small-text">
-          {navState.errorMessage}
+        <div class="error-container padding round small-text error-box">
+          <span>{navState.errorMessage}</span>
+          <button
+            type="button"
+            class="small border"
+            disabled={navState.loading}
+            onclick={() => void loadCloudMap()}
+          >
+            <i>refresh</i>
+            <span>再試行</span>
+          </button>
         </div>
       {/if}
 
@@ -97,95 +120,32 @@
         </div>
       {/if}
 
-      {#if activePanelTab === "layers"}
-        <MapLayerPanel
-          layers={navState.layers}
-          background={navState.background}
-          bind:searchQuery={navState.layerSearchQuery}
-          {dataSourceOptions}
-          activeDataSourceId={navState.activeSourceId}
-          onToggleLayer={setLayerVisible}
-          onBackgroundChange={updateMapBackground}
-          onDataSourceChange={(id) => void switchDataSource(id)}
+      {#if activePanelTab === "search"}
+        <MapSearchPanel
+          bind:query={navState.placeSearchQuery}
+          activeChipId={navState.activeCategoryChipId}
+          results={searchResults}
+          onToggleChip={toggleCategoryChip}
+          onClearSearch={clearPlaceSearch}
+          onSelectResult={focusSearchResult}
         />
-
-        {#if navState.activeSourceId === "remote"}
-          <article class="border no-elevate source-card">
-            <h6 class="small">リモートマニフェスト配信</h6>
-            <div class="field label border small">
-              <input
-                id="nav-remote-manifest-url"
-                type="url"
-                bind:value={navState.customRemoteManifestUrl}
-                placeholder="https://example.com/map/manifest.json"
-              />
-              <label for="nav-remote-manifest-url"
-                >manifest.json URL (HTTPS)</label
-              >
-            </div>
-            <button
-              type="button"
-              class="small responsive"
-              onclick={() =>
-                void loadManifestFromUrl(
-                  navState.customRemoteManifestUrl,
-                  "remote",
-                )}
-            >
-              <i>cloud_download</i>
-              <span>リモート地図を読み込む</span>
-            </button>
-          </article>
-        {/if}
-
-        <article class="border no-elevate source-card">
-          <div class="row wrap">
-            <label class="button small border">
-              <i>upload_file</i>
-              <span>GeoJSON 追加</span>
-              <input
-                type="file"
-                accept=".json,.geojson"
-                multiple
-                hidden
-                onchange={handleGeoJsonUpload}
-              />
-            </label>
-            {#if IS_TAURI}
-              <button
-                type="button"
-                class="small border"
-                onclick={() => void pickAndLoadLocalMapFolder()}
-              >
-                <i>folder_open</i>
-                <span>ローカルフォルダ読込</span>
-              </button>
-            {/if}
-          </div>
-          {#if IS_TAURI && navState.localFolderPath}
-            <p class="small-text muted no-margin path-text">
-              読込元: {navState.localFolderPath}
-            </p>
-          {/if}
-          {#if uploadNotice}
-            <p class="small-text primary-text no-margin">{uploadNotice}</p>
-          {/if}
-        </article>
-
-        <OrthoAdjustCard />
       {:else if activePanelTab === "route"}
         <MapRoutePanel
           nodes={navState.routeEndpoints}
           bind:startId={navState.routeStartId}
           bind:goalId={navState.routeGoalId}
+          bind:travelMode={navState.travelMode}
+          {hasCurrentPosition}
+          currentPositionId={CURRENT_POSITION_ENDPOINT_ID}
           routePlan={navState.routePlan}
           progress={navState.routeProgress}
-          onFindRoute={runRouteSearch}
+          onFindRoute={(start, goal) => runRouteSearch(start, goal)}
           onClearRoute={clearActiveRoute}
           onSelectStep={focusRouteStep}
+          onChangeTravelMode={setTravelMode}
         />
         <p class="small-text muted no-margin padding-inline">
-          探索対象エッジ数: {navState.roadEdgeCount}（地図上の施設を選択して出発地・目的地に指定できます）
+          地図上の建物・施設・バス停を選んで出発地・目的地に設定できます。
         </p>
       {:else if IS_TAURI}
         <DesktopSettingsCard />
@@ -194,62 +154,76 @@
   {/if}
 
   <section class="map-stage surface-container-low">
+    <div class="map-topbar">
+      <div class="topbar-row">
+        <button
+          type="button"
+          class="small surface-container-high panel-toggle-btn"
+          aria-label={panelOpen ? "パネルを隠す" : "パネルを表示"}
+          onclick={() => (panelOpen = !panelOpen)}
+        >
+          <i>{panelOpen ? "left_panel_close" : "left_panel_open"}</i>
+          <span>{panelOpen ? "閉じる" : "検索・経路"}</span>
+        </button>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="small surface-container-high"
+            disabled={navState.loading}
+            onclick={() => void loadCloudMap()}
+          >
+            <i>refresh</i>
+            <span class="m l">最新の地図に更新</span>
+          </button>
+          <button
+            type="button"
+            class="small surface-container-high"
+            onclick={fitAllVisibleLayers}
+          >
+            <i>fit_screen</i>
+            <span class="m l">全体を表示</span>
+          </button>
+        </div>
+      </div>
+
+      {#if navState.routePlan}
+        <MapNavHudBanner
+          routePlan={navState.routePlan}
+          progress={navState.routeProgress}
+          travelMode={navState.travelMode}
+          orientationMode={navState.orientationMode}
+          rerouteNotice={navState.rerouteNotice}
+          onToggleOrientation={toggleOrientationMode}
+          onStopRoute={clearActiveRoute}
+        />
+      {/if}
+    </div>
+
     <MapCanvas
       layers={navState.layers}
-      background={navState.background}
+      background={{ kind: "none" }}
       coordinateTransform={navState.coordinateTransform}
       bind:center={navState.mapCenter}
       bind:zoom={navState.mapZoom}
+      bind:bearingDeg={navState.mapBearingDeg}
+      bind:orientationMode={navState.orientationMode}
+      bind:followPosition={navState.followPosition}
       selectedFeature={navState.selectedHit?.feature ?? null}
+      highlightedFeatures={highlightedResults}
+      allowHiddenPoiSelect={true}
+      showNavigationControls={true}
       routePlan={navState.routePlan}
       position={navState.currentPosition}
       onSelectFeature={(hit) => (navState.selectedHit = hit)}
       ariaLabel="町林市インタラクティブ地図"
     />
 
-    <div class="map-toolbar">
-      <button
-        type="button"
-        class="circle small surface-container-high"
-        title={panelOpen ? "パネルを隠す" : "パネルを表示"}
-        aria-label={panelOpen ? "パネルを隠す" : "パネルを表示"}
-        onclick={() => (panelOpen = !panelOpen)}
-      >
-        <i>{panelOpen ? "left_panel_close" : "left_panel_open"}</i>
-      </button>
-      <button
-        type="button"
-        class="circle small surface-container-high"
-        title="拡大"
-        aria-label="拡大"
-        onclick={() => handleZoomDelta(1)}
-      >
-        <i>add</i>
-      </button>
-      <button
-        type="button"
-        class="circle small surface-container-high"
-        title="縮小"
-        aria-label="縮小"
-        onclick={() => handleZoomDelta(-1)}
-      >
-        <i>remove</i>
-      </button>
-      <button
-        type="button"
-        class="circle small surface-container-high"
-        title="全体表示"
-        aria-label="全体表示"
-        onclick={fitAllVisibleLayers}
-      >
-        <i>fit_screen</i>
-      </button>
-    </div>
-
     {#if navState.selectedHit}
       <div class="detail-overlay">
         <MapFeatureSheet
           hit={navState.selectedHit}
+          showTechnicalMeta={false}
           onClose={() => (navState.selectedHit = null)}
           onSetRouteStart={(hit) => {
             assignRouteEndpointFromHit(hit, "start");
@@ -266,7 +240,7 @@
     {#if navState.loading}
       <div class="status-chip surface-container-high">
         <progress class="circle small"></progress>
-        <span>レイヤー読込中…</span>
+        <span>地図を読込中…</span>
       </div>
     {/if}
   </section>
@@ -290,6 +264,7 @@
     gap: 0.65rem;
     min-inline-size: 0;
     max-block-size: calc(100dvh - 5.5rem);
+    overflow-x: hidden;
     overflow-y: auto;
     padding-inline-end: 0.15rem;
   }
@@ -303,16 +278,11 @@
     margin: 0;
   }
 
-  .source-card {
+  .error-box {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    margin: 0;
-    padding: 0.8rem;
-  }
-
-  .path-text {
-    overflow-wrap: anywhere;
+    align-items: flex-start;
+    gap: 0.5rem;
   }
 
   .map-stage {
@@ -326,14 +296,50 @@
     border: 1px solid var(--outline-variant);
   }
 
-  .map-toolbar {
+  .map-stage > :global(.ank-map-canvas-host) {
+    position: absolute;
+    inset: 0;
+    block-size: 100%;
+    inline-size: 100%;
+  }
+
+  .map-stage > :global(.ank-map-canvas-host .ank-map-nav-controls) {
+    inset-block-start: auto;
+    inset-block-end: 0.75rem;
+    inset-inline-end: 0.75rem;
+    z-index: 4;
+  }
+
+  .map-topbar {
     position: absolute;
     top: 0.75rem;
+    left: 0.75rem;
     right: 0.75rem;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.5rem;
     z-index: 5;
+    pointer-events: none;
+  }
+
+  .topbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .topbar-row button {
+    margin: 0;
+    pointer-events: auto;
+  }
+
+  .topbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-inline-start: auto;
   }
 
   .detail-overlay {
@@ -348,8 +354,8 @@
 
   .status-chip {
     position: absolute;
-    top: 0.75rem;
-    left: 0.75rem;
+    bottom: 0.75rem;
+    right: 0.75rem;
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
@@ -373,12 +379,14 @@
     }
 
     .panel-column {
-      max-block-size: none;
+      max-block-size: 42dvh;
+      overflow-y: auto;
     }
 
     .map-stage {
-      block-size: 56dvh;
-      min-block-size: 360px;
+      order: -1;
+      block-size: 54dvh;
+      min-block-size: 340px;
     }
   }
 </style>

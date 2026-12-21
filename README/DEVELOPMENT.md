@@ -18,7 +18,7 @@
 ## 自動アップデート署名鍵（ANKRED 共通鍵運用）
 
 ANKRED の公開 Tauri アプリでは共通の minisign 署名鍵を使用します。
-`src-tauri/tauri.conf.json` の `plugins.updater.pubkey` には共通公開鍵（`~/.tauri/ankred-tauri.key.pub`）の内容を設定し、共通秘密鍵（`~/.tauri/ankred-tauri.key`）およびパスワードを GitHub Actions Secrets（`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）へ登録してください。
+`src-tauri/tauri.conf.json` の `plugins.updater.pubkey` には共通公開鍵（`~/.tauri/ankred-tauri-updater.key.pub`）の内容を設定し、共通秘密鍵（`~/.tauri/ankred-tauri-updater.key`）およびパスワードを GitHub Actions Secrets（`TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`）へ登録してください。
 
 - リポジトリ個別の新規鍵ペアは生成せず、共通鍵ペアをローカル（Git 管理外）で一元管理します。
 - 秘密鍵およびパスワードは絶対にリポジトリへコミット・公開しないでください。

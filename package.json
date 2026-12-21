@@ -2,7 +2,7 @@
   "name": "machirun-navigator",
   "appTitle": "Machirun Navigator",
   "private": true,
-  "version": "1.0.0-pre.2",
+  "version": "1.0.0-pre.3",
   "type": "module",
   "description": "VRChatワールド「町林市」向けのマップ・路線・施設レイヤー閲覧アプリ",
   "author": {
@@ -27,6 +27,7 @@
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
     "build:site": "bun --bun vite build --config vite.site.config.ts",
+    "build:web": "bun run build && bun run build:site && bun run ./scripts/bundleDownloadSite.ts",
     "preview:site": "bun --bun vite preview --config vite.site.config.ts",
     "sync:local-map": "bun run ./scripts/syncLocalMap.ts",
     "check": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
@@ -46,6 +47,7 @@
   "dependencies": {
     "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
     "@ankred/toolkit-ui": "^1.1.0",
+    "@fontsource-variable/noto-sans-jp": "^5.3.2",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
@@ -62,6 +64,7 @@
     "@types/node": "^26.6.12",
     "svelte-check": "^4.8.1",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

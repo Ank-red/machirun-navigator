@@ -1,0 +1,324 @@
+/** ベースマップ初期表示制御および検索駆動カテゴリチップ・横断検索アダプタ */
+
+import { searchMapFeatures } from "@ankred/toolkit-machirun/layers";
+import type {
+  GeoPosition,
+  MapLayerCategory,
+  MapLayerSource,
+  MapSearchResult,
+} from "@ankred/toolkit-machirun";
+
+/** ワンタップ検索カテゴリチップの識別子 */
+export type SearchCategoryChipId =
+  | "public-hospital"
+  | "shopping"
+  | "dining"
+  | "gas"
+  | "bus-transit"
+  | "tourism-shrine";
+
+/** 検索カテゴリチップの宣言的定義 */
+export interface SearchCategoryChipSpec {
+  /** チップ一意 ID */
+  readonly id: SearchCategoryChipId;
+  /** UI 表示ラベル */
+  readonly label: string;
+  /** Material Symbols アイコン名 */
+  readonly icon: string;
+  /** カテゴリ一致のみで採用する対象カテゴリ一覧 */
+  readonly alwaysIncludeCategories: readonly MapLayerCategory[];
+  /** キーワード一致を併用する追加カテゴリ一覧 */
+  readonly keywordMatchCategories?: readonly MapLayerCategory[];
+  /** 追加カテゴリ一致時（および絞り込み時）に照合する正規表現 */
+  readonly keywordPattern?: RegExp;
+  /** 一致時に除外する正規表現 */
+  readonly excludePattern?: RegExp;
+  /** チップの ON/OFF に連動してレイヤー可視性を切り替えるカテゴリ一覧 */
+  readonly toggleLayerCategories?: readonly MapLayerCategory[];
+}
+
+/** 検索結果リストの既定表示上限件数 */
+export const DEFAULT_SEARCH_RESULT_LIMIT = 40;
+
+/** 地図ピン強調表示の既定上限件数 */
+export const DEFAULT_HIGHLIGHT_LIMIT = 100;
+
+/** 飲食店舗判定パターン */
+const DINING_PATTERN =
+  /バーガー|カフェ|食堂|飲食|レストラン|喫茶|パン|ラーメン|弁当|burger|cafe|shokudo|dining|food/i;
+
+/** ガソリンスタンド判定パターン */
+const GAS_PATTERN =
+  /ガソリン|石油|給油|(?<![a-z])gs(?![a-z])|gas|oil|fuel|storegs/i;
+
+/** 観光・神社判定パターン */
+const TOURISM_SHRINE_PATTERN =
+  /神社|神宮|大社|寺院|観光|スポット|鳥居|jinjacho|shrine|temple|tour/i;
+
+/** 既定ベースマップとして表示するレイヤー名・ID 判定パターン */
+const BASEMAP_LAYER_PATTERNS: readonly RegExp[] = [
+  /buildings?_?machibayashi/i,
+  /roads?_?machibayashi/i,
+];
+
+/** 検索カテゴリチップの宣言的レジストリ */
+export const SEARCH_CATEGORY_SPECS: Record<
+  SearchCategoryChipId,
+  SearchCategoryChipSpec
+> = {
+  "public-hospital": {
+    id: "public-hospital",
+    label: "公共・病院",
+    icon: "local_hospital",
+    alwaysIncludeCategories: ["public"],
+  },
+  shopping: {
+    id: "shopping",
+    label: "買物・コンビニ",
+    icon: "shopping_bag",
+    alwaysIncludeCategories: ["shop"],
+    excludePattern: new RegExp(
+      `${DINING_PATTERN.source}|${GAS_PATTERN.source}`,
+      "i",
+    ),
+  },
+  dining: {
+    id: "dining",
+    label: "飲食",
+    icon: "restaurant",
+    alwaysIncludeCategories: [],
+    keywordMatchCategories: ["shop", "landmark"],
+    keywordPattern: DINING_PATTERN,
+  },
+  gas: {
+    id: "gas",
+    label: "ガソリン",
+    icon: "local_gas_station",
+    alwaysIncludeCategories: [],
+    keywordMatchCategories: ["shop", "public", "landmark"],
+    keywordPattern: GAS_PATTERN,
+  },
+  "bus-transit": {
+    id: "bus-transit",
+    label: "バス路線・停留所",
+    icon: "directions_bus",
+    alwaysIncludeCategories: ["bus-stop", "bus-route"],
+    toggleLayerCategories: ["bus-route"],
+  },
+  "tourism-shrine": {
+    id: "tourism-shrine",
+    label: "観光・神社",
+    icon: "temple_buddhist",
+    alwaysIncludeCategories: ["tourism"],
+    keywordMatchCategories: ["public", "landmark"],
+    keywordPattern: TOURISM_SHRINE_PATTERN,
+  },
+};
+
+/** UI 表示順の検索カテゴリチップ一覧 */
+export const SEARCH_CATEGORY_ORDER: readonly SearchCategoryChipId[] = [
+  "public-hospital",
+  "shopping",
+  "dining",
+  "gas",
+  "bus-transit",
+  "tourism-shrine",
+];
+
+/**
+ * 対象レイヤーが既定ベースマップ（建物・道路）に該当するか判定する
+ *
+ * @param layer 判定対象レイヤー
+ * @returns 町林市の建物・道路レイヤーであれば `true`
+ */
+export function isNamedBasemapLayer(layer: MapLayerSource): boolean {
+  return BASEMAP_LAYER_PATTERNS.some(
+    (pattern) => pattern.test(layer.entry.id) || pattern.test(layer.entry.name),
+  );
+}
+
+/**
+ * 初期表示用にベースマップ（`Buildings_Machibayashi` + `Roads_Machibayashi`）のみ可視化する
+ *
+ * 名称一致レイヤーが 1 件も存在しない場合は `building` / `road` カテゴリへフォールバックする。
+ *
+ * @param layers 読み込み済みレイヤー配列
+ * @returns 初期可視状態を適用した新規レイヤー配列
+ */
+export function applyInitialBasemapVisibility(
+  layers: readonly MapLayerSource[],
+): MapLayerSource[] {
+  const hasNamedBasemap = layers.some(isNamedBasemapLayer);
+  return layers.map((layer) => ({
+    ...layer,
+    visible: hasNamedBasemap
+      ? isNamedBasemapLayer(layer)
+      : layer.entry.category === "building" || layer.entry.category === "road",
+  }));
+}
+
+/**
+ * チップ選択状態に応じたレイヤー可視性更新を適用する
+ *
+ * `bus-transit` 選択時は `bus-route` レイヤーを表示し、解除時は非表示へ戻す。
+ *
+ * @param layers 現在のレイヤー配列
+ * @param activeChipId 現在アクティブなカテゴリチップ ID（未選択時は `null`）
+ * @returns 可視性を反映した新規レイヤー配列（変更不要ならそのまま返す）
+ */
+export function applyCategoryChipLayerVisibility(
+  layers: readonly MapLayerSource[],
+  activeChipId: SearchCategoryChipId | null,
+): MapLayerSource[] {
+  const toggledCategories = new Set<MapLayerCategory>();
+  for (const spec of Object.values(SEARCH_CATEGORY_SPECS)) {
+    if (spec.toggleLayerCategories) {
+      for (const cat of spec.toggleLayerCategories) {
+        toggledCategories.add(cat);
+      }
+    }
+  }
+  if (toggledCategories.size === 0) return [...layers];
+
+  const activeSpec = activeChipId ? SEARCH_CATEGORY_SPECS[activeChipId] : null;
+  const showCategories = new Set<MapLayerCategory>(
+    activeSpec?.toggleLayerCategories ?? [],
+  );
+
+  return layers.map((layer) => {
+    if (!toggledCategories.has(layer.entry.category)) {
+      return layer;
+    }
+    const nextVisible = showCategories.has(layer.entry.category);
+    return layer.visible === nextVisible
+      ? layer
+      : { ...layer, visible: nextVisible };
+  });
+}
+
+/**
+ * 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する
+ *
+ * @param layers 検索対象レイヤー一覧
+ * @param query 入力検索文字列
+ * @param activeChipId アクティブなカテゴリチップ ID（省略可）
+ * @param referencePoint 距離順ソートの基準地理座標（省略可）
+ * @param limit 返却件数上限（既定 `DEFAULT_SEARCH_RESULT_LIMIT`）
+ * @returns スコア・距離順の検索結果配列
+ */
+export function runNavigatorPlaceSearch(
+  layers: readonly MapLayerSource[],
+  query: string,
+  activeChipId: SearchCategoryChipId | null,
+  referencePoint?: GeoPosition,
+  limit: number = DEFAULT_SEARCH_RESULT_LIMIT,
+): MapSearchResult[] {
+  const trimmed = query.trim();
+  const spec = activeChipId ? SEARCH_CATEGORY_SPECS[activeChipId] : null;
+  if (trimmed.length === 0 && !spec) {
+    return [];
+  }
+
+  const candidateCategories = spec
+    ? [
+        ...new Set<MapLayerCategory>([
+          ...spec.alwaysIncludeCategories,
+          ...(spec.keywordMatchCategories ?? []),
+        ]),
+      ]
+    : undefined;
+
+  const rawResults = searchMapFeatures(layers, {
+    query: trimmed,
+    ...(candidateCategories && candidateCategories.length > 0
+      ? { categories: candidateCategories }
+      : {}),
+    ...(referencePoint ? { referencePoint } : {}),
+  });
+
+  const filtered = spec
+    ? rawResults.filter((item) => matchesCategoryChipSpec(item, spec))
+    : rawResults;
+
+  const maxItems = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
+  return maxItems > 0 ? filtered.slice(0, maxItems) : filtered;
+}
+
+/**
+ * 検索結果から地図ピン強調表示向けの上位結果を抽出する
+ *
+ * バス路線・停留所チップ時はポリラインより停留所ポイントを優先して強調表示する。
+ *
+ * @param results 検索結果配列
+ * @param activeChipId アクティブなカテゴリチップ ID（省略可）
+ * @param limit 強調表示上限件数（既定 `DEFAULT_HIGHLIGHT_LIMIT`）
+ * @returns `MapCanvas` の `highlightedFeatures` へ渡す配列
+ */
+export function selectHighlightedSearchResults(
+  results: readonly MapSearchResult[],
+  activeChipId: SearchCategoryChipId | null,
+  limit: number = DEFAULT_HIGHLIGHT_LIMIT,
+): MapSearchResult[] {
+  if (results.length === 0) return [];
+  const filtered =
+    activeChipId === "bus-transit"
+      ? results.filter((item) => item.category === "bus-stop")
+      : results;
+  const target = filtered.length > 0 ? filtered : results;
+  return target.slice(0, limit);
+}
+
+/**
+ * 検索結果リスト描画用の重複しないキー文字列を生成する
+ *
+ * 同一レイヤー内に同名フィーチャや重複 ID・ID 欠損が存在しても衝突しないよう、
+ * 配列インデックスを末尾へ付与して一意性を保証する。
+ *
+ * @param item 検索結果項目
+ * @param title 表示タイトル文字列
+ * @param index 結果配列内の 0 始まりインデックス
+ * @returns `{#each}` キーとして安全な一意文字列
+ */
+export function buildSearchResultKey(
+  item: MapSearchResult,
+  title: string,
+  index: number,
+): string {
+  return `${item.layerId}-${String(item.feature.id ?? title)}-${index}`;
+}
+
+function matchesCategoryChipSpec(
+  item: MapSearchResult,
+  spec: SearchCategoryChipSpec,
+): boolean {
+  const searchable = buildSearchableText(item);
+  if (spec.excludePattern && spec.excludePattern.test(searchable)) {
+    return false;
+  }
+  if (spec.alwaysIncludeCategories.includes(item.category)) {
+    return true;
+  }
+  if (
+    spec.keywordMatchCategories?.includes(item.category) &&
+    spec.keywordPattern
+  ) {
+    return spec.keywordPattern.test(searchable);
+  }
+  return false;
+}
+
+function buildSearchableText(item: MapSearchResult): string {
+  const props = item.feature.properties;
+  const parts = [
+    item.layerId,
+    item.layerName,
+    typeof props.name === "string" ? props.name : "",
+    typeof props.description === "string" ? props.description : "",
+    typeof props.StoreName === "string" ? props.StoreName : "",
+    typeof props.SpotName === "string" ? props.SpotName : "",
+    typeof props.BusStopName === "string" ? props.BusStopName : "",
+    typeof props.RouteName === "string" ? props.RouteName : "",
+    Array.isArray(props.tags) ? props.tags.join(" ") : "",
+  ];
+  return parts.join(" ");
+}

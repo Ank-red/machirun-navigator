@@ -1,4 +1,4 @@
-/** 道路グラフ構築・経路探索・地物候補カタログ連携アダプタ */
+/** 道路グラフ構築・マルチモーダル経路探索・地物候補カタログ連携アダプタ */
 
 import { geoToWorld } from "@ankred/toolkit-machirun/geo";
 import {
@@ -10,13 +10,66 @@ import type {
   MapLayerSource,
   RoadGraph,
   RoutePlan,
+  TravelMode,
   WorldCoordinateTransform,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
 import type { RouteEndpointCatalog } from "./types.ts";
 
-/** 既定の平均移動速度（m/s = 約 36 km/h、所要時間概算用） */
+/** 自動車モード既定の平均移動速度（m/s = 約 36 km/h、所要時間概算用） */
 export const DEFAULT_AVERAGE_SPEED_MPS = 10;
+
+/** 現在地を出発地・目的地として指定する予約エンドポイント ID */
+export const CURRENT_POSITION_ENDPOINT_ID = "__current_position__";
+
+/** 移動モード別の表示仕様・既定速度レジストリ */
+export const TRAVEL_MODE_SPECS: Record<
+  TravelMode,
+  {
+    readonly mode: TravelMode;
+    readonly label: string;
+    readonly icon: string;
+    readonly averageSpeedMps?: number;
+  }
+> = {
+  driving: {
+    mode: "driving",
+    label: "自動車",
+    icon: "directions_car",
+    averageSpeedMps: DEFAULT_AVERAGE_SPEED_MPS,
+  },
+  transit: {
+    mode: "transit",
+    label: "交通機関",
+    icon: "directions_bus",
+  },
+  walking: {
+    mode: "walking",
+    label: "徒歩",
+    icon: "directions_walk",
+  },
+};
+
+/** 移動モード切替順序 */
+export const TRAVEL_MODE_ORDER: readonly TravelMode[] = [
+  "driving",
+  "transit",
+  "walking",
+];
+
+/** マルチモーダル経路探索オプション */
+export interface NavigatorRouteSearchOptions {
+  /** 進行開始方位角（度、0〜360、省略可） */
+  readonly startYawDeg?: number;
+  /** 移動手段モード（既定 `"driving"`） */
+  readonly mode?: TravelMode;
+  /** 現在地ワールド座標（`"__current_position__"` 解決用） */
+  readonly currentPosition?: WorldPoint | null;
+  /** `transit` モード時に渡す `bus-route` / `bus-stop` レイヤー一覧 */
+  readonly transitLayers?: readonly MapLayerSource[];
+  /** 公共交通レイヤー座標変換パラメータ */
+  readonly coordinateTransform?: WorldCoordinateTransform;
+}
 
 /**
  * レイヤー群から道路グラフを構築する（`road` レイヤーが無い場合は `bus-route` を使用）
@@ -103,26 +156,87 @@ export function resolveHitWorldPoint(
 }
 
 /**
- * 経路候補カタログまたは道路ノード ID を使って最短経路を探索する
+ * レイヤー一覧から公共交通探索用（`bus-route` / `bus-stop`）レイヤーのみを抽出する
+ */
+export function selectTransitLayers(
+  layers: readonly MapLayerSource[],
+): MapLayerSource[] {
+  return layers.filter(
+    (layer) =>
+      layer.entry.category === "bus-route" ||
+      layer.entry.category === "bus-stop",
+  );
+}
+
+/**
+ * 経路候補カタログ・現在地予約 ID・道路ノード ID を用いてマルチモーダル最短経路を探索する
+ *
+ * @param graph 探索対象の道路グラフ
+ * @param catalog 任意のエンドポイント座標カタログ
+ * @param startId 出発地 ID（`"__current_position__"` 可）
+ * @param goalId 目的地 ID（`"__current_position__"` 可）
+ * @param optionsOrYawDeg 開始方位角（後方互換）または探索オプション
+ * @returns 探索された経路計画（到達不能または入力不足時は `null`）
  */
 export function findNavigatorRoute(
   graph: RoadGraph,
   catalog: RouteEndpointCatalog,
   startId: string,
   goalId: string,
-  startYawDeg?: number,
+  optionsOrYawDeg?: number | NavigatorRouteSearchOptions,
 ): RoutePlan | null {
   if (!startId || !goalId || startId === goalId) return null;
   if (graph.nodes.length === 0 || graph.edges.length === 0) return null;
 
-  const startTarget = catalog.coordinates.get(startId) ?? startId;
-  const goalTarget = catalog.coordinates.get(goalId) ?? goalId;
+  const opts: NavigatorRouteSearchOptions =
+    typeof optionsOrYawDeg === "number"
+      ? { startYawDeg: optionsOrYawDeg }
+      : (optionsOrYawDeg ?? {});
+  const mode: TravelMode = opts.mode ?? "driving";
 
+  const startTarget = resolveEndpointTarget(
+    startId,
+    catalog,
+    opts.currentPosition,
+  );
+  const goalTarget = resolveEndpointTarget(
+    goalId,
+    catalog,
+    opts.currentPosition,
+  );
+  if (!startTarget || !goalTarget) return null;
+
+  const modeSpec = TRAVEL_MODE_SPECS[mode];
   return findRoute(graph, startTarget, goalTarget, {
-    ...(startYawDeg !== undefined ? { startYawDeg } : {}),
-    averageSpeedMps: DEFAULT_AVERAGE_SPEED_MPS,
-    maxElevationDiffM: 12,
+    mode,
+    ...(opts.startYawDeg !== undefined
+      ? { startYawDeg: opts.startYawDeg }
+      : {}),
+    ...(modeSpec.averageSpeedMps !== undefined
+      ? { averageSpeedMps: modeSpec.averageSpeedMps }
+      : {}),
+    ...(mode === "transit" && opts.transitLayers
+      ? { transitLayers: opts.transitLayers }
+      : {}),
+    ...(opts.coordinateTransform
+      ? { coordinateTransform: opts.coordinateTransform }
+      : {}),
+    // クラウド側 road_graph.json で立体交差は分離済みのため、坂道・高架接続を弾かないよう緩和
+    maxElevationDiffM: 80,
   });
+}
+
+function resolveEndpointTarget(
+  endpointId: string,
+  catalog: RouteEndpointCatalog,
+  currentPosition: WorldPoint | null | undefined,
+): string | WorldPoint | null {
+  if (endpointId === CURRENT_POSITION_ENDPOINT_ID) {
+    return currentPosition
+      ? { x: currentPosition.x, y: currentPosition.y, z: currentPosition.z }
+      : null;
+  }
+  return catalog.coordinates.get(endpointId) ?? endpointId;
 }
 
 function resolveFeatureRepresentativeWorldPoint(
