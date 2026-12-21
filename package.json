@@ -45,7 +45,7 @@
     }
   },
   "dependencies": {
-    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
+    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#7248005",
     "@ankred/toolkit-ui": "^1.1.0",
     "@fontsource-variable/noto-sans-jp": "^5.3.2",
     "@tauri-apps/api": "^2.13.0",
