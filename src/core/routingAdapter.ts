@@ -121,7 +121,8 @@ export function findNavigatorRoute(
   return findRoute(graph, startTarget, goalTarget, {
     ...(startYawDeg !== undefined ? { startYawDeg } : {}),
     averageSpeedMps: DEFAULT_AVERAGE_SPEED_MPS,
-    maxElevationDiffM: 12,
+    // クラウド側 road_graph.json で立体交差は分離済みのため、坂道・高架接続を弾かないよう緩和
+    maxElevationDiffM: 80,
   });
 }
 

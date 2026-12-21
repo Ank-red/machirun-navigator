@@ -1,5 +1,6 @@
 <!-- 消費者向けインタラクティブ地図・レイヤー・経路探索・Tauri 連携ビュー -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import {
     MapCanvas,
     MapFeatureSheet,
@@ -21,6 +22,22 @@
 
   let panelOpen = $state(true);
   let activePanelTab = $state<"layers" | "route" | "desktop">("layers");
+  let lastAutoSearchPair = "";
+
+  $effect(() => {
+    const start = navState.routeStartId;
+    const goal = navState.routeGoalId;
+    if (!start || !goal) {
+      lastAutoSearchPair = "";
+      return;
+    }
+    const pair = `${start}\0${goal}`;
+    if (pair === lastAutoSearchPair) return;
+    lastAutoSearchPair = pair;
+    untrack(() => {
+      runRouteSearch(start, goal);
+    });
+  });
 </script>
 
 <div class={["map-layout", !panelOpen && "panel-collapsed"]}>
@@ -235,6 +252,13 @@
     border: 1px solid var(--outline-variant);
   }
 
+  .map-stage > :global(.ank-map-canvas-host) {
+    position: absolute;
+    inset: 0;
+    block-size: 100%;
+    inline-size: 100%;
+  }
+
   .map-topbar {
     position: absolute;
     top: 0.75rem;
@@ -298,12 +322,14 @@
     }
 
     .panel-column {
-      max-block-size: none;
+      max-block-size: 42dvh;
+      overflow-y: auto;
     }
 
     .map-stage {
-      block-size: 56dvh;
-      min-block-size: 360px;
+      order: -1;
+      block-size: 54dvh;
+      min-block-size: 340px;
     }
   }
 </style>

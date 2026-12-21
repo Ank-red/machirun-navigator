@@ -4,14 +4,15 @@
 
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
-- 解析対象モジュール数: **41**
-- 総行数: **5,133** 行
+- 解析対象モジュール数: **42**
+- 総行数: **5,229** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **2**
 
 | レイヤー        | ファイル                                | 行数 | 要約                                                                                                                      |
 | :-------------- | :-------------------------------------- | ---: | :------------------------------------------------------------------------------------------------------------------------ |
-| `dist-site`     | `dist-site/assets/index.y_jjgD7l.js`    |   29 | —                                                                                                                         |
+| `dist-site`     | `dist-site/assets/index.CthwZPMO.js`    |   29 | —                                                                                                                         |
+| `scripts`       | `scripts/bundleDownloadSite.ts`         |   56 | 配布サイトビルド出力 dist-site/ を dist/download/ へクリーンコピーし不要データの混入を防ぐ補助スクリプト                  |
 | `scripts`       | `scripts/syncLocalMap.ts`               |  192 | ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2 を生成する補助スクリプト |
 | `scripts`       | `scripts/viteReadmeAssets.ts`           |  174 | Vite ビルド時に README 内ローカル画像パスおよび相対リンクを解決する補助                                                   |
 | `site`          | `site/site.ts`                          |   15 | 公式ダウンロード＆使い方ガイドページのマウントエントリ                                                                    |
@@ -23,15 +24,15 @@
 | `src/core`      | `src/core/mapSources.ts`                |  233 | 配信ソース解決・マニフェスト互換正規化・地理／ワールド境界変換モジュール                                                  |
 | `src/core`      | `src/core/oscBridge.ts`                 |   48 | Tauri 専用ループバック限定 OSC 位置受信ブリッジ                                                                           |
 | `src/core`      | `src/core/platform.ts`                  |   54 | 実行環境判定および安全な localStorage 永続化ヘルパー                                                                      |
-| `src/core`      | `src/core/routingAdapter.ts`            |  148 | 道路グラフ構築・経路探索・地物候補カタログ連携アダプタ                                                                    |
+| `src/core`      | `src/core/routingAdapter.ts`            |  149 | 道路グラフ構築・経路探索・地物候補カタログ連携アダプタ                                                                    |
 | `src/core`      | `src/core/siteReleases.ts`              |  396 | 公式配布ページ・自動アップデータ共通の GitHub Releases 検証・SemVer 解析                                                  |
 | `src/core`      | `src/core/telemetryService.ts`          |   97 | オプトイン式 E2EE 移動ログ収集・封筒書き出し／送信サービス（既定 Fail-Closed）                                            |
 | `src/core`      | `src/core/types.ts`                     |  145 | アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用）                                  |
 | `src/core`      | `src/core/updater.ts`                   |  397 | デスクトップアプリ専用ソフトウェア自動アップデートサービス                                                                |
 | `src`           | `src/main.ts`                           |   23 | Machirun Navigator のエントリポイント（BeerCSS 読込・テーマ初期化・Web 限定 PWA 登録・App マウント）                      |
-| `src/states`    | `src/states/desktopState.svelte.ts`     |  245 | デスクトップ（Tauri）専用状態管理：OSC 受信・クラウド匿名移動ログ送信・自動アップデート                                   |
+| `src/states`    | `src/states/desktopState.svelte.ts`     |  246 | デスクトップ（Tauri）専用状態管理：OSC 受信・クラウド匿名移動ログ送信・自動アップデート                                   |
 | `src/states`    | `src/states/infoState.svelte.ts`        |  142 | ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は IS_TAURI のみ）                                        |
-| `src/states`    | `src/states/navigatorState.svelte.ts`   |  292 | クラウド地図・レイヤー・経路探索・テーマ状態の一元管理                                                                    |
+| `src/states`    | `src/states/navigatorState.svelte.ts`   |  329 | クラウド地図・レイヤー・経路探索・テーマ状態の一元管理                                                                    |
 | `src/states`    | `src/states/siteReleaseState.svelte.ts` |  124 | 独立公式ダウンロード＆使い方ガイドページの状態管理                                                                        |
 | `src-tauri`     | `src-tauri/build.rs`                    |    5 | Tauri v2 ビルドスクリプト                                                                                                 |
 | `src-tauri/src` | `src-tauri/src/commands/local_map.rs`   |   50 | ローカル地図フォルダ選択・安全読込の Tauri コマンド窓口。                                                                 |
@@ -50,7 +51,7 @@
 | `src-tauri/src` | `src-tauri/src/services/osc.rs`         |  414 | ローカルループバック限定の VRChat OSC 座標受信サービス。                                                                  |
 | `src-tauri/src` | `src-tauri/src/services/telemetry.rs`   |  218 | オプトイン式 E2EE 移動ログ封筒の書き出し／HTTPS Drop Box 送信サービス。                                                   |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs`     |  280 | ソフトウェア自動更新（tauri-plugin-updater）サービス。                                                                    |
-| `root`          | `vite.config.ts`                        |  112 | Vite ビルド設定（デスクトップアプリ／Web PWA 共通）                                                                       |
+| `root`          | `vite.config.ts`                        |  113 | Vite ビルド設定（デスクトップアプリ／Web PWA 共通）                                                                       |
 | `root`          | `vite.site.config.ts`                   |   95 | 公式ダウンロード＆使い方ページ向け Vite ビルド設定                                                                        |
 
 ## 2. モジュール依存関係図
@@ -61,7 +62,7 @@
 flowchart LR
   n_dist_site["dist-site (1)"]
   n_root["root (2)"]
-  n_scripts["scripts (2)"]
+  n_scripts["scripts (3)"]
   n_site["site (1)"]
   n_src["src (2)"]
   n_src_tauri["src-tauri (1)"]
