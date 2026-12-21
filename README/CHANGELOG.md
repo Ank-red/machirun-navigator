@@ -1,5 +1,23 @@
 # 更新履歴
 
+## [1.0.0-pre.3] - 2026-12-21
+
+### ✨ 追加
+
+- 施設検索と複数手段の経路案内およびVR連携操作を追加 ([`8d9aeb9`](https://github.com/Ank-red/machirun-navigator/commit/8d9aeb9))
+- デスクトップ版でVR空間に案内パネルを表示する仕組みを追加 ([`769ee11`](https://github.com/Ank-red/machirun-navigator/commit/769ee11))
+- ウェブ版からデスクトップ版配布ページへの導線と同梱配信を追加 ([`6058a72`](https://github.com/Ank-red/machirun-navigator/commit/6058a72))
+
+### 🛠️ 変更・改善
+
+- 日本語フォントをアプリ同梱へ切り替え表示と通信設定を整理 ([`be9c83b`](https://github.com/Ank-red/machirun-navigator/commit/be9c83b))
+- クラウド地図の自動読込とPWA対応および画面簡素化を実施 ([`9edd3f9`](https://github.com/Ank-red/machirun-navigator/commit/9edd3f9))
+
+### 🐛 修正
+
+- 施設検索で同名候補が並ぶとエラーになる不具合と地図方位ボタンの重なりを修正 ([`1f43c0c`](https://github.com/Ank-red/machirun-navigator/commit/1f43c0c))
+- 狭幅画面での地図表示位置と経路選択時の自動案内・視点移動を改善 ([`59a0763`](https://github.com/Ank-red/machirun-navigator/commit/59a0763))
+
 ## [1.0.0-pre.1] - 2026-12-20
 
 ### ✨ 追加
