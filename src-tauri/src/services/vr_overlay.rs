@@ -18,9 +18,6 @@ use toolkit_vr::{
 /// SteamVR プロセス (`vrserver`) の受動監視間隔
 const STEAMVR_WATCH_INTERVAL: Duration = Duration::from_millis(1500);
 
-/// VR オーバーレイのボタン押下アクションイベント名
-pub const EVENT_VR_OVERLAY_ACTION: &str = "navigator://vr-overlay-action";
-
 /// VR オーバーレイのランタイム状態更新イベント名
 pub const EVENT_VR_OVERLAY_STATUS: &str = "navigator://vr-overlay-status";
 
@@ -29,15 +26,6 @@ pub const EVENT_VR_OVERLAY_CONFIG_CHANGED: &str = "navigator://vr-overlay-config
 
 /// VR オーバーレイ操作エラーイベント名
 pub const EVENT_VR_OVERLAY_ERROR: &str = "navigator://vr-overlay-error";
-
-/// VR ボタン ID：地図回転モード切替（北が上 / 進行方向が上）
-pub const BTN_TOGGLE_HEADING_MODE: &str = "toggle_heading_mode";
-
-/// VR ボタン ID：移動モード切替（自動車 / 交通機関 / 徒歩）
-pub const BTN_CYCLE_TRAVEL_MODE: &str = "cycle_travel_mode";
-
-/// VR ボタン ID：再検索または案内終了
-pub const BTN_REROUTE_OR_CLEAR: &str = "reroute_or_clear";
 
 fn default_auto_evade_external() -> bool {
     true
@@ -136,17 +124,23 @@ pub struct NavigatorVrPanelState {
     pub is_off_route: bool,
     /// 目的地到着済みか
     pub is_arrived: bool,
+    /// パネル埋め込み用の地図 PNG Base64 文字列（任意）
+    #[serde(default)]
+    pub map_png_base64: Option<String>,
+    /// 地図画像上部に重ねる短いキャプション（任意）
+    #[serde(default)]
+    pub map_caption: Option<String>,
 }
 
 impl Default for NavigatorVrPanelState {
     fn default() -> Self {
         Self {
-            next_instruction: "案内待機中".to_string(),
-            destination_label: "目的地未設定".to_string(),
+            next_instruction: "VRChat 位置待機中".to_string(),
+            destination_label: "VRChat 現在地連携を開始してください".to_string(),
             remaining_distance_text: "--".to_string(),
             eta_text: "--".to_string(),
             travel_mode: "driving".to_string(),
-            orientation_mode: "north-up".to_string(),
+            orientation_mode: "heading-up".to_string(),
             heading_deg: None,
             heading_calibrated: false,
             speed_kmh: None,
@@ -155,6 +149,8 @@ impl Default for NavigatorVrPanelState {
             can_reroute: false,
             is_off_route: false,
             is_arrived: false,
+            map_png_base64: None,
+            map_caption: None,
         }
     }
 }
@@ -432,12 +428,7 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
                 }
             });
         }
-        OverlayEvent::ActivePeerChanged { .. } => {}
-        OverlayEvent::ButtonPressed { button_id } => {
-            if let Err(err) = app.emit(EVENT_VR_OVERLAY_ACTION, button_id) {
-                let _ = app.emit(EVENT_VR_OVERLAY_ERROR, err.to_string());
-            }
-        }
+        OverlayEvent::ActivePeerChanged { .. } | OverlayEvent::ButtonPressed { .. } => {}
     }
 }
 
@@ -636,11 +627,13 @@ mod tests {
     use super::*;
     use toolkit_vr::PanelPlacement;
 
+    const DUMMY_1X1_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
     #[test]
-    fn builds_navigator_panel_with_three_buttons_and_badges() {
+    fn builds_passive_route_panel_with_decoded_map_image() {
         let state = NavigatorVrPanelState {
-            next_instruction: "次の交差点を右折".to_string(),
-            destination_label: "町林駅 (循環線)".to_string(),
+            next_instruction: "85 m 先 左折".to_string(),
+            destination_label: "熱凪温泉".to_string(),
             remaining_distance_text: "1.2 km".to_string(),
             eta_text: "約 3 分".to_string(),
             travel_mode: "transit".to_string(),
@@ -653,45 +646,106 @@ mod tests {
             can_reroute: true,
             is_off_route: false,
             is_arrived: false,
+            map_png_base64: Some(DUMMY_1X1_PNG_BASE64.to_string()),
+            map_caption: Some(" 進行方向が上 ".to_string()),
         };
 
         let panel = build_panel_for(&state, PanelPlacement::Wrist);
-        assert_eq!(panel.title, "次の交差点を右折");
-        assert_eq!(panel.subtitle, "町林駅 (循環線)");
+        assert_eq!(panel.title, "85 m 先 左折");
+        assert_eq!(panel.subtitle, "熱凪温泉 ・ 残り 1.2 km（約 3 分）");
         assert_eq!(panel.accent_hex, "#0b57d0");
-        assert_eq!(panel.badges.len(), 4);
-        assert_eq!(panel.badges[0].value, "1.2 km / 約 3 分");
-        assert_eq!(panel.badges[1].value, "交通機関");
-        assert_eq!(panel.badges[2].value, "北東 45°* / 32 km/h");
-        assert_eq!(panel.badges[3].value, "接続中");
+        assert!(panel.badges.is_empty());
+        assert!(panel.buttons.is_empty());
+        let image = panel.image.as_ref().expect("1x1 PNG should decode");
+        assert_eq!(image.width, 1);
+        assert_eq!(image.height, 1);
+        assert_eq!(image.caption.as_deref(), Some("進行方向が上"));
 
-        assert_eq!(panel.buttons.len(), 3);
-        assert_eq!(panel.buttons[0].id, BTN_TOGGLE_HEADING_MODE);
-        assert_eq!(panel.buttons[0].label, "北が上");
-        assert!(panel.buttons[0].active);
-        assert_eq!(panel.buttons[1].id, BTN_CYCLE_TRAVEL_MODE);
-        assert_eq!(panel.buttons[1].label, "交通機関");
-        assert_eq!(panel.buttons[2].id, BTN_REROUTE_OR_CLEAR);
-        assert_eq!(panel.buttons[2].label, "案内終了");
-        assert!(panel.buttons[2].enabled);
+        let png = VrOverlayManager::render_static_preview(&panel, &OverlayConfig::default())
+            .expect("wrist static preview with map image should render");
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
     }
 
     #[test]
-    fn switches_reroute_button_when_off_route_and_renders_preview() {
-        let state = NavigatorVrPanelState {
+    fn formats_header_states_for_arrived_idle_and_waiting_osc() {
+        let arrived = NavigatorVrPanelState {
+            destination_label: "町林駅".to_string(),
             has_route: true,
-            can_reroute: true,
-            is_off_route: true,
-            travel_mode: "walking".to_string(),
+            is_arrived: true,
+            osc_connected: true,
             ..NavigatorVrPanelState::default()
         };
-        let panel = build_panel_for(&state, PanelPlacement::HeadLocked);
-        assert_eq!(panel.buttons[1].label, "徒歩");
-        assert_eq!(panel.buttons[2].label, "再検索");
-        assert!(panel.buttons[2].enabled);
+        let arrived_panel = build_panel_for(&arrived, PanelPlacement::Wrist);
+        assert_eq!(arrived_panel.title, "目的地に到着しました");
+        assert_eq!(arrived_panel.subtitle, "町林駅");
+        assert!(arrived_panel.buttons.is_empty());
 
-        let png = VrOverlayManager::render_static_preview(&panel, &OverlayConfig::default())
-            .expect("static preview should render");
+        let idle_connected = NavigatorVrPanelState {
+            osc_connected: true,
+            travel_mode: "walking".to_string(),
+            orientation_mode: "heading-up".to_string(),
+            ..NavigatorVrPanelState::default()
+        };
+        let idle_panel = build_panel_for(&idle_connected, PanelPlacement::HeadLocked);
+        assert_eq!(idle_panel.title, "現在地マップ");
+        assert_eq!(idle_panel.subtitle, "徒歩 ・ 進行方向が上");
+        assert!(idle_panel.buttons.is_empty());
+
+        let waiting = NavigatorVrPanelState::default();
+        let waiting_panel = build_panel_for(&waiting, PanelPlacement::HeadLocked);
+        assert_eq!(waiting_panel.title, "VRChat 位置待機中");
+        assert_eq!(
+            waiting_panel.subtitle,
+            "VRChat 現在地連携を開始してください"
+        );
+    }
+
+    #[test]
+    fn falls_back_gracefully_on_invalid_base64_or_non_png_image() {
+        let invalid_b64 = NavigatorVrPanelState {
+            has_route: true,
+            is_off_route: true,
+            map_png_base64: Some("%%%not-base64%%%".to_string()),
+            ..NavigatorVrPanelState::default()
+        };
+        let panel_b64 = build_panel_for(&invalid_b64, PanelPlacement::HeadLocked);
+        assert!(panel_b64.image.is_none());
+        assert!(panel_b64.buttons.is_empty());
+        assert_eq!(panel_b64.footer_note.as_deref(), Some("ルート逸脱中"));
+
+        let non_png = NavigatorVrPanelState {
+            map_png_base64: Some(BASE64_STANDARD.encode(b"not a png image")),
+            ..NavigatorVrPanelState::default()
+        };
+        let panel_png = build_panel_for(&non_png, PanelPlacement::Wrist);
+        assert!(panel_png.image.is_none());
+
+        let preview =
+            VrOverlayManager::render_static_preview(&panel_b64, &OverlayConfig::default())
+                .expect("fallback preview without image should render");
+        assert!(preview.starts_with(b"\x89PNG\r\n\x1a\n"));
+    }
+
+    #[test]
+    fn renders_head_locked_preview_with_image_and_no_buttons() {
+        let state = NavigatorVrPanelState {
+            has_route: true,
+            next_instruction: "120 m 先 右折".to_string(),
+            destination_label: "市役所前".to_string(),
+            remaining_distance_text: "800 m".to_string(),
+            eta_text: "約 2 分".to_string(),
+            map_png_base64: Some(format!("data:image/png;base64,{DUMMY_1X1_PNG_BASE64}")),
+            ..NavigatorVrPanelState::default()
+        };
+        let cfg = OverlayConfig {
+            placement: PanelPlacement::HeadLocked,
+            ..OverlayConfig::default()
+        };
+        let panel = build_panel_for(&state, cfg.placement);
+        assert!(panel.image.is_some());
+        assert!(panel.buttons.is_empty());
+        let png = VrOverlayManager::render_static_preview(&panel, &cfg)
+            .expect("head-locked static preview should render");
         assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
     }
 }

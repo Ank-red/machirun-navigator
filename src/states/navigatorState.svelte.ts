@@ -53,7 +53,6 @@ import {
 } from "../core/routingAdapter.ts";
 import type { RouteEndpointCatalog } from "../core/types.ts";
 import { nextOrientationMode, nextTravelMode } from "../core/vrOverlay.ts";
-import type { NavigatorVrActionId } from "../core/vrOverlay.ts";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
@@ -344,6 +343,11 @@ export function assignRouteEndpointFromHit(
   }
 }
 
+/** 読み込み済みの道路グラフ参照を返す */
+export function getNavigatorRoadGraph(): RoadGraph {
+  return roadGraph;
+}
+
 /** 現在の目的地の表示ラベルを取得する */
 export function getActiveDestinationLabel(): string {
   if (!navState.routeGoalId) return "";
@@ -448,31 +452,6 @@ export function applyCurrentPositionSnapshot(
     navState.routeStartId = CURRENT_POSITION_ENDPOINT_ID;
   }
   updateRouteProgressFromCurrentPosition(true);
-}
-
-/** VR オーバーレイからのボタン操作を実行する */
-export function handleVrOverlayAction(action: NavigatorVrActionId): void {
-  switch (action) {
-    case "toggle_heading_mode":
-      toggleOrientationMode();
-      return;
-    case "cycle_travel_mode":
-      cycleTravelMode();
-      return;
-    case "reroute_or_clear":
-      if (
-        navState.routeProgress?.isOffRoute ||
-        (!navState.routePlan && navState.routeStartId && navState.routeGoalId)
-      ) {
-        const startId = navState.currentPosition
-          ? CURRENT_POSITION_ENDPOINT_ID
-          : navState.routeStartId;
-        runRouteSearch(startId, navState.routeGoalId);
-      } else if (navState.routePlan) {
-        clearActiveRoute();
-      }
-      return;
-  }
 }
 
 function resolveSearchReferencePoint(): GeoPosition | undefined {

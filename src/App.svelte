@@ -1,6 +1,6 @@
 <!-- アプリ全体のシェル（ヘッダー・タブ切替・初回マニフェスト読込・Tauri 専用更新通知・VR 同期） -->
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { IS_TAURI } from "./core/platform.ts";
   import {
     applyDesktopUpdate,
@@ -17,6 +17,7 @@
   import {
     initializeVrOverlay,
     syncVrOverlayPanelNow,
+    vrOverlayState,
   } from "./states/vrOverlayState.svelte.ts";
   import InfoView from "./views/Info.svelte";
   import MapView from "./views/Map.svelte";
@@ -36,6 +37,9 @@
 
   $effect(() => {
     if (!IS_TAURI) return;
+    void navState.layers;
+    void navState.mapCenter;
+    void navState.coordinateTransform;
     void navState.routePlan;
     void navState.routeProgress;
     void navState.routeGoalId;
@@ -43,7 +47,12 @@
     void navState.orientationMode;
     void navState.currentPosition;
     void desktopState.oscListening;
-    syncVrOverlayPanelNow();
+    void vrOverlayState.config.placement;
+    void vrOverlayState.status.running;
+    void vrOverlayState.previewVisible;
+    untrack(() => {
+      syncVrOverlayPanelNow();
+    });
   });
 </script>
 

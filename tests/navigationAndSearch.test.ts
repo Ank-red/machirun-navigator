@@ -31,6 +31,10 @@ import {
   nextOrientationMode,
   nextTravelMode,
   normalizeVrOverlayConfig,
+  resolveHeadLockedPlacementOptionId,
+  resolveVrMiniMapSize,
+  VR_HEAD_LOCKED_PLACEMENT_OPTIONS,
+  VR_MOUNT_PRESET_OPTIONS,
 } from "../src/core/vrOverlay.ts";
 
 function makePointLayer(
@@ -504,9 +508,48 @@ describe("vrOverlay helpers", () => {
     expect(nextTravelMode("transit")).toBe("walking");
     expect(nextTravelMode("walking")).toBe("driving");
 
+    const defaults = defaultVrOverlayConfig();
+    expect(defaults.headLocked.side).toBe("right");
+    expect(defaults.headLocked.infoPosition).toBe("oppositeSide");
+    expect(resolveHeadLockedPlacementOptionId(defaults.headLocked)).toBe(
+      "opposite",
+    );
+    expect(
+      resolveHeadLockedPlacementOptionId({
+        side: "right",
+        infoPosition: "above",
+      }),
+    ).toBe("rightInline");
+    expect(
+      resolveHeadLockedPlacementOptionId({
+        side: "left",
+        infoPosition: "above",
+      }),
+    ).toBe("left");
+    expect(resolveVrMiniMapSize("wrist")).toEqual({
+      widthPx: 464,
+      heightPx: 420,
+    });
+    expect(resolveVrMiniMapSize("headLocked")).toEqual({
+      widthPx: 472,
+      heightPx: 340,
+    });
+    expect(VR_MOUNT_PRESET_OPTIONS.map((o) => o.value)).toEqual([
+      "leftInnerWrist",
+      "leftBackHand",
+      "leftForearm",
+      "rightInnerWrist",
+    ]);
+    expect(VR_HEAD_LOCKED_PLACEMENT_OPTIONS.map((o) => o.id)).toEqual([
+      "opposite",
+      "rightInline",
+      "left",
+    ]);
+
     const normalized = normalizeVrOverlayConfig({ placement: "headLocked" });
     expect(normalized.placement).toBe("headLocked");
-    expect(normalized.mountPreset).toBe(defaultVrOverlayConfig().mountPreset);
+    expect(normalized.mountPreset).toBe(defaults.mountPreset);
+    expect(normalized.headLocked.infoPosition).toBe("oppositeSide");
 
     const panel = buildNavigatorVrPanelState({
       routePlan: {
@@ -554,9 +597,10 @@ describe("vrOverlay helpers", () => {
       },
       oscListening: true,
       canReroute: true,
+      mapPngBase64: "ZHVtbXk=",
     });
 
-    expect(panel.nextInstruction).toBe("右折してください");
+    expect(panel.nextInstruction).toBe("120 m 先 右折してください");
     expect(panel.destinationLabel).toBe("町林駅 (循環線)");
     expect(panel.remainingDistanceText).toBe("1.0 km");
     expect(panel.etaText).toBe("約 3 分");
@@ -564,5 +608,30 @@ describe("vrOverlay helpers", () => {
     expect(panel.headingCalibrated).toBe(true);
     expect(panel.speedKmh).toBe(36);
     expect(panel.oscConnected).toBe(true);
+    expect(panel.mapPngBase64).toBe("ZHVtbXk=");
+
+    const waitingPanel = buildNavigatorVrPanelState({
+      routePlan: null,
+      routeProgress: null,
+      destinationLabel: "",
+      travelMode: "driving",
+      orientationMode: "heading-up",
+      currentPosition: null,
+      oscListening: false,
+      canReroute: false,
+    });
+    expect(waitingPanel.nextInstruction).toBe("VRChat 位置待機中");
+
+    const idleConnectedPanel = buildNavigatorVrPanelState({
+      routePlan: null,
+      routeProgress: null,
+      destinationLabel: "",
+      travelMode: "driving",
+      orientationMode: "heading-up",
+      currentPosition: null,
+      oscListening: true,
+      canReroute: false,
+    });
+    expect(idleConnectedPanel.nextInstruction).toBe("現在地マップ");
   });
 });

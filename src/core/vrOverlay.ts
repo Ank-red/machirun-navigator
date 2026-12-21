@@ -18,9 +18,6 @@ import type {
   TravelMode,
 } from "@ankred/toolkit-machirun";
 
-/** VR オーバーレイのボタン押下アクションイベント名 */
-export const EVENT_VR_OVERLAY_ACTION = "navigator://vr-overlay-action";
-
 /** VR オーバーレイ状態更新イベント名 */
 export const EVENT_VR_OVERLAY_STATUS = "navigator://vr-overlay-status";
 
@@ -31,9 +28,52 @@ export const EVENT_VR_OVERLAY_CONFIG_CHANGED =
 /** VR オーバーレイ操作エラーイベント名 */
 export const EVENT_VR_OVERLAY_ERROR = "navigator://vr-overlay-error";
 
-/** VR オーバーレイから送出されるボタン操作 ID */
-export type NavigatorVrActionId =
-  "toggle_heading_mode" | "cycle_travel_mode" | "reroute_or_clear";
+/** 配置方式ごとのミニマップ描画目標サイズ（px） */
+export const VR_MINI_MAP_SIZE_BY_PLACEMENT: Record<
+  PanelPlacement,
+  { readonly widthPx: number; readonly heightPx: number }
+> = {
+  wrist: { widthPx: 464, heightPx: 420 },
+  headLocked: { widthPx: 472, heightPx: 340 },
+};
+
+/** 手装着プリセットの選択肢定義 */
+export const VR_MOUNT_PRESET_OPTIONS: ReadonlyArray<{
+  readonly value: MountPreset;
+  readonly label: string;
+}> = [
+  { value: "leftInnerWrist", label: "左手首・内側" },
+  { value: "leftBackHand", label: "左手・甲側" },
+  { value: "leftForearm", label: "左前腕・肘寄り" },
+  { value: "rightInnerWrist", label: "右手首・内側" },
+];
+
+/** 視界固定配置プリセットの選択肢定義 */
+export const VR_HEAD_LOCKED_PLACEMENT_OPTIONS: ReadonlyArray<{
+  readonly id: VrHeadLockedPlacementOptionId;
+  readonly label: string;
+  readonly side: "left" | "right";
+  readonly infoPosition: "above" | "below" | "oppositeSide" | "hidden";
+}> = [
+  {
+    id: "opposite",
+    label: "反対側（既定・Driver と分離）",
+    side: "right",
+    infoPosition: "oppositeSide",
+  },
+  {
+    id: "rightInline",
+    label: "右側・同位置（直列）",
+    side: "right",
+    infoPosition: "above",
+  },
+  {
+    id: "left",
+    label: "左側",
+    side: "left",
+    infoPosition: "above",
+  },
+];
 
 /** パネル配置方式（左手首 / 視界固定） */
 export type PanelPlacement = "wrist" | "headLocked";
@@ -42,144 +82,243 @@ export type PanelPlacement = "wrist" | "headLocked";
 export type MountPreset =
   "leftInnerWrist" | "leftForearm" | "leftBackHand" | "rightInnerWrist";
 
+/** 視界固定配置プリセットの識別子 */
+export type VrHeadLockedPlacementOptionId = "opposite" | "rightInline" | "left";
+
 /** 共存モード種別 */
 export type CoexistenceMode = "exclusiveTab" | "stackedOffset";
 
 /** 視界固定時の置き方設定 */
 export interface VrHeadLockedConfig {
+  /** 基準となる視界の側（`oppositeSide` 時は情報欄がこの反対側へ配置される） */
   readonly side: "left" | "right";
+  /** 情報欄の配置位置（既定 `"oppositeSide"`） */
   readonly infoPosition: "above" | "below" | "oppositeSide" | "hidden";
+  /** 正面からの水平角度（度、0〜60） */
   readonly horizontalAngleDeg: number;
+  /** 正面からの垂直角度（度、-45〜45） */
   readonly verticalAngleDeg: number;
+  /** 目からパネルまでの距離（メートル、0.3〜3.0） */
   readonly distanceM: number;
+  /** ボタン群の横幅（メートル） */
   readonly buttonsWidthM: number;
+  /** 情報欄の横幅（メートル） */
   readonly infoWidthM: number;
+  /** 非ホバー時ボタン不透明度（0.1〜1.0） */
   readonly idleAlpha: number;
+  /** 情報欄不透明度（0.1〜1.0） */
   readonly infoAlpha: number;
+  /** 操作を許可する手 */
   readonly pointerHand: "either" | "left" | "right";
+  /** 光線最大距離（メートル、0.3〜3.0） */
   readonly rayMaxDistanceM: number;
 }
 
 /** 装着位置微調整オフセット */
 export interface VrCustomOffset {
+  /** ローカル X オフセット（メートル） */
   readonly xM: number;
+  /** ローカル Y オフセット（メートル） */
   readonly yM: number;
+  /** ローカル Z オフセット（メートル） */
   readonly zM: number;
+  /** X 軸回転オフセット（度） */
   readonly pitchDeg: number;
+  /** Y 軸回転オフセット（度） */
   readonly yawDeg: number;
+  /** Z 軸回転オフセット（度） */
   readonly rollDeg: number;
 }
 
 /** 腕時計チラ見ジェスチャー設定 */
 export interface VrWatchGestureConfig {
+  /** ジェスチャー表示連動の有効フラグ */
   readonly enabled: boolean;
+  /** 表示開始の法線角度上限（度） */
   readonly showNormalAngleDeg: number;
+  /** 非表示化の法線角度しきい値（度） */
   readonly hideNormalAngleDeg: number;
+  /** 表示開始の視線角度上限（度） */
   readonly showGazeAngleDeg: number;
+  /** 非表示化の視線角度しきい値（度） */
   readonly hideGazeAngleDeg: number;
+  /** 有効最小距離（メートル） */
   readonly minDistanceM: number;
+  /** 有効最大距離（メートル） */
   readonly maxDistanceM: number;
 }
 
 /** 光線ポインタ操作判定設定 */
 export interface VrTouchConfig {
+  /** 光線最大距離（メートル） */
   readonly rayMaxDistanceM: number;
+  /** 連続押下防止時間（ミリ秒） */
   readonly debounceMs: number;
+  /** 振動パルス時間（マイクロ秒） */
   readonly hapticPulseUs: number;
+  /** 光線起点オフセット（メートル、X/Y/Z） */
   readonly pointerOffsetM: [number, number, number];
 }
 
 /** VR オーバーレイ動作設定 */
 export interface VrOverlayConfig {
+  /** 手首パネル横幅（メートル） */
   readonly widthM: number;
+  /** パネル不透明度（0.1〜1.0） */
   readonly alpha: number;
+  /** 描画優先度 */
   readonly sortOrder: number;
+  /** 手首装着プリセット */
   readonly mountPreset: MountPreset;
+  /** 同一手ピアの共存方式 */
   readonly coexistenceMode: CoexistenceMode;
+  /** 装着位置微調整 */
   readonly customOffset: VrCustomOffset;
+  /** 腕時計チラ見ジェスチャー設定 */
   readonly watchGesture: VrWatchGestureConfig;
+  /** 光線ポインタ設定 */
   readonly touch: VrTouchConfig;
+  /** 任意フォントパス */
   readonly fontPath: string | null;
+  /** 任意 OpenVR DLL パス */
   readonly openvrDllPath: string | null;
+  /** ピア調停ディレクトリ上書き */
   readonly peerDir: string | null;
+  /** 追加の外部競合検知キー一覧 */
   readonly extraExternalKeys: string[];
+  /** 外部競合時の自動退避有効フラグ */
   readonly autoEvadeExternal: boolean;
+  /** 外部競合時の描画優先度加算値 */
   readonly evadeSortOrderBoost: number;
+  /** 診断モード有効フラグ */
   readonly diagnosticsEnabled: boolean;
+  /** 診断ログ出力先パス */
   readonly diagnosticsLogPath: string | null;
+  /** パネル配置方式（既定 `"wrist"`） */
   readonly placement: PanelPlacement;
+  /** 視界固定配置設定 */
   readonly headLocked: VrHeadLockedConfig;
 }
 
 /** 同一手の対応ピア情報 */
 export interface VrOverlayPeerInfo {
+  /** アプリ識別子 */
   readonly appId: string;
+  /** 正式表示名 */
   readonly displayName: string;
+  /** タブ用短縮名 */
   readonly shortLabel: string;
+  /** アクセント色（`#RRGGBB`） */
   readonly accentHex: string;
+  /** 装着対象の手 */
   readonly hand: "left" | "right";
+  /** 装着プリセット */
   readonly mountPreset: MountPreset;
+  /** プロセス ID */
   readonly pid: number;
+  /** 最終更新時刻（UNIX ミリ秒） */
   readonly updatedAtMs: number;
 }
 
 /** VR オーバーレイの現在ランタイム状態 */
 export interface VrOverlayStatus {
+  /** 稼働／待機中フラグ */
   readonly running: boolean;
+  /** SteamVR 接続済みフラグ */
   readonly steamvrConnected: boolean;
+  /** バックエンド表示名 */
   readonly backendName: string;
+  /** 実表示中フラグ */
   readonly visible: boolean;
+  /** アクティブピアであるか */
   readonly isActivePeer: boolean;
+  /** アクティブピア ID */
   readonly activePeerId: string | null;
+  /** 検出ピア一覧 */
   readonly peers: VrOverlayPeerInfo[];
+  /** 検出外部競合一覧 */
   readonly externalConflicts: string[];
+  /** ホバー中ボタン ID */
   readonly hoveredButtonId: string | null;
+  /** 設定上の装着プリセット */
   readonly mountPreset: MountPreset;
+  /** 退避適用後の実効装着プリセット */
   readonly effectiveMountPreset?: MountPreset;
+  /** 自動退避適用中フラグ */
   readonly autoEvaded?: boolean;
+  /** 現在の共存方式 */
   readonly coexistenceMode: CoexistenceMode;
+  /** 診断サマリ文字列 */
   readonly diagnosticsSummary?: string | null;
+  /** 直近エラー／待機案内文 */
   readonly lastError: string | null;
 }
 
 /** Rust 側 VR パネル描画へ同期するナビ表示状態 */
 export interface NavigatorVrPanelState {
+  /** 次案内の指示文（タイトル） */
   readonly nextInstruction: string;
+  /** 目的地または路線名の補足 */
   readonly destinationLabel: string;
+  /** 残り距離の表示文字列（例: `"1.2 km"`） */
   readonly remainingDistanceText: string;
+  /** 予想所要時間の表示文字列（例: `"約 3 分"`） */
   readonly etaText: string;
+  /** 移動モード */
   readonly travelMode: TravelMode;
+  /** 地図回転モード */
   readonly orientationMode: MapOrientationMode;
+  /** 進行方位角（度、0〜360） */
   readonly headingDeg: number | null;
+  /** 方位自動補正確立済みフラグ */
   readonly headingCalibrated: boolean;
+  /** 現在速度（km/h） */
   readonly speedKmh: number | null;
+  /** OSC 受信待機・接続中フラグ */
   readonly oscConnected: boolean;
+  /** 経路案内中フラグ */
   readonly hasRoute: boolean;
+  /** 再検索可能フラグ */
   readonly canReroute: boolean;
+  /** ルート逸脱中フラグ */
   readonly isOffRoute: boolean;
+  /** 目的地到着済みフラグ */
   readonly isArrived: boolean;
+  /** ミニマップ PNG Base64 文字列（Data URL 接頭辞なし、省略可） */
+  readonly mapPngBase64?: string | null;
+  /** 地図画像上部に重ねる短いキャプション（省略可） */
+  readonly mapCaption?: string | null;
 }
 
 /** VR パネル状態構築の入力 */
 export interface NavigatorVrPanelInput {
+  /** 案内中の経路計画 */
   readonly routePlan: RoutePlan | null;
+  /** 最新の経路進行状況 */
   readonly routeProgress: RouteProgress | null;
+  /** 目的地表示ラベル */
   readonly destinationLabel: string;
+  /** 現在の移動モード */
   readonly travelMode: TravelMode;
+  /** 現在の地図回転モード */
   readonly orientationMode: MapOrientationMode;
+  /** 最新の現在地スナップショット */
   readonly currentPosition: PositionSnapshot | null;
+  /** OSC 受信待機・接続中フラグ */
   readonly oscListening: boolean;
+  /** 再検索可能フラグ */
   readonly canReroute: boolean;
+  /** 埋め込みミニマップ PNG Base64（省略可） */
+  readonly mapPngBase64?: string | null;
+  /** 地図上部キャプション（省略可） */
+  readonly mapCaption?: string | null;
 }
-
-const VALID_ACTIONS = new Set<string>([
-  "toggle_heading_mode",
-  "cycle_travel_mode",
-  "reroute_or_clear",
-]);
 
 /**
  * 既定の VR オーバーレイ動作設定を生成する
+ *
+ * 視界固定時は Driver の右側操作群と分離するため、既定値を
+ * `side: "right", infoPosition: "oppositeSide"`（左視界側）とする。
  */
 export function defaultVrOverlayConfig(): VrOverlayConfig {
   return {
@@ -222,7 +361,7 @@ export function defaultVrOverlayConfig(): VrOverlayConfig {
     placement: "wrist",
     headLocked: {
       side: "right",
-      infoPosition: "above",
+      infoPosition: "oppositeSide",
       horizontalAngleDeg: 24,
       verticalAngleDeg: -10,
       distanceM: 0.9,
@@ -307,11 +446,13 @@ export function buildNavigatorVrPanelState(
     ? (plan.steps[progress?.nextStepIndex ?? 0] ?? plan.steps[0] ?? null)
     : null;
 
-  const nextInstruction = !plan
-    ? "案内待機中"
-    : progress?.isArrived
-      ? "目的地に到着しました"
-      : (nextStep?.instruction ?? "経路に沿って進行");
+  const nextInstruction = buildNextTurnLabel(
+    plan,
+    progress,
+    nextStep?.instruction ?? null,
+    progress ? progress.distanceToNextStepM : (nextStep?.distanceM ?? null),
+    input.oscListening,
+  );
 
   const transitLine = nextStep?.transitLineName?.trim();
   const destinationLabel = transitLine
@@ -352,7 +493,27 @@ export function buildNavigatorVrPanelState(
     canReroute: input.canReroute,
     isOffRoute: Boolean(progress?.isOffRoute),
     isArrived: Boolean(progress?.isArrived),
+    mapPngBase64: input.mapPngBase64 ?? null,
+    mapCaption:
+      input.mapCaption ?? (progress?.isOffRoute ? "ルート逸脱中" : null),
   };
+}
+
+/** パネル配置方式に対応するミニマップ描画サイズ（px）を返す */
+export function resolveVrMiniMapSize(placement: PanelPlacement): {
+  readonly widthPx: number;
+  readonly heightPx: number;
+} {
+  return VR_MINI_MAP_SIZE_BY_PLACEMENT[placement];
+}
+
+/** 現在の視界固定設定から対応する配置プリセット識別子を返す */
+export function resolveHeadLockedPlacementOptionId(
+  headLocked: Pick<VrHeadLockedConfig, "side" | "infoPosition">,
+): VrHeadLockedPlacementOptionId {
+  if (headLocked.infoPosition === "oppositeSide") return "opposite";
+  if (headLocked.side === "left") return "left";
+  return "rightInline";
 }
 
 /** 地図回転モードを切り替える */
@@ -432,18 +593,6 @@ export async function switchVrOverlayPeer(targetAppId: string): Promise<void> {
   await invoke<void>("switch_vr_overlay_peer", { targetAppId });
 }
 
-/** VR オーバーレイのボタン操作イベントを購読する */
-export async function listenVrOverlayAction(
-  handler: (action: NavigatorVrActionId) => void,
-): Promise<UnlistenFn> {
-  if (!IS_TAURI) return () => {};
-  return listen<string>(EVENT_VR_OVERLAY_ACTION, (event) => {
-    if (VALID_ACTIONS.has(event.payload)) {
-      handler(event.payload as NavigatorVrActionId);
-    }
-  });
-}
-
 /** VR オーバーレイ状態更新イベントを購読する */
 export async function listenVrOverlayStatus(
   handler: (status: VrOverlayStatus) => void,
@@ -472,4 +621,28 @@ export async function listenVrOverlayError(
   return listen<string>(EVENT_VR_OVERLAY_ERROR, (event) => {
     handler(event.payload);
   });
+}
+
+function buildNextTurnLabel(
+  plan: RoutePlan | null,
+  progress: RouteProgress | null,
+  instruction: string | null,
+  distanceToStepM: number | null,
+  oscListening: boolean,
+): string {
+  if (!plan) {
+    return oscListening ? "現在地マップ" : "VRChat 位置待機中";
+  }
+  if (progress?.isArrived) {
+    return "目的地に到着しました";
+  }
+  const baseText = instruction?.trim() || "経路に沿って進行";
+  if (
+    distanceToStepM !== null &&
+    Number.isFinite(distanceToStepM) &&
+    distanceToStepM > 0
+  ) {
+    return `${formatDistanceM(distanceToStepM)} 先 ${baseText}`;
+  }
+  return baseText;
 }

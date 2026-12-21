@@ -1,6 +1,12 @@
 <!-- Tauri デスクトップ専用：VRChat 現在地連携・SteamVR オーバーレイ・匿名移動ログ送信カード -->
 <script lang="ts">
+  import { onMount } from "svelte";
   import { IS_TAURI } from "../core/platform.ts";
+  import {
+    resolveHeadLockedPlacementOptionId,
+    VR_HEAD_LOCKED_PLACEMENT_OPTIONS,
+    VR_MOUNT_PRESET_OPTIONS,
+  } from "../core/vrOverlay.ts";
   import {
     desktopState,
     flushTelemetryNow,
@@ -10,7 +16,10 @@
   } from "../states/desktopState.svelte.ts";
   import {
     refreshVrOverlayPreview,
+    selectVrOverlayHeadLockedPreset,
+    selectVrOverlayMountPreset,
     selectVrOverlayPlacement,
+    setVrPreviewVisible,
     switchVrPeerApp,
     toggleVrOverlayRunning,
     vrOverlayState,
@@ -22,6 +31,18 @@
     if (!vrOverlayState.status.running) return "停止中";
     if (!vrOverlayState.status.steamvrConnected) return "SteamVR 待機中";
     return vrOverlayState.status.visible ? "VR 表示中" : "待機中";
+  });
+
+  const activeHeadLockedPresetId = $derived(
+    resolveHeadLockedPlacementOptionId(vrOverlayState.config.headLocked),
+  );
+
+  onMount(() => {
+    if (!IS_TAURI) return undefined;
+    setVrPreviewVisible(true);
+    return () => {
+      setVrPreviewVisible(false);
+    };
   });
 </script>
 
@@ -137,7 +158,7 @@
     </div>
 
     <p class="small-text muted no-margin">
-      SteamVR 起動時のみ自動で接続し、次案内・距離・方位を VR
+      SteamVR 起動時のみ自動で接続し、周辺の道路地図と次の案内を VR
       空間に表示します（強制起動は行いません）。
     </p>
 
@@ -190,6 +211,50 @@
         <span>視界固定</span>
       </button>
     </div>
+
+    {#if vrOverlayState.config.placement === "wrist"}
+      <div class="sub-placement-section">
+        <div class="small-text muted">手装着の位置</div>
+        <div class="mount-grid" role="group" aria-label="手装着の位置">
+          {#each VR_MOUNT_PRESET_OPTIONS as option (option.value)}
+            <button
+              type="button"
+              class={[
+                "small",
+                vrOverlayState.config.mountPreset === option.value
+                  ? "primary"
+                  : "border",
+              ]}
+              aria-pressed={vrOverlayState.config.mountPreset === option.value}
+              disabled={vrOverlayState.isBusy}
+              onclick={() => void selectVrOverlayMountPreset(option.value)}
+            >
+              <span>{option.label}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else}
+      <div class="sub-placement-section">
+        <div class="small-text muted">視界固定時の配置</div>
+        <div class="hud-preset-list" role="group" aria-label="視界固定時の配置">
+          {#each VR_HEAD_LOCKED_PLACEMENT_OPTIONS as option (option.id)}
+            <button
+              type="button"
+              class={[
+                "small responsive",
+                activeHeadLockedPresetId === option.id ? "primary" : "border",
+              ]}
+              aria-pressed={activeHeadLockedPresetId === option.id}
+              disabled={vrOverlayState.isBusy}
+              onclick={() => void selectVrOverlayHeadLockedPreset(option.id)}
+            >
+              <span>{option.label}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
 
     {#if vrOverlayState.previewDataUrl}
       <div class="vr-preview fill round">
@@ -325,6 +390,29 @@
   }
 
   .placement-row button {
+    margin: 0;
+  }
+
+  .sub-placement-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .mount-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .hud-preset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .mount-grid button,
+  .hud-preset-list button {
     margin: 0;
   }
 
