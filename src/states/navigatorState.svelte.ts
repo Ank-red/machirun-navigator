@@ -154,7 +154,9 @@ export function getNavigatorThemeLabel(): string {
 }
 
 /** クラウドカタログから全レイヤー・道路グラフ・座標変換・初期視点を読み込む */
-export async function loadCloudMap(): Promise<void> {
+export async function loadCloudMap(
+  options: { readonly bustCache?: boolean } = {},
+): Promise<void> {
   if (navState.loading) return;
   navState.loading = true;
   navState.errorMessage = "";
@@ -164,6 +166,7 @@ export async function loadCloudMap(): Promise<void> {
   try {
     const bundle = await fetchCloudMapBundle({
       catalogUrl: CLOUD_MAP_CATALOG_URL,
+      ...(options.bustCache ? { bustCache: true } : {}),
     });
     roadGraph = bundle.roadGraph;
     const baseLayers = applyInitialBasemapVisibility(bundle.layers);

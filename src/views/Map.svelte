@@ -171,7 +171,7 @@
             type="button"
             class="small surface-container-high"
             disabled={navState.loading}
-            onclick={() => void loadCloudMap()}
+            onclick={() => void loadCloudMap({ bustCache: true })}
           >
             <i>refresh</i>
             <span class="m l">最新の地図に更新</span>
