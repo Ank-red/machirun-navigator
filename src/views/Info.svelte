@@ -1,5 +1,6 @@
 <!-- ソフトウェア情報・自動更新（Tauri のみ）・ガイド・ライセンス・変更履歴画面 -->
 <script lang="ts">
+  import BrandWordmark from "../components/BrandWordmark.svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import {
     applyDesktopUpdate,
@@ -37,9 +38,12 @@
   <article class="border round info-card">
     <div class="row wrap card-header">
       <div class="max min-zero">
-        <div class="row compact-row">
-          <i class="primary-text">map</i>
-          <h5 class="no-margin bold">{state.title}</h5>
+        <div class="row compact-row hero-brand-row">
+          <i class="primary-text hero-brand-icon" aria-hidden="true">map</i>
+          <BrandWordmark
+            height="var(--hero-wordmark-h, 2.375rem)"
+            alt={state.title}
+          />
         </div>
         <div class="row wrap badge-row">
           <span class="chip small primary bold">v{state.version}</span>
@@ -50,7 +54,12 @@
 
       <div class="row wrap link-actions">
         {#if !IS_TAURI}
-          <a class="button primary small" href="/download/">
+          <a
+            class="button primary small"
+            href={state.downloadSiteUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <i>install_desktop</i>
             <span>デスクトップ版をダウンロード</span>
           </a>
@@ -249,7 +258,12 @@
             / Linux 向けデスクトップ版を配布ページから入手できます。
           </p>
         </div>
-        <a class="button primary small" href="/download/">
+        <a
+          class="button primary small"
+          href={state.downloadSiteUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <i>install_desktop</i>
           <span>配布ページを開く</span>
         </a>
@@ -356,6 +370,26 @@
   .link-actions {
     align-items: center;
     gap: 0.5rem;
+  }
+
+  .hero-brand-row {
+    min-inline-size: 0;
+    --hero-wordmark-h: 2.375rem;
+  }
+
+  .hero-brand-icon {
+    font-size: 2rem;
+    flex-shrink: 0;
+  }
+
+  @media (max-width: 520px) {
+    .hero-brand-row {
+      --hero-wordmark-h: 1.65rem;
+    }
+
+    .hero-brand-icon {
+      font-size: 1.5rem;
+    }
   }
 
   .section-heading {
