@@ -4,7 +4,10 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { buildReleaseSections } from "../core/changelog.ts";
 import type { ReleaseSection } from "../core/changelog.ts";
 import { IS_TAURI } from "../core/platform.ts";
-import { MACHIRUN_PASSENGER_PORTAL_URL } from "../core/siteReleases.ts";
+import {
+  MACHIRUN_DOWNLOAD_SITE_URL,
+  MACHIRUN_PASSENGER_PORTAL_URL,
+} from "../core/releaseSemver.ts";
 import type {
   LicenseAttribution,
   UpdateChannel,
@@ -88,7 +91,7 @@ export class InfoState {
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
-    this.downloadSiteUrl = `${this.homepageUrl.replace(/\/+$/, "")}/download/`;
+    this.downloadSiteUrl = MACHIRUN_DOWNLOAD_SITE_URL;
     this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
   }
 

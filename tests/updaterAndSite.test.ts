@@ -1,17 +1,13 @@
-/** 自動アップデータおよび配布サイト解析ロジックの単体テスト */
+/** 自動アップデータおよび SemVer 解析ロジックの単体テスト */
 
 import { describe, expect, test } from "bun:test";
-import {
-  classifyInstallerAsset,
-  parseGitHubReleases,
-  validateReleaseDownloadUrl,
-} from "../src/core/siteReleases.ts";
+import { validateReleaseDownloadUrl } from "../src/core/releaseSemver.ts";
 import {
   classifyVersionUpgrade,
   selectUpdateEndpointsFromReleases,
 } from "../src/core/updater.ts";
 
-describe("updater & siteReleases", () => {
+describe("updater & releaseSemver", () => {
   test("バージョン更新スコープを同一メジャー／メジャー引き上げで分類する", () => {
     expect(classifyVersionUpgrade("1.0.0-pre.1", "1.0.0")).toBe("same-major");
     expect(classifyVersionUpgrade("1.0.0", "2.0.0")).toBe("major");
@@ -56,36 +52,19 @@ describe("updater & siteReleases", () => {
     expect(selected.majorUpgradeTag).toBe("v2.0.0");
   });
 
-  test("配布インストーラの URL・拡張子を厳格検証する", () => {
+  test("ダウンロード URL が https かつ許可ホストのみを通過させる", () => {
     expect(
       validateReleaseDownloadUrl(
-        "https://github.com/Ank-red/machirun-navigator/releases/download/v1.0.0/app_x64-setup.exe",
+        "https://github.com/Ank-red/machirun-navigator/releases/download/v1.0.2/app_x64-setup.exe",
       ),
     ).not.toBeNull();
     expect(
       validateReleaseDownloadUrl("https://evil.example/app_x64-setup.exe"),
     ).toBeNull();
-    expect(classifyInstallerAsset("MachirunNavigator_x64-setup.exe")).toBe(
-      "windows-nsis",
-    );
-    expect(classifyInstallerAsset("latest.json")).toBeNull();
-
-    const parsed = parseGitHubReleases([
-      {
-        tag_name: "v1.0.0-pre.1",
-        prerelease: true,
-        draft: false,
-        assets: [
-          {
-            name: "Machirun.Navigator_1.0.0-pre.1_x64-setup.exe",
-            size: 1024,
-            browser_download_url:
-              "https://github.com/Ank-red/machirun-navigator/releases/download/v1.0.0-pre.1/setup.exe",
-          },
-        ],
-      },
-    ]);
-    expect(parsed.stable).toBeNull();
-    expect(parsed.prerelease?.installers[0]?.platform).toBe("windows-nsis");
+    expect(
+      validateReleaseDownloadUrl(
+        "http://github.com/Ank-red/machirun-navigator/releases/download/v1.0.2/app_x64-setup.exe",
+      ),
+    ).toBeNull();
   });
 });

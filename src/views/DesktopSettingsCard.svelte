@@ -1,6 +1,7 @@
 <!-- Tauri デスクトップ専用：VRChat 現在地連携・SteamVR オーバーレイ・匿名移動ログ送信カード -->
 <script lang="ts">
   import { onMount } from "svelte";
+  import { resolveOscRelayRoleDisplay } from "../core/oscBridge.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import {
     resolveHeadLockedPlacementOptionId,
@@ -12,6 +13,7 @@
     flushTelemetryNow,
     handleStartOsc,
     handleStopOsc,
+    persistOscConnectionFields,
     setTelemetryOptIn,
   } from "../states/desktopState.svelte.ts";
   import {
@@ -26,6 +28,10 @@
   } from "../states/vrOverlayState.svelte.ts";
 
   const uid = $props.id();
+
+  const oscRoleDisplay = $derived(
+    resolveOscRelayRoleDisplay(desktopState.oscRelayRole),
+  );
 
   const vrStatusLabel = $derived.by(() => {
     if (!vrOverlayState.status.running) return "停止中";
@@ -48,10 +54,18 @@
 
 {#if IS_TAURI}
   <article class="border no-elevate desktop-card">
-    <h6 class="small no-margin card-heading">
-      <i>sensors</i>
-      <span>VRChat 現在地連携</span>
-    </h6>
+    <div class="vr-header">
+      <h6 class="small no-margin card-heading">
+        <i>sensors</i>
+        <span>VRChat 現在地連携</span>
+      </h6>
+      <span
+        class={["chip tiny no-margin", oscRoleDisplay.chipClass]}
+        title={oscRoleDisplay.description}
+      >
+        {oscRoleDisplay.label}
+      </span>
+    </div>
     <p class="small-text muted no-margin">
       VRChat のカメラ位置を受信し、地図上に現在地マーカーを表示します。
     </p>
@@ -79,7 +93,11 @@
     </div>
 
     <div class="small-text">
-      状態: {desktopState.oscListening ? "接続待機・受信中" : "停止中"}
+      状態: {desktopState.oscListening
+        ? `接続待機・受信中（${oscRoleDisplay.label}）`
+        : desktopState.oscRelayRole === "conflict"
+          ? "ポート競合により停止中"
+          : "停止中"}
     </div>
 
     {#if desktopState.latestPosition}
@@ -115,6 +133,7 @@
             type="text"
             aria-label="OSC 受信ホスト"
             bind:value={desktopState.oscHost}
+            onchange={() => persistOscConnectionFields()}
             disabled={desktopState.oscListening}
           />
           <label for={`${uid}-osc-host`}>ホスト</label>
@@ -128,6 +147,7 @@
             max="65535"
             aria-label="OSC 受信ポート"
             bind:value={desktopState.oscPort}
+            onchange={() => persistOscConnectionFields()}
             disabled={desktopState.oscListening}
           />
           <label for={`${uid}-osc-port`}>受信ポート</label>

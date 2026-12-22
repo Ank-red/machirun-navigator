@@ -56,6 +56,21 @@ pub struct OscPoseEvent {
     pub received_at: DateTime<Utc>,
 }
 
+/// OSC 受信リレーの動作ロール
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum OscRelayRole {
+    /// 受信停止中
+    #[default]
+    Stopped,
+    /// ポートを排他保持し他ピアへ中継する親受信ロール
+    Leader,
+    /// 親ピアからループバック中継を受ける子受信ロール
+    Follower,
+    /// 外部の非対応アプリケーションがポートを占有中
+    Conflict,
+}
+
 /// OSC 受信サービスの現在ステータス
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +81,8 @@ pub struct OscStatus {
     pub host: String,
     /// 受信ポート番号
     pub recv_port: u16,
+    /// 現在のループバックリレー動作ロール
+    pub relay_role: OscRelayRole,
     /// 最新受信座標
     pub latest_pose: Option<Pose>,
     /// 最終受信時刻

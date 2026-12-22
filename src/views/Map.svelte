@@ -278,7 +278,7 @@
     flex-direction: column;
     gap: 0.65rem;
     min-inline-size: 0;
-    max-block-size: calc(100dvh - 5.5rem);
+    max-block-size: calc(100dvh - 5.5rem - var(--ank-safe-top, 0px));
     overflow-x: hidden;
     overflow-y: auto;
     padding-inline-end: 0.15rem;
@@ -304,8 +304,8 @@
     position: relative;
     min-inline-size: 0;
     inline-size: 100%;
-    block-size: calc(100dvh - 5.5rem);
-    min-block-size: 440px;
+    block-size: calc(100dvh - 5.5rem - var(--ank-safe-top, 0px));
+    min-block-size: 400px;
     border-radius: 1rem;
     overflow: hidden;
     border: 1px solid var(--outline-variant);

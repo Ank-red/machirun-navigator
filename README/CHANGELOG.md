@@ -1,9 +1,15 @@
 # 更新履歴
 
-## [1.0.1] - 2026-12-23
+## [1.0.2] - 2026-12-23
+
+### 🛠️ 変更・改善
+
+- アプリのロゴとアイコンを刷新し専用タイトルバーを導入 ([`50713ed`](https://github.com/Ank-red/machirun-navigator/commit/50713ed))
+- 統合ポータル配下からの配信と新しい配布ページ案内へ対応 ([`c0059a0`](https://github.com/Ank-red/machirun-navigator/commit/c0059a0))
 
 ### 🐛 修正
 
+- 接続ポート設定の再起動保持と関連アプリとの同時受信に対応 ([`a9271be`](https://github.com/Ank-red/machirun-navigator/commit/a9271be))
 - VRオーバーレイが数分で描画停止する問題と複数アプリ併用時のミニマップ更新停止を修正 ([`f916c51`](https://github.com/Ank-red/machirun-navigator/commit/f916c51))
 
 ## [1.0.0] - 2026-12-22

@@ -92,12 +92,22 @@ export interface OscPoseEvent {
   readonly receivedAt: string;
 }
 
+/** OSC 受信リレーの動作ロール */
+export type OscRelayRole = "stopped" | "leader" | "follower" | "conflict";
+
 /** OSC 受信ステータス */
 export interface OscStatus {
+  /** 受信タスクが稼働中か */
   readonly isListening: boolean;
+  /** 正規化済みホスト名 */
   readonly host: string;
+  /** 受信ポート番号 */
   readonly recvPort: number;
+  /** 現在のループバックリレー動作ロール */
+  readonly relayRole: OscRelayRole;
+  /** 最新受信座標 */
   readonly latestPose: OscPose | null;
+  /** 最終受信時刻（UTC ISO 8601） */
   readonly lastReceivedAt: string | null;
 }
 
