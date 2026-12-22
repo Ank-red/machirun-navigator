@@ -21,6 +21,7 @@ import {
 } from "../core/platform.ts";
 import {
   buildNavigatorVrPanelState,
+  buildVrMiniMapRenderKey,
   defaultVrOverlayConfig,
   defaultVrOverlayStatus,
   getVrOverlayStatus,
@@ -361,9 +362,14 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
     ? ($state.snapshot(navState.currentPosition) as PositionSnapshot)
     : null;
 
-  const size = resolveVrMiniMapSize(placement);
-  const mapKey = buildMiniMapRenderKey({
+  const size = resolveVrMiniMapSize(
     placement,
+    vrOverlayState.status.peers.length,
+  );
+  const orientationMode = navState.orientationMode;
+  const mapKey = buildVrMiniMapRenderKey({
+    placement,
+    orientationMode,
     size,
     layers,
     transform,
@@ -400,7 +406,7 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
     routeProgress,
     roadGraph: getNavigatorRoadGraph(),
     previousZoom: lastMiniMapZoom,
-    headingUp: true,
+    headingUp: orientationMode === "heading-up",
   });
   lastMiniMapZoom = viewport.zoom;
 
@@ -416,32 +422,6 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
   lastRenderedMapKey = mapKey;
   lastRenderedMapBase64 = pngBase64;
   return pngBase64;
-}
-
-function buildMiniMapRenderKey(input: {
-  readonly placement: PanelPlacement;
-  readonly size: { readonly widthPx: number; readonly heightPx: number };
-  readonly layers: readonly MapLayerSource[];
-  readonly transform: WorldCoordinateTransform;
-  readonly routePlan: RoutePlan | null;
-  readonly routeProgress: RouteProgress | null;
-  readonly currentPosition: PositionSnapshot | null;
-  readonly mapCenter: { readonly lon: number; readonly lat: number };
-}): string {
-  const layerSig = input.layers
-    .map(
-      (layer) =>
-        `${layer.entry.id}:${layer.visible ? 1 : 0}:${layer.collection.features.length}`,
-    )
-    .join(",");
-  const posSig = input.currentPosition
-    ? `p:${input.currentPosition.x.toFixed(1)},${input.currentPosition.z.toFixed(1)},${Math.round(input.currentPosition.yawDeg ?? 0)},${Math.round(input.currentPosition.speedMps * 10)}`
-    : `c:${input.mapCenter.lon.toFixed(5)},${input.mapCenter.lat.toFixed(5)}`;
-  const routeSig = input.routePlan
-    ? `r:${input.routePlan.edgeIds.join(".")}:${Math.round(input.routePlan.totalDistanceM)}:${input.routeProgress?.nextStepIndex ?? -1}:${Math.round(input.routeProgress?.remainingDistanceM ?? -1)}`
-    : "r:none";
-  const transformSig = `${input.transform.originLon.toFixed(5)},${input.transform.originLat.toFixed(5)}`;
-  return `${input.placement}|${input.size.widthPx}x${input.size.heightPx}|${posSig}|${routeSig}|${layerSig}|${transformSig}`;
 }
 
 function loadSavedVrConfig(): VrOverlayConfig {
