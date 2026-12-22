@@ -269,18 +269,20 @@ export function shouldRerenderVrMiniMap(
 }
 
 /**
- * 可視状態・ピア状態に基づきミニマップ描画を実行すべきか判定する
+ * 可視状態に基づきミニマップ描画を実行すべきか判定する
  *
- * プレビュー非表示かつ（停止中 / SteamVR 未接続 / 手首非表示 / 非アクティブピア）の場合は `false`。
+ * プレビュー非表示かつ（停止中 / SteamVR 未接続 / 手首非表示）の場合は `false`。
+ * 並列表示やヘッドロック時は非アクティブ側ピアでも描画を継続し、非表示タブのみスキップする。
  */
 export function shouldRenderVrMiniMapForState(
   input: VrMiniMapVisibilityGateInput,
 ): boolean {
   if (input.previewVisible) return true;
-  if (!input.status.running || !input.status.steamvrConnected) return false;
-  if (input.placement !== "headLocked" && !input.status.visible) return false;
-  if (input.status.isActivePeer === false) return false;
-  return true;
+  return (
+    input.status.running &&
+    input.status.steamvrConnected &&
+    (input.placement === "headLocked" || input.status.visible)
+  );
 }
 
 /** プレビュー更新の最小間隔（ミリ秒、最大 1 Hz） */
