@@ -416,6 +416,21 @@
     margin: 0;
   }
 
+  .mount-grid button {
+    padding-inline: 0.4rem;
+    min-inline-size: 0;
+    font-size: 0.78rem;
+  }
+
+  .hud-preset-list button {
+    block-size: auto;
+    min-block-size: 2.25rem;
+    padding-block: 0.35rem;
+    white-space: normal;
+    line-height: 1.25;
+    text-align: start;
+  }
+
   .vr-preview {
     display: flex;
     align-items: center;
@@ -450,8 +465,14 @@
 
   .osc-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr);
     gap: 0.45rem;
+  }
+
+  @media (max-width: 420px) {
+    .osc-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .telemetry-switch {
