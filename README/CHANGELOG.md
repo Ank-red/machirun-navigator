@@ -1,5 +1,11 @@
 # 更新履歴
 
+## [1.0.3] - 2026-12-23
+
+### 🐛 修正
+
+- 移動ログの外部送信時に意図しない内部宛先へ接続しないよう確認を強化 ([`0a41c9b`](https://github.com/Ank-red/machirun-navigator/commit/0a41c9b))
+
 ## [1.0.2] - 2026-12-23
 
 ### 🛠️ 変更・改善
@@ -10,6 +16,11 @@
 ### 🐛 修正
 
 - 接続ポート設定の再起動保持と関連アプリとの同時受信に対応 ([`a9271be`](https://github.com/Ank-red/machirun-navigator/commit/a9271be))
+
+## [1.0.1] - 2026-12-23
+
+### 🐛 修正
+
 - VRオーバーレイが数分で描画停止する問題と複数アプリ併用時のミニマップ更新停止を修正 ([`f916c51`](https://github.com/Ank-red/machirun-navigator/commit/f916c51))
 
 ## [1.0.0] - 2026-12-22
