@@ -49,6 +49,7 @@ export default defineConfig(() => {
       readmeAssetsPlugin(import.meta.dirname),
       svelte(),
       VitePWA({
+        registerType: "autoUpdate",
         injectRegister: false,
         manifest: {
           name: "Machirun Navigator",
@@ -76,6 +77,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           navigateFallback: "index.html",
           navigateFallbackDenylist: [/^\/download(?:\/|$)/],
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
@@ -101,6 +105,10 @@ export default defineConfig(() => {
             },
             {
               urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/v1\//,
+              handler: "NetworkOnly",
+            },
+            {
+              urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/.*[?&]_cb=/,
               handler: "NetworkOnly",
             },
             {
