@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [1.0.0] - 2026-12-22
+
+### 🐛 修正
+
+- 地図操作や待機中の負荷を抑え VR 表示の更新を軽量化 ([`2b67c18`](https://github.com/Ank-red/machirun-navigator/commit/2b67c18))
+- 仮想空間ミニマップの向き連動・高さ調整と逸脱表示の重複を解消 ([`952571c`](https://github.com/Ank-red/machirun-navigator/commit/952571c))
+- 狭い画面でのボタンや案内文のはみ出しと操作ラベルを改善 ([`773de08`](https://github.com/Ank-red/machirun-navigator/commit/773de08))
+- 情報画面の権利表記・案内リンク・折り返しと位置連携の入力確認および停止後消去を改善 ([`23c3f46`](https://github.com/Ank-red/machirun-navigator/commit/23c3f46))
+- ウェブ版の自動更新と最新地図取得時の一時保存抑止に対応 ([`e4efa9e`](https://github.com/Ank-red/machirun-navigator/commit/e4efa9e))
+
 ## [1.0.0-pre.5] - 2026-12-22
 
 ### 🐛 修正

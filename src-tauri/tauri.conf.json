@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Machirun Navigator",
   "mainBinaryName": "machirun-navigator",
-  "version": "1.0.0-pre.6",
+  "version": "1.0.0",
   "identifier": "city.machibayashi.machirun-navigator",
   "build": {
     "frontendDist": "../dist",
