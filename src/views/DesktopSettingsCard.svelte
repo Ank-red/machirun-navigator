@@ -274,7 +274,7 @@
         type="button"
         class="small border"
         disabled={vrOverlayState.isRenderingPreview}
-        onclick={() => void refreshVrOverlayPreview()}
+        onclick={() => void refreshVrOverlayPreview({ force: true })}
       >
         <i>refresh</i>
         <span>プレビュー更新</span>

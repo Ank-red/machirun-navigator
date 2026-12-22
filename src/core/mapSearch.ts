@@ -1,11 +1,15 @@
 /** ベースマップ初期表示制御および検索駆動カテゴリチップ・横断検索アダプタ */
 
+import { worldToGeo } from "@ankred/toolkit-machirun/geo";
 import { searchMapFeatures } from "@ankred/toolkit-machirun/layers";
 import type {
+  GeoPoint,
   GeoPosition,
   MapLayerCategory,
   MapLayerSource,
   MapSearchResult,
+  PositionSnapshot,
+  WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 
 /** ワンタップ検索カテゴリチップの識別子 */
@@ -42,6 +46,9 @@ export const DEFAULT_SEARCH_RESULT_LIMIT = 40;
 
 /** 地図ピン強調表示の既定上限件数 */
 export const DEFAULT_HIGHLIGHT_LIMIT = 100;
+
+/** 検索参照座標の量子化グリッド間隔（メートル） */
+export const SEARCH_REFERENCE_GRID_M = 25;
 
 /** 飲食店舗判定パターン */
 const DINING_PATTERN =
@@ -124,6 +131,70 @@ export const SEARCH_CATEGORY_ORDER: readonly SearchCategoryChipId[] = [
   "bus-transit",
   "tourism-shrine",
 ];
+
+/** 量子化済み検索参照座標と差分比較用キー */
+export interface QuantizedSearchReference {
+  /** 25m グリッドセルを一意に識別するキー */
+  readonly key: string;
+  /** 距離順ソートへ渡す量子化済み地理座標 `[lon, lat]` */
+  readonly point: GeoPosition;
+}
+
+/**
+ * 検索距離ソート用の参照座標を 25m グリッドへ量子化して返す
+ *
+ * 現在地がある場合はワールド座標 `(x, z)` を、ない場合は地図中心 `(lon, lat)` を
+ * `gridM` 間隔で丸めることで、微小移動による全レイヤー検索の再実行を抑止する。
+ */
+export function resolveQuantizedSearchReference(
+  currentPosition: PositionSnapshot | null,
+  mapCenter: GeoPoint,
+  transform: WorldCoordinateTransform,
+  gridM: number = SEARCH_REFERENCE_GRID_M,
+): QuantizedSearchReference {
+  const stepM =
+    Number.isFinite(gridM) && gridM > 0 ? gridM : SEARCH_REFERENCE_GRID_M;
+  if (
+    currentPosition &&
+    Number.isFinite(currentPosition.x) &&
+    Number.isFinite(currentPosition.z)
+  ) {
+    const qx = Math.round(currentPosition.x / stepM) * stepM;
+    const qz = Math.round(currentPosition.z / stepM) * stepM;
+    const geo = worldToGeo({ x: qx, y: currentPosition.y, z: qz }, transform);
+    if (Number.isFinite(geo.lon) && Number.isFinite(geo.lat)) {
+      return {
+        key: `w:${qx},${qz}`,
+        point: [geo.lon, geo.lat],
+      };
+    }
+  }
+
+  const lonStep =
+    Number.isFinite(transform.metersPerDegreeLon) &&
+    transform.metersPerDegreeLon > 0
+      ? stepM / transform.metersPerDegreeLon
+      : 0;
+  const latStep =
+    Number.isFinite(transform.metersPerDegreeLat) &&
+    transform.metersPerDegreeLat > 0
+      ? stepM / transform.metersPerDegreeLat
+      : 0;
+
+  if (lonStep > 0 && latStep > 0) {
+    const lonIdx = Math.round(mapCenter.lon / lonStep);
+    const latIdx = Math.round(mapCenter.lat / latStep);
+    return {
+      key: `c:${lonIdx},${latIdx}`,
+      point: [lonIdx * lonStep, latIdx * latStep],
+    };
+  }
+
+  return {
+    key: `r:${mapCenter.lon.toFixed(4)},${mapCenter.lat.toFixed(4)}`,
+    point: [mapCenter.lon, mapCenter.lat],
+  };
+}
 
 /**
  * 対象レイヤーが既定ベースマップ（建物・道路）に該当するか判定する

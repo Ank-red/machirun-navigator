@@ -49,6 +49,9 @@
     void desktopState.oscListening;
     void vrOverlayState.config.placement;
     void vrOverlayState.status.running;
+    void vrOverlayState.status.steamvrConnected;
+    void vrOverlayState.status.visible;
+    void vrOverlayState.status.isActivePeer;
     void vrOverlayState.status.peers.length;
     void vrOverlayState.previewVisible;
     untrack(() => {

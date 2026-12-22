@@ -21,6 +21,7 @@
     navState,
     runRouteSearch,
     setTravelMode,
+    syncSearchReferencePoint,
     toggleCategoryChip,
     toggleOrientationMode,
   } from "../states/navigatorState.svelte.ts";
@@ -37,6 +38,16 @@
     computeHighlightedSearchResults(searchResults),
   );
   const hasCurrentPosition = $derived(navState.currentPosition !== null);
+
+  // 25m グリッド境界を越えた時のみ検索参照座標を更新し、10 Hz OSC での全件再検索を抑止する
+  $effect(() => {
+    void navState.currentPosition;
+    void navState.mapCenter;
+    void navState.coordinateTransform;
+    untrack(() => {
+      syncSearchReferencePoint();
+    });
+  });
 
   $effect(() => {
     const start = navState.routeStartId;
