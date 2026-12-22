@@ -4,7 +4,12 @@ import { describe, expect, test } from "bun:test";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
 import {
+  DEFAULT_OSC_HOST,
+  DEFAULT_OSC_PORT,
+  parseStoredOscConfig,
   resetOscTrackingState,
+  resolveOscRelayRoleDisplay,
+  shouldSyncOscConfigFromStatus,
   validateOscPort,
 } from "../src/core/oscBridge.ts";
 import {
@@ -42,6 +47,49 @@ describe("validateOscPort", () => {
       const result = validateOscPort(raw);
       expect(result.ok).toBe(false);
     }
+  });
+});
+
+describe("OSC config persistence & status sync", () => {
+  test("保存済み JSON からホスト・ポート・autoStart を安全に復元する", () => {
+    expect(
+      parseStoredOscConfig(
+        JSON.stringify({ host: "localhost", port: 9123, autoStart: true }),
+      ),
+    ).toEqual({
+      host: "127.0.0.1",
+      port: 9123,
+      autoStart: true,
+    });
+
+    expect(
+      parseStoredOscConfig(
+        JSON.stringify({ host: "0.0.0.0", port: 99999, autoStart: "yes" }),
+      ),
+    ).toEqual({
+      host: DEFAULT_OSC_HOST,
+      port: DEFAULT_OSC_PORT,
+      autoStart: false,
+    });
+
+    expect(parseStoredOscConfig("{broken")).toEqual({
+      host: DEFAULT_OSC_HOST,
+      port: DEFAULT_OSC_PORT,
+      autoStart: false,
+    });
+  });
+
+  test("非聴取時の停止中ステータスでは保存済み設定を上書きしない", () => {
+    expect(shouldSyncOscConfigFromStatus(null)).toBe(false);
+    expect(shouldSyncOscConfigFromStatus({ isListening: false })).toBe(false);
+    expect(shouldSyncOscConfigFromStatus({ isListening: true })).toBe(true);
+  });
+
+  test("リレーロール表示定義が leader / follower / conflict / stopped を返す", () => {
+    expect(resolveOscRelayRoleDisplay("leader").chipClass).toBe("primary");
+    expect(resolveOscRelayRoleDisplay("follower").chipClass).toBe("secondary");
+    expect(resolveOscRelayRoleDisplay("conflict").chipClass).toBe("error");
+    expect(resolveOscRelayRoleDisplay("stopped").chipClass).toBe("border");
   });
 });
 

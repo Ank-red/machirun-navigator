@@ -1,4 +1,4 @@
-/** デスクトップ（Tauri）専用状態管理：OSC 受信・クラウド匿名移動ログ送信・自動アップデート */
+/** デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・リレー状態・クラウド匿名移動ログ送信・自動アップデート */
 
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
@@ -12,10 +12,14 @@ import {
 } from "../core/cloudConfig.ts";
 import {
   getOscStatus,
+  loadStoredOscConfig,
   resetOscTrackingState,
+  saveStoredOscConfig,
+  shouldSyncOscConfigFromStatus,
   startOscListener,
   stopOscListener,
   subscribeOscPose,
+  subscribeOscStatus,
   validateOscPort,
 } from "../core/oscBridge.ts";
 import {
@@ -31,6 +35,8 @@ import {
 } from "../core/telemetryService.ts";
 import type {
   AvailableUpdateInfo,
+  OscRelayRole,
+  OscStatus,
   UpdateProgressEvent,
   UpdateScope,
 } from "../core/types.ts";
@@ -45,6 +51,10 @@ const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
 const BUFFER_SYNC_INTERVAL_MS = 5_000;
 
 let positionTracker = new PositionTracker();
+let oscAutoStartEnabled = false;
+
+const initialOscConfig = loadStoredOscConfig();
+oscAutoStartEnabled = initialOscConfig.autoStart;
 
 const telemetrySender = new CloudTelemetrySender({
   endpointUrl: CLOUD_TELEMETRY_ENDPOINT_URL,
@@ -77,10 +87,11 @@ const telemetryLifecycle = createTelemetryLifecycleController({
 
 /** Tauri デスクトップ専用リアクティブ状態 */
 export const desktopState = $state({
-  // OSC 受信
-  oscHost: "127.0.0.1",
-  oscPort: 9001,
+  // OSC 受信・リレー状態
+  oscHost: initialOscConfig.host,
+  oscPort: initialOscConfig.port,
   oscListening: false,
+  oscRelayRole: "stopped" as OscRelayRole,
   oscError: "",
   latestPosition: null as PositionSnapshot | null,
 
@@ -101,6 +112,7 @@ export const desktopState = $state({
 });
 
 let unlistenPose: (() => void) | null = null;
+let unlistenOscStatus: (() => void) | null = null;
 let unsubTracker: (() => void) | null = null;
 let unsubTransform: (() => void) | null = null;
 
@@ -117,14 +129,47 @@ function bindPositionTracker(
   }, false);
 }
 
+function applyOscStatusSnapshot(status: OscStatus): void {
+  if (shouldSyncOscConfigFromStatus(status)) {
+    desktopState.oscHost = status.host;
+    desktopState.oscPort = status.recvPort;
+  }
+  desktopState.oscListening = status.isListening;
+  desktopState.oscRelayRole = status.relayRole;
+}
+
+function persistCurrentOscConfig(
+  autoStart: boolean = oscAutoStartEnabled,
+): void {
+  oscAutoStartEnabled = autoStart;
+  saveStoredOscConfig({
+    host: desktopState.oscHost,
+    port: desktopState.oscPort,
+    autoStart,
+  });
+}
+
 /**
- * Tauri 環境起動時に OSC イベント購読・テレメトリ設定復元・自動アップデート確認を初期化する
+ * 現在の OSC 接続ホスト・ポートを即時 `localStorage` へ永続化する
+ */
+export function persistOscConnectionFields(): void {
+  if (!IS_TAURI) return;
+  persistCurrentOscConfig(oscAutoStartEnabled);
+}
+
+/**
+ * Tauri 環境起動時に OSC イベント購読・保存済み設定復元・自動開始・テレメトリ復元・自動アップデート確認を初期化する
  * （非 Tauri 環境では完全 No-Op）
  */
 export function initializeDesktopServices(): () => void {
   if (!IS_TAURI) return () => {};
 
   let disposed = false;
+
+  const savedOscConfig = loadStoredOscConfig();
+  oscAutoStartEnabled = savedOscConfig.autoStart;
+  desktopState.oscHost = savedOscConfig.host;
+  desktopState.oscPort = savedOscConfig.port;
 
   const savedOptIn = readStorageBoolean(TELEMETRY_OPT_IN_STORAGE_KEY, false);
   telemetrySender.setEnabled(savedOptIn);
@@ -140,12 +185,28 @@ export function initializeDesktopServices(): () => void {
   void getOscStatus()
     .then((status) => {
       if (disposed || !status) return;
-      desktopState.oscHost = status.host;
-      desktopState.oscPort = status.recvPort;
-      desktopState.oscListening = status.isListening;
+      applyOscStatusSnapshot(status);
+      if (!status.isListening && savedOscConfig.autoStart) {
+        void handleStartOsc();
+      }
     })
     .catch(() => {
-      // 初期状態取得失敗は無視
+      // 初期状態取得失敗時は保存済み設定を維持
+    });
+
+  void subscribeOscStatus((status) => {
+    if (disposed) return;
+    applyOscStatusSnapshot(status);
+  })
+    .then((unlisten) => {
+      if (disposed) {
+        unlisten();
+      } else {
+        unlistenOscStatus = unlisten;
+      }
+    })
+    .catch(() => {
+      // 状態通知購読失敗は無視
     });
 
   void attachOscPoseTelemetrySubscription({
@@ -174,6 +235,8 @@ export function initializeDesktopServices(): () => void {
     stopTelemetryLifecycle();
     unlistenPose?.();
     unlistenPose = null;
+    unlistenOscStatus?.();
+    unlistenOscStatus = null;
     unsubTransform?.();
     unsubTransform = null;
     unsubTracker?.();
@@ -181,7 +244,7 @@ export function initializeDesktopServices(): () => void {
   };
 }
 
-/** VRChat OSC ループバック受信を開始する */
+/** VRChat OSC ループバック受信（Leader / Follower リレー）を開始する */
 export async function handleStartOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
@@ -190,16 +253,22 @@ export async function handleStartOsc(): Promise<void> {
     desktopState.oscError = portCheck.error;
     return;
   }
+  desktopState.oscPort = portCheck.port;
+  persistCurrentOscConfig(true);
   try {
     const status = await startOscListener({
       host: desktopState.oscHost,
       recvPort: portCheck.port,
     });
-    desktopState.oscHost = status.host;
-    desktopState.oscPort = status.recvPort;
-    desktopState.oscListening = status.isListening;
+    applyOscStatusSnapshot(status);
+    persistCurrentOscConfig(true);
   } catch (err) {
-    desktopState.oscError = err instanceof Error ? err.message : String(err);
+    const message = err instanceof Error ? err.message : String(err);
+    desktopState.oscError = message;
+    desktopState.oscListening = false;
+    desktopState.oscRelayRole = /他のアプリケーション|競合|占有/.test(message)
+      ? "conflict"
+      : "stopped";
   }
 }
 
@@ -207,9 +276,12 @@ export async function handleStartOsc(): Promise<void> {
 export async function handleStopOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
+  persistCurrentOscConfig(false);
   try {
     const status = await stopOscListener();
     desktopState.oscListening = status?.isListening ?? false;
+    desktopState.oscRelayRole =
+      status?.relayRole ?? (desktopState.oscListening ? "leader" : "stopped");
     if (!desktopState.oscListening) {
       resetOscTrackingState(positionTracker, () => {
         desktopState.latestPosition = null;
