@@ -5,8 +5,74 @@ import { listen } from "@tauri-apps/api/event";
 import { IS_TAURI } from "./platform.ts";
 import type { OscConfig, OscPoseEvent, OscStatus } from "./types.ts";
 
-/** Rust 側から OSC 座標を受信するイベント名 */
+/** OSC 座標受信イベント名（Rust 側から送出） */
 export const EVENT_OSC_POSE = "navigator://osc-pose";
+
+/** OSC 受信ポート番号の許容最小値 */
+export const MIN_OSC_PORT = 1;
+
+/** OSC 受信ポート番号の許容最大値 */
+export const MAX_OSC_PORT = 65535;
+
+/** OSC ポート検証結果 */
+export type OscPortValidationResult =
+  | { readonly ok: true; readonly port: number }
+  | {
+      readonly ok: false;
+      readonly error: string;
+    };
+
+/** 位置追跡リセット対象インタフェース */
+export interface ResettablePositionTracker {
+  reset(): void;
+}
+
+/**
+ * OSC 受信ポート番号が 1〜65535 の整数であるか検証する
+ */
+export function validateOscPort(rawPort: unknown): OscPortValidationResult {
+  if (rawPort === null || rawPort === undefined) {
+    return {
+      ok: false,
+      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
+    };
+  }
+  if (typeof rawPort === "string" && rawPort.trim().length === 0) {
+    return {
+      ok: false,
+      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
+    };
+  }
+  if (typeof rawPort !== "number" && typeof rawPort !== "string") {
+    return {
+      ok: false,
+      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
+    };
+  }
+  const parsed = Number(rawPort);
+  if (
+    !Number.isInteger(parsed) ||
+    parsed < MIN_OSC_PORT ||
+    parsed > MAX_OSC_PORT
+  ) {
+    return {
+      ok: false,
+      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
+    };
+  }
+  return { ok: true, port: parsed };
+}
+
+/**
+ * OSC 受信停止時に位置トラッカーと UI 上の現在地スナップショットを初期化する
+ */
+export function resetOscTrackingState(
+  tracker: ResettablePositionTracker,
+  clearPosition: () => void,
+): void {
+  tracker.reset();
+  clearPosition();
+}
 
 /**
  * 現在の OSC 受信ステータスを取得する（非 Tauri では `null`）

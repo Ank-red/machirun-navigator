@@ -4,6 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { buildReleaseSections } from "../core/changelog.ts";
 import type { ReleaseSection } from "../core/changelog.ts";
 import { IS_TAURI } from "../core/platform.ts";
+import { MACHIRUN_PASSENGER_PORTAL_URL } from "../core/siteReleases.ts";
 import type {
   LicenseAttribution,
   UpdateChannel,
@@ -27,6 +28,25 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
     url: "https://github.com/Ank-red/toolkit-machirun",
   },
   {
+    name: "@ankred/toolkit-ui",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description: "共通 BeerCSS UI コンポーネント・テーマ切替基盤。",
+    url: "https://github.com/Ank-red/toolkit-ui",
+  },
+  {
+    name: "toolkit-vr",
+    license: "MPL-2.0 OR GPL-3.0-only",
+    description: "デスクトップ版向け SteamVR / OpenVR オーバーレイ基盤。",
+    url: "https://github.com/Ank-red/toolkit-vr",
+  },
+  {
+    name: "Noto Sans JP",
+    license: "SIL Open Font License 1.1",
+    description:
+      "日本語表示用のバリアブルサンセリフ書体（@fontsource-variable）。",
+    url: "https://fontsource.org/fonts/noto-sans-jp",
+  },
+  {
     name: "Tauri v2 / Svelte 5 / BeerCSS",
     license: "MIT / Apache-2.0",
     description: "デスクトップアプリ基盤およびリアクティブ UI フレームワーク。",
@@ -46,6 +66,8 @@ export class InfoState {
   readonly repositoryUrl = __APP_REPOSITORY_URL__;
   readonly issuesUrl: string;
   readonly homepageUrl = __APP_HOMEPAGE__;
+  readonly portalUrl = MACHIRUN_PASSENGER_PORTAL_URL;
+  readonly downloadSiteUrl: string;
   readonly readmeHtml =
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   readonly licenseAttributions = LICENSE_ATTRIBUTIONS;
@@ -66,6 +88,7 @@ export class InfoState {
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
+    this.downloadSiteUrl = `${this.homepageUrl.replace(/\/+$/, "")}/download/`;
     this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
   }
 

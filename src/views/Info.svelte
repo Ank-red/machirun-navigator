@@ -11,6 +11,26 @@
   const downloadBytesLabel = $derived(
     state.formatDownloadBytes(desktopState.updateProgressEvent),
   );
+
+  /** 内蔵ガイド内の外部リンククリックをデスクトップ版では外部ブラウザへ委譲する */
+  function delegateExternalLinks(node: HTMLElement): () => void {
+    const handleClick = (event: MouseEvent): void => {
+      if (!IS_TAURI) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest("a[href]");
+      if (!(anchor instanceof HTMLAnchorElement)) return;
+      const rawHref = anchor.getAttribute("href")?.trim() ?? "";
+      if (!rawHref || rawHref.startsWith("#")) return;
+      if (!/^https?:/i.test(rawHref)) return;
+      event.preventDefault();
+      void state.openExternalUrl(rawHref);
+    };
+    node.addEventListener("click", handleClick);
+    return () => {
+      node.removeEventListener("click", handleClick);
+    };
+  }
 </script>
 
 <section class="info-container">
@@ -34,6 +54,23 @@
             <i>install_desktop</i>
             <span>デスクトップ版をダウンロード</span>
           </a>
+        {:else}
+          <button
+            type="button"
+            class="border small"
+            onclick={() => void state.openExternalUrl(state.homepageUrl)}
+          >
+            <i>map</i>
+            <span>Web 版マップ</span>
+          </button>
+          <button
+            type="button"
+            class="border small"
+            onclick={() => void state.openExternalUrl(state.downloadSiteUrl)}
+          >
+            <i>download</i>
+            <span>配布サイト</span>
+          </button>
         {/if}
         <button
           type="button"
@@ -51,14 +88,16 @@
           <i>bug_report</i>
           <span>Issues</span>
         </button>
-        <button
-          type="button"
-          class="border small"
-          onclick={() => void state.openExternalUrl(state.homepageUrl)}
-        >
-          <i>public</i>
-          <span>公式サイト</span>
-        </button>
+        {#if !IS_TAURI}
+          <button
+            type="button"
+            class="border small"
+            onclick={() => void state.openExternalUrl(state.portalUrl)}
+          >
+            <i>directions_bus</i>
+            <span>Machirun ポータル</span>
+          </button>
+        {/if}
       </div>
     </div>
 
@@ -205,8 +244,9 @@
             <span>デスクトップ版アプリ</span>
           </h6>
           <p class="no-margin small-text muted description-text">
-            VRChat 現在地連携や自動更新を利用したい場合は、Windows / Linux
-            向けデスクトップ版を配布ページから入手できます。
+            VRChat 現在地連携・SteamVR
+            オーバーレイ（手首／視界固定パッシブミニマップ）・自動更新を利用したい場合は、Windows
+            / Linux 向けデスクトップ版を配布ページから入手できます。
           </p>
         </div>
         <a class="button primary small" href="/download/">
@@ -223,7 +263,7 @@
         <i>menu_book</i>
         <span>使い方・概要ガイド</span>
       </h6>
-      <div class="section-body readme-content">
+      <div class="section-body readme-content" {@attach delegateExternalLinks}>
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
         {@html state.readmeHtml}
       </div>
@@ -373,6 +413,19 @@
 
   .release-body {
     padding: 0 1rem 0.9rem;
+  }
+
+  .release-body li {
+    overflow-wrap: anywhere;
+  }
+
+  .readme-content {
+    overflow-wrap: anywhere;
+  }
+
+  .readme-content :global(img) {
+    max-inline-size: 100%;
+    block-size: auto;
   }
 
   .readme-content :global(pre) {
