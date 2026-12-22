@@ -36,6 +36,7 @@ import { CLOUD_MAP_CATALOG_URL } from "../core/cloudConfig.ts";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
+  resolveQuantizedSearchReference,
   runNavigatorPlaceSearch,
   selectHighlightedSearchResults,
 } from "../core/mapSearch.ts";
@@ -72,8 +73,8 @@ const EMPTY_ENDPOINT_CATALOG: RouteEndpointCatalog = {
   coordinates: new Map(),
 };
 
-/** ナビゲーター全体のリアクティブ状態 */
-export const navState = $state({
+/** ナビゲーターの UI・設定リアクティブ状態（大型イミュータブルデータは `$state.raw` 分離） */
+const navUiState = $state({
   loading: false,
   errorMessage: "",
   noticeMessage: "",
@@ -82,12 +83,9 @@ export const navState = $state({
   worldName: "",
   manifestGeneratedAt: "",
   dataVersion: "",
-  layers: [] as MapLayerSource[],
   placeSearchQuery: "",
   activeCategoryChipId: null as SearchCategoryChipId | null,
-  selectedHit: null as MapFeatureHit | null,
   background: { kind: "none" } as MapBackgroundConfig,
-  coordinateTransform: initialTransform as WorldCoordinateTransform,
   mapCenter: {
     lon: (DEFAULT_GEO_BOUNDS.minLon + DEFAULT_GEO_BOUNDS.maxLon) * 0.5,
     lat: (DEFAULT_GEO_BOUNDS.minLat + DEFAULT_GEO_BOUNDS.maxLat) * 0.5,
@@ -100,13 +98,199 @@ export const navState = $state({
   routeStartId: "",
   routeGoalId: "",
   routeStartPinnedByUser: false,
-  routeEndpoints: [] as ReadonlyArray<RouteEndpointOption>,
-  routePlan: null as RoutePlan | null,
-  routeProgress: null as RouteProgress | null,
-  currentPosition: null as PositionSnapshot | null,
   themeMode: themeController.mode,
   themeResolved: themeController.resolved,
 });
+
+// 大型イミュータブル配列・オブジェクトを深い Proxy 化から外し、参照差し替えで通知する
+let layersRaw = $state.raw<MapLayerSource[]>([]);
+let coordinateTransformRaw =
+  $state.raw<WorldCoordinateTransform>(initialTransform);
+let routeEndpointsRaw = $state.raw<ReadonlyArray<RouteEndpointOption>>([]);
+let routePlanRaw = $state.raw<RoutePlan | null>(null);
+let routeProgressRaw = $state.raw<RouteProgress | null>(null);
+let currentPositionRaw = $state.raw<PositionSnapshot | null>(null);
+let selectedHitRaw = $state.raw<MapFeatureHit | null>(null);
+let searchRefPointRaw = $state.raw<GeoPosition | undefined>(undefined);
+let lastSearchRefKey = "";
+
+/** ナビゲーター全体のリアクティブ状態ファサード */
+export const navState = {
+  get loading() {
+    return navUiState.loading;
+  },
+  set loading(v: boolean) {
+    navUiState.loading = v;
+  },
+  get errorMessage() {
+    return navUiState.errorMessage;
+  },
+  set errorMessage(v: string) {
+    navUiState.errorMessage = v;
+  },
+  get noticeMessage() {
+    return navUiState.noticeMessage;
+  },
+  set noticeMessage(v: string) {
+    navUiState.noticeMessage = v;
+  },
+  get rerouteNotice() {
+    return navUiState.rerouteNotice;
+  },
+  set rerouteNotice(v: string) {
+    navUiState.rerouteNotice = v;
+  },
+  get activeTab() {
+    return navUiState.activeTab;
+  },
+  set activeTab(v: "map" | "info") {
+    navUiState.activeTab = v;
+  },
+  get worldName() {
+    return navUiState.worldName;
+  },
+  set worldName(v: string) {
+    navUiState.worldName = v;
+  },
+  get manifestGeneratedAt() {
+    return navUiState.manifestGeneratedAt;
+  },
+  set manifestGeneratedAt(v: string) {
+    navUiState.manifestGeneratedAt = v;
+  },
+  get dataVersion() {
+    return navUiState.dataVersion;
+  },
+  set dataVersion(v: string) {
+    navUiState.dataVersion = v;
+  },
+  get layers() {
+    return layersRaw;
+  },
+  set layers(v: MapLayerSource[]) {
+    layersRaw = v;
+  },
+  get placeSearchQuery() {
+    return navUiState.placeSearchQuery;
+  },
+  set placeSearchQuery(v: string) {
+    navUiState.placeSearchQuery = v;
+  },
+  get activeCategoryChipId() {
+    return navUiState.activeCategoryChipId;
+  },
+  set activeCategoryChipId(v: SearchCategoryChipId | null) {
+    navUiState.activeCategoryChipId = v;
+  },
+  get selectedHit() {
+    return selectedHitRaw;
+  },
+  set selectedHit(v: MapFeatureHit | null) {
+    selectedHitRaw = v;
+  },
+  get background() {
+    return navUiState.background;
+  },
+  set background(v: MapBackgroundConfig) {
+    navUiState.background = v;
+  },
+  get coordinateTransform() {
+    return coordinateTransformRaw;
+  },
+  set coordinateTransform(v: WorldCoordinateTransform) {
+    coordinateTransformRaw = v;
+  },
+  get mapCenter() {
+    return navUiState.mapCenter;
+  },
+  set mapCenter(v: GeoPoint) {
+    navUiState.mapCenter = v;
+  },
+  get mapZoom() {
+    return navUiState.mapZoom;
+  },
+  set mapZoom(v: number) {
+    navUiState.mapZoom = v;
+  },
+  get mapBearingDeg() {
+    return navUiState.mapBearingDeg;
+  },
+  set mapBearingDeg(v: number) {
+    navUiState.mapBearingDeg = v;
+  },
+  get orientationMode() {
+    return navUiState.orientationMode;
+  },
+  set orientationMode(v: MapOrientationMode) {
+    navUiState.orientationMode = v;
+  },
+  get followPosition() {
+    return navUiState.followPosition;
+  },
+  set followPosition(v: boolean) {
+    navUiState.followPosition = v;
+  },
+  get travelMode() {
+    return navUiState.travelMode;
+  },
+  set travelMode(v: TravelMode) {
+    navUiState.travelMode = v;
+  },
+  get routeStartId() {
+    return navUiState.routeStartId;
+  },
+  set routeStartId(v: string) {
+    navUiState.routeStartId = v;
+  },
+  get routeGoalId() {
+    return navUiState.routeGoalId;
+  },
+  set routeGoalId(v: string) {
+    navUiState.routeGoalId = v;
+  },
+  get routeStartPinnedByUser() {
+    return navUiState.routeStartPinnedByUser;
+  },
+  set routeStartPinnedByUser(v: boolean) {
+    navUiState.routeStartPinnedByUser = v;
+  },
+  get routeEndpoints() {
+    return routeEndpointsRaw;
+  },
+  set routeEndpoints(v: ReadonlyArray<RouteEndpointOption>) {
+    routeEndpointsRaw = v;
+  },
+  get routePlan() {
+    return routePlanRaw;
+  },
+  set routePlan(v: RoutePlan | null) {
+    routePlanRaw = v;
+  },
+  get routeProgress() {
+    return routeProgressRaw;
+  },
+  set routeProgress(v: RouteProgress | null) {
+    routeProgressRaw = v;
+  },
+  get currentPosition() {
+    return currentPositionRaw;
+  },
+  set currentPosition(v: PositionSnapshot | null) {
+    currentPositionRaw = v;
+  },
+  get themeMode() {
+    return navUiState.themeMode;
+  },
+  set themeMode(v: typeof themeController.mode) {
+    navUiState.themeMode = v;
+  },
+  get themeResolved() {
+    return navUiState.themeResolved;
+  },
+  set themeResolved(v: typeof themeController.resolved) {
+    navUiState.themeResolved = v;
+  },
+};
 
 /**
  * 座標変換パラメータ更新時の購読コールバックを登録する
@@ -117,9 +301,7 @@ export function onCoordinateTransformChange(
   listener: (transform: WorldCoordinateTransform) => void,
 ): () => void {
   transformListeners.add(listener);
-  listener(
-    $state.snapshot(navState.coordinateTransform) as WorldCoordinateTransform,
-  );
+  listener(coordinateTransformRaw);
   return () => {
     transformListeners.delete(listener);
   };
@@ -195,6 +377,7 @@ export async function loadCloudMap(
     navState.routePlan = null;
     navState.routeProgress = null;
     rerouteMonitor.reset();
+    syncSearchReferencePoint();
   } catch {
     navState.errorMessage =
       "地図データを読み込めませんでした。通信状態を確認のうえ、再試行してください。";
@@ -203,13 +386,14 @@ export async function loadCloudMap(
   }
 }
 
-/** レイヤーの表示状態を切り替える */
+/** レイヤーの表示状態を切り替える（`$state.raw` 向けに新配列へ置換） */
 export function setLayerVisible(layerId: string, visible: boolean): void {
-  const idx = navState.layers.findIndex((layer) => layer.entry.id === layerId);
-  const target = idx >= 0 ? navState.layers[idx] : undefined;
-  if (target) {
-    navState.layers[idx] = { ...target, visible };
-  }
+  const idx = layersRaw.findIndex((layer) => layer.entry.id === layerId);
+  const target = idx >= 0 ? layersRaw[idx] : undefined;
+  if (!target || target.visible === visible) return;
+  layersRaw = layersRaw.map((layer, i) =>
+    i === idx ? { ...layer, visible } : layer,
+  );
 }
 
 /** ワンタップカテゴリチップを切り替える（`bus-transit` は `bus-route` レイヤー可視性に連動） */
@@ -226,14 +410,25 @@ export function clearPlaceSearch(): void {
   navState.layers = applyCategoryChipLayerVisibility(navState.layers, null);
 }
 
+/** 検索距離ソート用の参照座標を 25m グリッドへ量子化して差分更新する */
+export function syncSearchReferencePoint(): void {
+  const resolved = resolveQuantizedSearchReference(
+    currentPositionRaw,
+    navUiState.mapCenter,
+    coordinateTransformRaw,
+  );
+  if (resolved.key === lastSearchRefKey) return;
+  lastSearchRefKey = resolved.key;
+  searchRefPointRaw = resolved.point;
+}
+
 /** 現在の検索クエリ・アクティブチップに対する全レイヤー横断検索結果を返す */
 export function computePlaceSearchResults(): MapSearchResult[] {
-  const refPoint = resolveSearchReferencePoint();
   return runNavigatorPlaceSearch(
-    navState.layers,
-    navState.placeSearchQuery,
-    navState.activeCategoryChipId,
-    refPoint,
+    layersRaw,
+    navUiState.placeSearchQuery,
+    navUiState.activeCategoryChipId,
+    searchRefPointRaw,
   );
 }
 
@@ -302,9 +497,7 @@ export function assignRouteEndpointFromHit(
   hit: MapFeatureHit,
   role: "start" | "goal",
 ): void {
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
+  const transform = coordinateTransformRaw;
   const nodeId = resolveFeatureNearestRoadNodeId(
     hit.feature,
     roadGraph,
@@ -374,13 +567,11 @@ export function runRouteSearch(
     return;
   }
 
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  const currentPos = navState.currentPosition;
+  const transform = coordinateTransformRaw;
+  const currentPos = currentPositionRaw;
   const transitLayers =
     navState.travelMode === "transit"
-      ? selectTransitLayers(navState.layers)
+      ? selectTransitLayers(layersRaw)
       : undefined;
 
   const plan = findNavigatorRoute(
@@ -438,10 +629,7 @@ export function clearActiveRoute(): void {
 /** 案内ステップ位置へ地図中心を移動する */
 export function focusRouteStep(step: RouteGuidanceStep): void {
   navState.followPosition = false;
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  const geo = worldToGeo(step.point, transform);
+  const geo = worldToGeo(step.point, coordinateTransformRaw);
   navState.mapCenter = { lon: geo.lon, lat: geo.lat };
   navState.mapZoom = Math.max(navState.mapZoom, 16);
 }
@@ -450,25 +638,12 @@ export function focusRouteStep(step: RouteGuidanceStep): void {
 export function applyCurrentPositionSnapshot(
   snapshot: PositionSnapshot | null,
 ): void {
-  navState.currentPosition = snapshot;
+  currentPositionRaw = snapshot;
   if (snapshot && !navState.routeStartPinnedByUser) {
     navState.routeStartId = CURRENT_POSITION_ENDPOINT_ID;
   }
+  syncSearchReferencePoint();
   updateRouteProgressFromCurrentPosition(true);
-}
-
-function resolveSearchReferencePoint(): GeoPosition | undefined {
-  if (navState.currentPosition) {
-    const transform = $state.snapshot(
-      navState.coordinateTransform,
-    ) as WorldCoordinateTransform;
-    const pos = navState.currentPosition;
-    const geo = worldToGeo({ x: pos.x, y: pos.y, z: pos.z }, transform);
-    if (Number.isFinite(geo.lon) && Number.isFinite(geo.lat)) {
-      return [geo.lon, geo.lat];
-    }
-  }
-  return [navState.mapCenter.lon, navState.mapCenter.lat];
 }
 
 function fitCameraToBounds(bounds: GeoBounds, zoomOffset: number = 0): void {
@@ -509,18 +684,18 @@ function computeRouteGeoBounds(
 function updateRouteProgressFromCurrentPosition(
   allowAutoReroute: boolean,
 ): void {
-  if (!navState.routePlan || !navState.currentPosition) {
-    navState.routeProgress = null;
+  if (!routePlanRaw || !currentPositionRaw) {
+    routeProgressRaw = null;
     rerouteMonitor.reset();
     return;
   }
-  const plan = $state.snapshot(navState.routePlan) as RoutePlan;
-  const pos = navState.currentPosition;
+  const plan = routePlanRaw;
+  const pos = currentPositionRaw;
   const progress = evaluateRouteProgress(
     { x: pos.x, y: pos.y, z: pos.z },
     plan,
   );
-  navState.routeProgress = progress;
+  routeProgressRaw = progress;
 
   if (
     allowAutoReroute &&

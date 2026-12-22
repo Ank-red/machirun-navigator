@@ -1,27 +1,31 @@
-/** Tauri デスクトップ専用：SteamVR オーバーレイ状態管理・設定保存・ミニマップ描画同期 */
+/** Tauri デスクトップ専用：SteamVR オーバーレイ状態管理・設定保存・ミニマップ Raw RGBA 同期 */
 
 import { geoToWorld } from "@ankred/toolkit-machirun/geo";
 import {
   clearMiniMapCanvasCache,
   computeAutoZoomMiniMapViewport,
-  renderNavigationMiniMapPngBase64,
+  renderNavigationMiniMapRgba,
 } from "@ankred/toolkit-machirun/vr-minimap";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import type {
-  MapLayerSource,
-  PositionSnapshot,
-  RoutePlan,
-  RouteProgress,
-  WorldCoordinateTransform,
-} from "@ankred/toolkit-machirun";
 import {
   IS_TAURI,
   readStorageString,
   writeStorageString,
 } from "../core/platform.ts";
 import {
+  bucketMiniMapSpeedMps,
+  createVrMiniMapRenderSnapshot,
+  packMiniMapRawFrame,
+  resolveVrMiniMapSize,
+  shouldExecuteVrPreviewRefresh,
+  shouldRenderVrMiniMapForState,
+  shouldRerenderVrMiniMap,
+  VR_MINIMAP_SYNC_INTERVAL_MS,
+  VR_PREVIEW_REFRESH_INTERVAL_MS,
+} from "../core/vrMiniMapSync.ts";
+import type { VrMiniMapRenderSnapshot } from "../core/vrMiniMapSync.ts";
+import {
   buildNavigatorVrPanelState,
-  buildVrMiniMapRenderKey,
   defaultVrOverlayConfig,
   defaultVrOverlayStatus,
   getVrOverlayStatus,
@@ -30,12 +34,12 @@ import {
   listenVrOverlayStatus,
   normalizeVrOverlayConfig,
   renderVrOverlayPreview,
-  resolveVrMiniMapSize,
   startVrOverlay,
   stopVrOverlay,
   switchVrOverlayPeer,
   syncVrOverlayPanel,
   updateVrOverlayConfig,
+  updateVrOverlayMiniMapRaw,
   VR_HEAD_LOCKED_PLACEMENT_OPTIONS,
 } from "../core/vrOverlay.ts";
 import type {
@@ -53,7 +57,6 @@ import {
 } from "./navigatorState.svelte.ts";
 
 const VR_CONFIG_STORAGE_KEY = "machirun_navigator_vr_overlay_config";
-const MINIMAP_SYNC_INTERVAL_MS = 250;
 
 const initialConfig = loadSavedVrConfig();
 
@@ -69,15 +72,16 @@ export const vrOverlayState = $state({
 });
 
 let lastSyncedPanelJson = "";
-let lastRenderedMapKey = "";
-let lastRenderedMapBase64: string | null = null;
+let lastMiniMapSnapshot: VrMiniMapRenderSnapshot | null = null;
 let lastMiniMapZoom: number | undefined = undefined;
 let lastMiniMapSyncAtMs = 0;
+let lastPreviewRefreshAtMs = 0;
 let miniMapThrottleTimer: ReturnType<typeof setTimeout> | null = null;
 let previewTimer: ReturnType<typeof setTimeout> | null = null;
+let vrIpcQueue: Promise<void> = Promise.resolve();
 
 /**
- * Tauri 起動時に VR オーバーレイの状態取得・イベント購読・初回プレビュー描画を開始する
+ * Tauri 起動時に VR オーバーレイの状態取得・イベント購読を開始する
  */
 export function initializeVrOverlay(): () => void {
   if (!IS_TAURI) return () => {};
@@ -99,7 +103,11 @@ export function initializeVrOverlay(): () => void {
   )
     .then((status) => {
       if (!disposed) {
+        const wasVisible = isMiniMapRenderActive();
         vrOverlayState.status = status;
+        if (!wasVisible && isMiniMapRenderActive()) {
+          syncVrOverlayPanelNow({ forceMiniMap: true });
+        }
       }
     })
     .catch(() => {});
@@ -107,7 +115,11 @@ export function initializeVrOverlay(): () => void {
   trackUnlisten(
     listenVrOverlayStatus((nextStatus) => {
       if (disposed) return;
+      const wasVisible = isMiniMapRenderActive();
       vrOverlayState.status = nextStatus;
+      if (!wasVisible && isMiniMapRenderActive()) {
+        syncVrOverlayPanelNow({ forceMiniMap: true });
+      }
       scheduleVrPreviewRefresh();
     }),
   );
@@ -130,71 +142,70 @@ export function initializeVrOverlay(): () => void {
     }),
   );
 
-  syncVrOverlayPanelNow({ forceMiniMap: true });
-  void refreshVrOverlayPreview();
+  syncVrOverlayPanelNow({ forceMiniMap: false });
 
   return () => {
     disposed = true;
     for (const unlisten of unlisteners) {
       unlisten();
     }
-    if (miniMapThrottleTimer !== null) {
-      clearTimeout(miniMapThrottleTimer);
-      miniMapThrottleTimer = null;
-    }
-    if (previewTimer !== null) {
-      clearTimeout(previewTimer);
-      previewTimer = null;
-    }
+    clearPendingTimers();
     clearMiniMapCanvasCache();
   };
 }
 
-/** 設定画面のプレビュー表示中フラグを更新し、表示時は即座にミニマップを描画・同期する */
+/** 設定画面のプレビュー表示中フラグを更新し、非表示時は予約タイマーを停止する */
 export function setVrPreviewVisible(visible: boolean): void {
   if (!IS_TAURI) return;
   vrOverlayState.previewVisible = visible;
   if (visible) {
     syncVrOverlayPanelNow({ forceMiniMap: true });
+    void refreshVrOverlayPreview({ force: true });
+    return;
+  }
+  if (previewTimer !== null) {
+    clearTimeout(previewTimer);
+    previewTimer = null;
   }
 }
 
 /**
- * 現在のナビ状態とミニマップ画像を Rust 側 VR パネルへ差分同期する
+ * 現在のナビ状態とミニマップ Raw RGBA を Rust 側 VR パネルへ差分同期する
  *
- * 連続更新時は最大 4Hz（250ms 間隔）にスロットルし、`placement` 切替時などは
- * `forceMiniMap: true` で目標サイズへ即再描画する。
+ * プレビュー非表示かつ VR パネル非可視時はミニマップ描画を完全スキップ（0 Hz）し、
+ * 可視・移動中も最小 450ms 間隔（最大約 2.2 Hz）および静止ヒステリシスで制御する。
  */
 export function syncVrOverlayPanelNow(
   options: { readonly forceMiniMap?: boolean } = {},
 ): void {
   if (!IS_TAURI) return;
-  const shouldRenderMiniMap =
-    vrOverlayState.status.running || vrOverlayState.previewVisible;
 
-  if (!shouldRenderMiniMap) {
-    flushPanelSync(false);
+  if (!isMiniMapRenderActive()) {
+    if (miniMapThrottleTimer !== null) {
+      clearTimeout(miniMapThrottleTimer);
+      miniMapThrottleTimer = null;
+    }
+    flushPanelSync(false, false);
     return;
   }
 
   const now = performance.now();
   const elapsed = now - lastMiniMapSyncAtMs;
-  if (options.forceMiniMap || elapsed >= MINIMAP_SYNC_INTERVAL_MS) {
+  if (options.forceMiniMap || elapsed >= VR_MINIMAP_SYNC_INTERVAL_MS) {
     if (miniMapThrottleTimer !== null) {
       clearTimeout(miniMapThrottleTimer);
       miniMapThrottleTimer = null;
     }
-    lastMiniMapSyncAtMs = now;
-    flushPanelSync(true);
+    flushPanelSync(true, Boolean(options.forceMiniMap));
     return;
   }
 
   if (miniMapThrottleTimer === null) {
-    const waitMs = Math.max(0, MINIMAP_SYNC_INTERVAL_MS - elapsed);
+    const waitMs = Math.max(0, VR_MINIMAP_SYNC_INTERVAL_MS - elapsed);
     miniMapThrottleTimer = setTimeout(() => {
       miniMapThrottleTimer = null;
-      lastMiniMapSyncAtMs = performance.now();
-      flushPanelSync(true);
+      if (!isMiniMapRenderActive()) return;
+      flushPanelSync(true, false);
     }, waitMs);
   }
 }
@@ -216,7 +227,7 @@ export async function toggleVrOverlayRunning(): Promise<void> {
     } else {
       vrOverlayState.status = await stopVrOverlay();
     }
-    await refreshVrOverlayPreview();
+    await refreshVrOverlayPreview({ force: true });
   } catch (err) {
     vrOverlayState.errorMessage =
       err instanceof Error ? err.message : String(err);
@@ -271,10 +282,32 @@ export async function switchVrPeerApp(targetAppId: string): Promise<void> {
   }
 }
 
-/** VR パネルのライブ PNG プレビュー画像を更新する */
-export async function refreshVrOverlayPreview(): Promise<void> {
-  if (!IS_TAURI || vrOverlayState.isRenderingPreview) return;
+/**
+ * VR パネルのライブ PNG プレビュー画像を更新する
+ *
+ * プレビュー非表示時は即時リターン（0 Hz）し、自動更新時は最大 1 Hz（1000ms）に制限する。
+ */
+export async function refreshVrOverlayPreview(
+  options: { readonly force?: boolean } = {},
+): Promise<void> {
+  if (!IS_TAURI || !vrOverlayState.previewVisible) return;
+  const elapsedMs = performance.now() - lastPreviewRefreshAtMs;
+  if (
+    !shouldExecuteVrPreviewRefresh({
+      previewVisible: vrOverlayState.previewVisible,
+      isRenderingPreview: vrOverlayState.isRenderingPreview,
+      force: Boolean(options.force),
+      elapsedMs,
+    })
+  ) {
+    if (!vrOverlayState.isRenderingPreview && !options.force) {
+      scheduleVrPreviewRefresh();
+    }
+    return;
+  }
+
   vrOverlayState.isRenderingPreview = true;
+  lastPreviewRefreshAtMs = performance.now();
   try {
     const cfg = vrOverlayState.status.running
       ? undefined
@@ -305,7 +338,7 @@ async function applyVrConfigPatch(
     if (rerenderMiniMap) {
       syncVrOverlayPanelNow({ forceMiniMap: true });
     }
-    await refreshVrOverlayPreview();
+    await refreshVrOverlayPreview({ force: true });
   } catch (err) {
     vrOverlayState.errorMessage =
       err instanceof Error ? err.message : String(err);
@@ -314,9 +347,24 @@ async function applyVrConfigPatch(
   }
 }
 
-function flushPanelSync(includeMiniMap: boolean): void {
+function isMiniMapRenderActive(): boolean {
+  return shouldRenderVrMiniMapForState({
+    previewVisible: vrOverlayState.previewVisible,
+    status: vrOverlayState.status,
+    placement: vrOverlayState.config.placement,
+  });
+}
+
+function enqueueVrIpc(task: () => Promise<void>): void {
+  vrIpcQueue = vrIpcQueue.then(task, task);
+}
+
+function flushPanelSync(includeMiniMap: boolean, forceMiniMap: boolean): void {
   const placement = vrOverlayState.config.placement;
-  const mapPngBase64 = includeMiniMap ? renderMiniMapIfNeeded(placement) : null;
+  const rawMiniMapPayload =
+    includeMiniMap && isMiniMapRenderActive()
+      ? renderMiniMapRawIfNeeded(placement, forceMiniMap)
+      : null;
 
   const panel = buildNavigatorVrPanelState({
     routePlan: navState.routePlan,
@@ -327,47 +375,60 @@ function flushPanelSync(includeMiniMap: boolean): void {
     currentPosition: navState.currentPosition,
     oscListening: desktopState.oscListening,
     canReroute: Boolean(navState.routeGoalId),
-    mapPngBase64,
+    mapPngBase64: null,
   });
 
   const serialized = JSON.stringify(panel);
-  if (serialized === lastSyncedPanelJson) return;
-  lastSyncedPanelJson = serialized;
+  const panelChanged = serialized !== lastSyncedPanelJson;
+  if (!rawMiniMapPayload && !panelChanged) return;
+  if (panelChanged) {
+    lastSyncedPanelJson = serialized;
+  }
 
-  void syncVrOverlayPanel(panel)
-    .then(() => {
+  enqueueVrIpc(async () => {
+    if (rawMiniMapPayload) {
+      try {
+        await updateVrOverlayMiniMapRaw(rawMiniMapPayload);
+      } catch (err) {
+        lastMiniMapSnapshot = null;
+        vrOverlayState.errorMessage =
+          err instanceof Error ? err.message : String(err);
+      }
+    }
+    if (panelChanged) {
+      try {
+        await syncVrOverlayPanel(panel);
+      } catch {
+        lastSyncedPanelJson = "";
+      }
+    }
+    if (vrOverlayState.previewVisible) {
       scheduleVrPreviewRefresh();
-    })
-    .catch(() => {});
+    }
+  });
 }
 
-function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
-  if (navState.layers.length === 0) {
-    lastRenderedMapKey = "";
-    lastRenderedMapBase64 = null;
+function renderMiniMapRawIfNeeded(
+  placement: PanelPlacement,
+  forceMiniMap: boolean,
+): Uint8Array | null {
+  // `$state.raw` の生参照を直接読み取り、キャッシュ比較前のディープクローンを排除する
+  const layers = navState.layers;
+  if (layers.length === 0) {
+    lastMiniMapSnapshot = null;
     return null;
   }
 
-  const layers = $state.snapshot(navState.layers) as MapLayerSource[];
-  const transform = $state.snapshot(
-    navState.coordinateTransform,
-  ) as WorldCoordinateTransform;
-  const routePlan = navState.routePlan
-    ? ($state.snapshot(navState.routePlan) as RoutePlan)
-    : null;
-  const routeProgress = navState.routeProgress
-    ? ($state.snapshot(navState.routeProgress) as RouteProgress)
-    : null;
-  const currentPosition = navState.currentPosition
-    ? ($state.snapshot(navState.currentPosition) as PositionSnapshot)
-    : null;
-
+  const transform = navState.coordinateTransform;
+  const routePlan = navState.routePlan;
+  const routeProgress = navState.routeProgress;
+  const currentPosition = navState.currentPosition;
   const size = resolveVrMiniMapSize(
     placement,
     vrOverlayState.status.peers.length,
   );
   const orientationMode = navState.orientationMode;
-  const mapKey = buildVrMiniMapRenderKey({
+  const nextSnapshot = createVrMiniMapRenderSnapshot({
     placement,
     orientationMode,
     size,
@@ -379,13 +440,17 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
     mapCenter: navState.mapCenter,
   });
 
-  if (mapKey === lastRenderedMapKey && lastRenderedMapBase64 !== null) {
-    return lastRenderedMapBase64;
+  if (
+    !forceMiniMap &&
+    !shouldRerenderVrMiniMap(lastMiniMapSnapshot, nextSnapshot)
+  ) {
+    return null;
   }
 
   const centerWorld = currentPosition
     ? { x: currentPosition.x, y: currentPosition.y, z: currentPosition.z }
     : geoToWorld(navState.mapCenter, transform);
+  const speedBucket = bucketMiniMapSpeedMps(currentPosition?.speedMps);
 
   const viewport = computeAutoZoomMiniMapViewport({
     position: {
@@ -395,9 +460,7 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
       ...(currentPosition?.yawDeg !== undefined
         ? { yawDeg: currentPosition.yawDeg }
         : {}),
-      ...(currentPosition?.speedMps !== undefined
-        ? { speedMps: currentPosition.speedMps }
-        : {}),
+      speedMps: speedBucket,
     },
     widthPx: size.widthPx,
     heightPx: size.heightPx,
@@ -410,7 +473,7 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
   });
   lastMiniMapZoom = viewport.zoom;
 
-  const pngBase64 = renderNavigationMiniMapPngBase64({
+  const rgbaResult = renderNavigationMiniMapRgba({
     viewport,
     layers,
     background: { kind: "none" },
@@ -418,10 +481,12 @@ function renderMiniMapIfNeeded(placement: PanelPlacement): string | null {
     position: currentPosition,
     coordinateTransform: transform,
   });
+  if (!rgbaResult) return null;
 
-  lastRenderedMapKey = mapKey;
-  lastRenderedMapBase64 = pngBase64;
-  return pngBase64;
+  const packed = packMiniMapRawFrame(rgbaResult);
+  lastMiniMapSnapshot = nextSnapshot;
+  lastMiniMapSyncAtMs = performance.now();
+  return packed;
 }
 
 function loadSavedVrConfig(): VrOverlayConfig {
@@ -441,12 +506,24 @@ function saveVrConfig(config: VrOverlayConfig): void {
 }
 
 function scheduleVrPreviewRefresh(): void {
-  if (!IS_TAURI) return;
-  if (previewTimer !== null) {
-    clearTimeout(previewTimer);
-  }
+  if (!IS_TAURI || !vrOverlayState.previewVisible) return;
+  if (previewTimer !== null) return;
+  const elapsed = performance.now() - lastPreviewRefreshAtMs;
+  const waitMs = Math.max(0, VR_PREVIEW_REFRESH_INTERVAL_MS - elapsed);
   previewTimer = setTimeout(() => {
     previewTimer = null;
+    if (!vrOverlayState.previewVisible) return;
     void refreshVrOverlayPreview();
-  }, 240);
+  }, waitMs);
+}
+
+function clearPendingTimers(): void {
+  if (miniMapThrottleTimer !== null) {
+    clearTimeout(miniMapThrottleTimer);
+    miniMapThrottleTimer = null;
+  }
+  if (previewTimer !== null) {
+    clearTimeout(previewTimer);
+    previewTimer = null;
+  }
 }

@@ -12,7 +12,8 @@ use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use toolkit_vr::{
-    OverlayConfig, OverlayEvent, OverlayRuntimeStatus, PanelSpec, VrOverlayHandle, VrOverlayManager,
+    OverlayConfig, OverlayEvent, OverlayRuntimeStatus, PanelImage, VrOverlayHandle,
+    VrOverlayManager,
 };
 
 /// SteamVR プロセス (`vrserver`) の受動監視間隔
@@ -279,6 +280,9 @@ struct VrOverlayService {
     config: OverlayConfig,
     touch_config: VrTouchConfig,
     panel_state: NavigatorVrPanelState,
+    minimap_image: Option<PanelImage>,
+    minimap_generation: u64,
+    last_sent_panel_key: Option<SentPanelKey>,
     desired_running: bool,
     handle: Option<VrOverlayHandle>,
     watcher: Option<VrOverlayWatcher>,
@@ -290,6 +294,9 @@ impl VrOverlayService {
             config: OverlayConfig::default(),
             touch_config: VrTouchConfig::default(),
             panel_state: NavigatorVrPanelState::default(),
+            minimap_image: None,
+            minimap_generation: 0,
+            last_sent_panel_key: None,
             desired_running: false,
             handle: None,
             watcher: None,
@@ -326,11 +333,13 @@ impl VrOverlayService {
     }
 
     fn take_handle(&mut self) -> Option<VrOverlayHandle> {
+        self.last_sent_panel_key = None;
         self.handle.take()
     }
 
     fn take_session(&mut self) -> (Option<VrOverlayWatcher>, Option<VrOverlayHandle>) {
         self.desired_running = false;
+        self.last_sent_panel_key = None;
         (self.watcher.take(), self.handle.take())
     }
 
@@ -344,10 +353,53 @@ impl VrOverlayService {
         val
     }
 
-    fn update_panel_if_running(&self, spec: PanelSpec) {
-        if let Some(handle) = &self.handle {
-            let _ = handle.update_panel(spec);
+    fn current_panel_key(&self) -> SentPanelKey {
+        build_panel_sent_key(
+            &self.panel_state,
+            self.config.placement,
+            self.minimap_generation,
+            self.minimap_image.is_some(),
+        )
+    }
+
+    fn next_panel_key_if_changed(&self) -> Option<SentPanelKey> {
+        let key = self.current_panel_key();
+        if self.last_sent_panel_key.as_ref() == Some(&key) {
+            None
+        } else {
+            Some(key)
         }
+    }
+
+    fn update_panel_if_changed(&mut self) -> Result<bool, String> {
+        if self.handle.is_none() {
+            return Ok(false);
+        }
+        let Some(key) = self.next_panel_key_if_changed() else {
+            return Ok(false);
+        };
+        let spec = build_panel_for_with_image(
+            &self.panel_state,
+            self.config.placement,
+            self.minimap_image.as_ref(),
+        );
+        if let Some(handle) = &self.handle {
+            handle.update_panel(spec).map_err(|e| e.to_string())?;
+        }
+        self.last_sent_panel_key = Some(key);
+        Ok(true)
+    }
+
+    fn apply_minimap_raw_bytes(&mut self, bytes: &[u8]) -> Result<bool, String> {
+        let image = decode_minimap_raw_frame(bytes)?;
+        self.minimap_image = Some(image);
+        self.minimap_generation = self.minimap_generation.wrapping_add(1);
+        self.update_panel_if_changed()
+    }
+
+    fn apply_panel_state(&mut self, panel: NavigatorVrPanelState) -> Result<bool, String> {
+        self.panel_state = panel;
+        self.update_panel_if_changed()
     }
 
     fn render_preview_png(
@@ -360,7 +412,11 @@ impl VrOverlayService {
             return handle.render_preview_png().map_err(|e| e.to_string());
         }
         let cfg = config_override.unwrap_or_else(|| self.config.clone());
-        let spec = build_panel_for(&self.panel_state, cfg.placement);
+        let spec = build_panel_for_with_image(
+            &self.panel_state,
+            cfg.placement,
+            self.minimap_image.as_ref(),
+        );
         VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())
     }
 }
@@ -433,14 +489,19 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
 }
 
 fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStatus>, String> {
-    let (cfg, spec) = {
+    let (cfg, spec, initial_key) = {
         let guard = lock_service()?;
         if !guard.desired_running || guard.handle.is_some() {
             return Ok(None);
         }
         (
             guard.config.clone(),
-            build_panel_for(&guard.panel_state, guard.config.placement),
+            build_panel_for_with_image(
+                &guard.panel_state,
+                guard.config.placement,
+                guard.minimap_image.as_ref(),
+            ),
+            guard.current_panel_key(),
         )
     };
 
@@ -458,6 +519,7 @@ fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStat
         return Ok(None);
     }
     guard.handle = Some(handle);
+    guard.last_sent_panel_key = Some(initial_key);
     Ok(Some(guard.status()))
 }
 
@@ -575,14 +637,10 @@ pub fn update_vr_overlay_config(
     let touch_config = config.touch;
     let toolkit_config = config.to_toolkit_config()?;
     let mut guard = lock_service()?;
-    let placement_changed = guard.config.placement != toolkit_config.placement;
     guard.touch_config = touch_config;
     guard.config = toolkit_config.clone();
+    guard.update_panel_if_changed()?;
     if let Some(handle) = &guard.handle {
-        if placement_changed {
-            let spec = build_panel_for(&guard.panel_state, toolkit_config.placement);
-            handle.update_panel(spec).map_err(|e| e.to_string())?;
-        }
         handle
             .update_config(toolkit_config)
             .map_err(|e| e.to_string())?;
@@ -590,12 +648,17 @@ pub fn update_vr_overlay_config(
     Ok(guard.status())
 }
 
-/// ナビゲーション状態を VR パネルへ同期する
+/// ナビゲーション状態を VR パネルへ同期する（未変更時は OpenVR 転送をスキップ）
 pub fn sync_vr_overlay_panel(panel: NavigatorVrPanelState) -> Result<(), String> {
     let mut guard = lock_service()?;
-    let spec = build_panel_for(&panel, guard.config.placement);
-    guard.panel_state = panel;
-    guard.update_panel_if_running(spec);
+    let _ = guard.apply_panel_state(panel)?;
+    Ok(())
+}
+
+/// Raw RGBA ミニマップフレームを検証・キャッシュし、世代番号を更新してパネルへ反映する
+pub fn update_vr_overlay_minimap_raw(bytes: &[u8]) -> Result<(), String> {
+    let mut guard = lock_service()?;
+    let _ = guard.apply_minimap_raw_bytes(bytes)?;
     Ok(())
 }
 
@@ -623,147 +686,5 @@ pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use toolkit_vr::PanelPlacement;
-
-    const DUMMY_1X1_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
-    #[test]
-    fn builds_passive_route_panel_with_decoded_map_image() {
-        let state = NavigatorVrPanelState {
-            next_instruction: "85 m 先 左折".to_string(),
-            destination_label: "熱凪温泉".to_string(),
-            remaining_distance_text: "1.2 km".to_string(),
-            eta_text: "約 3 分".to_string(),
-            travel_mode: "transit".to_string(),
-            orientation_mode: "heading-up".to_string(),
-            heading_deg: Some(45.0),
-            heading_calibrated: true,
-            speed_kmh: Some(32.0),
-            osc_connected: true,
-            has_route: true,
-            can_reroute: true,
-            is_off_route: false,
-            is_arrived: false,
-            map_png_base64: Some(DUMMY_1X1_PNG_BASE64.to_string()),
-            map_caption: Some(" 進行方向が上 ".to_string()),
-        };
-
-        let panel = build_panel_for(&state, PanelPlacement::Wrist);
-        assert_eq!(panel.title, "85 m 先 左折");
-        assert_eq!(panel.subtitle, "熱凪温泉 ・ 残り 1.2 km（約 3 分）");
-        assert_eq!(panel.accent_hex, "#0b57d0");
-        assert!(panel.badges.is_empty());
-        assert!(panel.buttons.is_empty());
-        let image = panel.image.as_ref().expect("1x1 PNG should decode");
-        assert_eq!(image.width, 1);
-        assert_eq!(image.height, 1);
-        assert_eq!(image.caption.as_deref(), Some("進行方向が上"));
-
-        let png = VrOverlayManager::render_static_preview(&panel, &OverlayConfig::default())
-            .expect("wrist static preview with map image should render");
-        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-    }
-
-    #[test]
-    fn formats_header_states_for_arrived_idle_and_waiting_osc() {
-        let arrived = NavigatorVrPanelState {
-            destination_label: "町林駅".to_string(),
-            has_route: true,
-            is_arrived: true,
-            osc_connected: true,
-            ..NavigatorVrPanelState::default()
-        };
-        let arrived_panel = build_panel_for(&arrived, PanelPlacement::Wrist);
-        assert_eq!(arrived_panel.title, "目的地に到着しました");
-        assert_eq!(arrived_panel.subtitle, "町林駅");
-        assert!(arrived_panel.buttons.is_empty());
-
-        let idle_connected = NavigatorVrPanelState {
-            osc_connected: true,
-            travel_mode: "walking".to_string(),
-            orientation_mode: "heading-up".to_string(),
-            ..NavigatorVrPanelState::default()
-        };
-        let idle_panel = build_panel_for(&idle_connected, PanelPlacement::HeadLocked);
-        assert_eq!(idle_panel.title, "現在地マップ");
-        assert_eq!(idle_panel.subtitle, "徒歩 ・ 進行方向が上");
-        assert!(idle_panel.buttons.is_empty());
-
-        let waiting = NavigatorVrPanelState::default();
-        let waiting_panel = build_panel_for(&waiting, PanelPlacement::HeadLocked);
-        assert_eq!(waiting_panel.title, "VRChat 位置待機中");
-        assert_eq!(
-            waiting_panel.subtitle,
-            "VRChat 現在地連携を開始してください"
-        );
-    }
-
-    #[test]
-    fn falls_back_gracefully_on_invalid_base64_or_non_png_image() {
-        let invalid_b64 = NavigatorVrPanelState {
-            has_route: true,
-            is_off_route: true,
-            map_png_base64: Some("%%%not-base64%%%".to_string()),
-            ..NavigatorVrPanelState::default()
-        };
-        let panel_b64 = build_panel_for(&invalid_b64, PanelPlacement::HeadLocked);
-        assert!(panel_b64.image.is_none());
-        assert!(panel_b64.buttons.is_empty());
-        assert_eq!(panel_b64.footer_note.as_deref(), Some("ルート逸脱中"));
-
-        let non_png = NavigatorVrPanelState {
-            map_png_base64: Some(BASE64_STANDARD.encode(b"not a png image")),
-            ..NavigatorVrPanelState::default()
-        };
-        let panel_png = build_panel_for(&non_png, PanelPlacement::Wrist);
-        assert!(panel_png.image.is_none());
-
-        let dedup_caption = NavigatorVrPanelState {
-            has_route: true,
-            is_off_route: true,
-            map_png_base64: Some(DUMMY_1X1_PNG_BASE64.to_string()),
-            map_caption: Some("ルート逸脱中".to_string()),
-            ..NavigatorVrPanelState::default()
-        };
-        let dedup_panel = build_panel_for(&dedup_caption, PanelPlacement::Wrist);
-        assert_eq!(dedup_panel.footer_note.as_deref(), Some("ルート逸脱中"));
-        assert!(
-            dedup_panel
-                .image
-                .as_ref()
-                .expect("1x1 PNG should decode")
-                .caption
-                .is_none()
-        );
-
-        let preview =
-            VrOverlayManager::render_static_preview(&panel_b64, &OverlayConfig::default())
-                .expect("fallback preview without image should render");
-        assert!(preview.starts_with(b"\x89PNG\r\n\x1a\n"));
-    }
-
-    #[test]
-    fn renders_head_locked_preview_with_image_and_no_buttons() {
-        let state = NavigatorVrPanelState {
-            has_route: true,
-            next_instruction: "120 m 先 右折".to_string(),
-            destination_label: "市役所前".to_string(),
-            remaining_distance_text: "800 m".to_string(),
-            eta_text: "約 2 分".to_string(),
-            map_png_base64: Some(format!("data:image/png;base64,{DUMMY_1X1_PNG_BASE64}")),
-            ..NavigatorVrPanelState::default()
-        };
-        let cfg = OverlayConfig {
-            placement: PanelPlacement::HeadLocked,
-            ..OverlayConfig::default()
-        };
-        let panel = build_panel_for(&state, cfg.placement);
-        assert!(panel.image.is_some());
-        assert!(panel.buttons.is_empty());
-        let png = VrOverlayManager::render_static_preview(&panel, &cfg)
-            .expect("head-locked static preview should render");
-        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
-    }
-}
+#[path = "vr_overlay_tests.rs"]
+mod tests;
