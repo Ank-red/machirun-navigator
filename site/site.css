@@ -159,6 +159,19 @@
   white-space: pre-wrap;
 }
 
+.changelog-list li {
+  overflow-wrap: anywhere;
+}
+
+.readme-content {
+  overflow-wrap: anywhere;
+}
+
+.readme-content img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
+
 .readme-content pre {
   overflow-x: auto;
   padding: 0.75rem;

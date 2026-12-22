@@ -11,11 +11,13 @@ import { IS_TAURI } from "./platform.ts";
 import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  MapLayerSource,
   MapOrientationMode,
   PositionSnapshot,
   RoutePlan,
   RouteProgress,
   TravelMode,
+  WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 
 /** VR オーバーレイ状態更新イベント名 */
@@ -33,9 +35,12 @@ export const VR_MINI_MAP_SIZE_BY_PLACEMENT: Record<
   PanelPlacement,
   { readonly widthPx: number; readonly heightPx: number }
 > = {
-  wrist: { widthPx: 464, heightPx: 420 },
+  wrist: { widthPx: 464, heightPx: 471 },
   headLocked: { widthPx: 472, heightPx: 340 },
 };
+
+/** 手首表示時に共存タブ欄（ピア 2 件以上）を確保した際のミニマップ描画高さ（px） */
+export const VR_WRIST_MINI_MAP_WITH_TABS_HEIGHT_PX = 417;
 
 /** 手装着プリセットの選択肢定義 */
 export const VR_MOUNT_PRESET_OPTIONS: ReadonlyArray<{
@@ -314,6 +319,28 @@ export interface NavigatorVrPanelInput {
   readonly mapCaption?: string | null;
 }
 
+/** ミニマップ再描画キャッシュキー生成の入力 */
+export interface VrMiniMapRenderKeyInput {
+  /** パネル配置方式 */
+  readonly placement: PanelPlacement;
+  /** 地図回転モード（北が上 / 進行方向が上） */
+  readonly orientationMode: MapOrientationMode;
+  /** 描画目標サイズ（px） */
+  readonly size: { readonly widthPx: number; readonly heightPx: number };
+  /** 現在の地図レイヤー配列 */
+  readonly layers: readonly MapLayerSource[];
+  /** ワールド⇔地理座標変換 */
+  readonly transform: WorldCoordinateTransform;
+  /** 案内中の経路計画 */
+  readonly routePlan: RoutePlan | null;
+  /** 最新の経路進行状況 */
+  readonly routeProgress: RouteProgress | null;
+  /** 最新の現在地スナップショット */
+  readonly currentPosition: PositionSnapshot | null;
+  /** 現在地未取得時の地図中心座標 */
+  readonly mapCenter: { readonly lon: number; readonly lat: number };
+}
+
 /**
  * 既定の VR オーバーレイ動作設定を生成する
  *
@@ -494,17 +521,55 @@ export function buildNavigatorVrPanelState(
     isOffRoute: Boolean(progress?.isOffRoute),
     isArrived: Boolean(progress?.isArrived),
     mapPngBase64: input.mapPngBase64 ?? null,
-    mapCaption:
-      input.mapCaption ?? (progress?.isOffRoute ? "ルート逸脱中" : null),
+    mapCaption: input.mapCaption ?? null,
   };
 }
 
-/** パネル配置方式に対応するミニマップ描画サイズ（px）を返す */
-export function resolveVrMiniMapSize(placement: PanelPlacement): {
+/**
+ * パネル配置方式と共存ピア数に対応するミニマップ描画サイズ（px）を返す
+ *
+ * 手首表示では共存ピアが 2 件以上あると上部タブ欄が確保されるため、
+ * 描画高さを `417px`（通常時 `471px`）へ切り替える。
+ */
+export function resolveVrMiniMapSize(
+  placement: PanelPlacement,
+  peerCount: number = 0,
+): {
   readonly widthPx: number;
   readonly heightPx: number;
 } {
+  if (placement === "wrist") {
+    return {
+      widthPx: VR_MINI_MAP_SIZE_BY_PLACEMENT.wrist.widthPx,
+      heightPx:
+        peerCount >= 2
+          ? VR_WRIST_MINI_MAP_WITH_TABS_HEIGHT_PX
+          : VR_MINI_MAP_SIZE_BY_PLACEMENT.wrist.heightPx,
+    };
+  }
   return VR_MINI_MAP_SIZE_BY_PLACEMENT[placement];
+}
+
+/**
+ * ミニマップ再描画の要否判定に使うキャッシュキーを生成する
+ */
+export function buildVrMiniMapRenderKey(
+  input: VrMiniMapRenderKeyInput,
+): string {
+  const layerSig = input.layers
+    .map(
+      (layer) =>
+        `${layer.entry.id}:${layer.visible ? 1 : 0}:${layer.collection.features.length}`,
+    )
+    .join(",");
+  const posSig = input.currentPosition
+    ? `p:${input.currentPosition.x.toFixed(1)},${input.currentPosition.z.toFixed(1)},${Math.round(input.currentPosition.yawDeg ?? 0)},${Math.round(input.currentPosition.speedMps * 10)}`
+    : `c:${input.mapCenter.lon.toFixed(5)},${input.mapCenter.lat.toFixed(5)}`;
+  const routeSig = input.routePlan
+    ? `r:${input.routePlan.edgeIds.join(".")}:${Math.round(input.routePlan.totalDistanceM)}:${input.routeProgress?.nextStepIndex ?? -1}:${Math.round(input.routeProgress?.remainingDistanceM ?? -1)}`
+    : "r:none";
+  const transformSig = `${input.transform.originLon.toFixed(5)},${input.transform.originLat.toFixed(5)}`;
+  return `${input.placement}|${input.orientationMode}|${input.size.widthPx}x${input.size.heightPx}|${posSig}|${routeSig}|${layerSig}|${transformSig}`;
 }
 
 /** 現在の視界固定設定から対応する配置プリセット識別子を返す */

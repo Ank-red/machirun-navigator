@@ -170,6 +170,8 @@
           <button
             type="button"
             class="small surface-container-high"
+            aria-label="最新の地図に更新"
+            title="最新の地図に更新"
             disabled={navState.loading}
             onclick={() => void loadCloudMap({ bustCache: true })}
           >
@@ -179,6 +181,8 @@
           <button
             type="button"
             class="small surface-container-high"
+            aria-label="全体を表示"
+            title="全体を表示"
             onclick={fitAllVisibleLayers}
           >
             <i>fit_screen</i>
@@ -387,6 +391,12 @@
       order: -1;
       block-size: 54dvh;
       min-block-size: 340px;
+    }
+  }
+
+  @media (max-width: 450px) {
+    .detail-overlay {
+      max-inline-size: calc(100% - 4.25rem);
     }
   }
 </style>

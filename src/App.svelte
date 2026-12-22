@@ -49,6 +49,7 @@
     void desktopState.oscListening;
     void vrOverlayState.config.placement;
     void vrOverlayState.status.running;
+    void vrOverlayState.status.peers.length;
     void vrOverlayState.previewVisible;
     untrack(() => {
       syncVrOverlayPanelNow();
@@ -64,16 +65,22 @@
     {#if IS_TAURI && desktopState.availableUpdate}
       <button
         type="button"
-        class="primary small"
+        class="primary small update-btn"
         disabled={desktopState.isUpdating}
         onclick={() => void applyDesktopUpdate("same-major")}
+        aria-label={`v${desktopState.availableUpdate.version} に更新`}
         title={`最新バージョン v${desktopState.availableUpdate.version} が利用可能です`}
       >
         <i>system_update_alt</i>
-        <span>
+        <span class="update-label-full">
           {desktopState.isUpdating
             ? `更新中 (${desktopState.updateProgress}%)`
             : `v${desktopState.availableUpdate.version} に更新`}
+        </span>
+        <span class="update-label-short">
+          {desktopState.isUpdating
+            ? `${desktopState.updateProgress}%`
+            : `v${desktopState.availableUpdate.version}`}
         </span>
       </button>
     {/if}
@@ -155,10 +162,15 @@
     flex-shrink: 0;
   }
 
+  .update-btn,
   .download-link,
   .theme-btn {
     flex-shrink: 0;
     margin: 0;
+  }
+
+  .update-label-short {
+    display: none;
   }
 
   .app-main {
@@ -186,11 +198,20 @@
       letter-spacing: 0;
     }
 
+    .update-label-full {
+      display: none;
+    }
+
+    .update-label-short {
+      display: inline;
+    }
+
     .download-link {
-      padding-inline: 0.45rem;
       block-size: 2rem;
       inline-size: 2rem;
+      min-inline-size: 0;
       padding: 0;
+      justify-content: center;
     }
 
     .app-tabs button {

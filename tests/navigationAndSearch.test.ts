@@ -528,7 +528,7 @@ describe("vrOverlay helpers", () => {
     ).toBe("left");
     expect(resolveVrMiniMapSize("wrist")).toEqual({
       widthPx: 464,
-      heightPx: 420,
+      heightPx: 471,
     });
     expect(resolveVrMiniMapSize("headLocked")).toEqual({
       widthPx: 472,

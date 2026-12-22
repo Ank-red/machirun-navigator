@@ -12,9 +12,11 @@ import {
 } from "../core/cloudConfig.ts";
 import {
   getOscStatus,
+  resetOscTrackingState,
   startOscListener,
   stopOscListener,
   subscribeOscPose,
+  validateOscPort,
 } from "../core/oscBridge.ts";
 import {
   IS_TAURI,
@@ -183,10 +185,15 @@ export function initializeDesktopServices(): () => void {
 export async function handleStartOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
+  const portCheck = validateOscPort(desktopState.oscPort);
+  if (!portCheck.ok) {
+    desktopState.oscError = portCheck.error;
+    return;
+  }
   try {
     const status = await startOscListener({
       host: desktopState.oscHost,
-      recvPort: Number(desktopState.oscPort),
+      recvPort: portCheck.port,
     });
     desktopState.oscHost = status.host;
     desktopState.oscPort = status.recvPort;
@@ -196,13 +203,19 @@ export async function handleStartOsc(): Promise<void> {
   }
 }
 
-/** VRChat OSC 受信を停止する */
+/** VRChat OSC 受信を停止し、位置トラッカーと現在地表示をクリアする */
 export async function handleStopOsc(): Promise<void> {
   if (!IS_TAURI) return;
   desktopState.oscError = "";
   try {
     const status = await stopOscListener();
     desktopState.oscListening = status?.isListening ?? false;
+    if (!desktopState.oscListening) {
+      resetOscTrackingState(positionTracker, () => {
+        desktopState.latestPosition = null;
+        applyCurrentPositionSnapshot(null);
+      });
+    }
   } catch (err) {
     desktopState.oscError = err instanceof Error ? err.message : String(err);
   }

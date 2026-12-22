@@ -135,11 +135,12 @@ fn build_panel_image(panel: &NavigatorVrPanelState) -> Option<PanelImage> {
             return None;
         }
     };
+    // ルート逸脱表示は下部 footer_note へ一本化し、地図上部キャプションとの重複を抑止する
     let caption = panel
         .map_caption
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && !(panel.is_off_route && *s == "ルート逸脱中"))
         .map(ToString::to_string);
     match PanelImage::from_png_bytes(&bytes, caption) {
         Ok(image) => Some(image),

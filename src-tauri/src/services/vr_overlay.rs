@@ -720,6 +720,24 @@ mod tests {
         let panel_png = build_panel_for(&non_png, PanelPlacement::Wrist);
         assert!(panel_png.image.is_none());
 
+        let dedup_caption = NavigatorVrPanelState {
+            has_route: true,
+            is_off_route: true,
+            map_png_base64: Some(DUMMY_1X1_PNG_BASE64.to_string()),
+            map_caption: Some("ルート逸脱中".to_string()),
+            ..NavigatorVrPanelState::default()
+        };
+        let dedup_panel = build_panel_for(&dedup_caption, PanelPlacement::Wrist);
+        assert_eq!(dedup_panel.footer_note.as_deref(), Some("ルート逸脱中"));
+        assert!(
+            dedup_panel
+                .image
+                .as_ref()
+                .expect("1x1 PNG should decode")
+                .caption
+                .is_none()
+        );
+
         let preview =
             VrOverlayManager::render_static_preview(&panel_b64, &OverlayConfig::default())
                 .expect("fallback preview without image should render");
