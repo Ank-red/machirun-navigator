@@ -22,7 +22,6 @@ bun run dev
 bun run check
 bun test
 bun run build
-bun run build:site
 ```
 
 ## データ保護ポリシー

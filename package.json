@@ -14,7 +14,7 @@
     }
   },
   "license": "GPL-3.0-only",
-  "homepage": "https://machirun-navigator.ank.red/",
+  "homepage": "https://machirun.ank.red/navigator/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Ank-red/machirun-navigator.git"
@@ -26,9 +26,6 @@
     "dev": "bun --bun vite",
     "build": "bun --bun vite build",
     "preview": "bun --bun vite preview",
-    "build:site": "bun --bun vite build --config vite.site.config.ts",
-    "build:web": "bun run build && bun run build:site && bun run ./scripts/bundleDownloadSite.ts",
-    "preview:site": "bun --bun vite preview --config vite.site.config.ts",
     "sync:local-map": "bun run ./scripts/syncLocalMap.ts",
     "check": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
     "test": "bun test",
