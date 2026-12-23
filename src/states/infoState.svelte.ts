@@ -1,7 +1,14 @@
 /** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は IS_TAURI のみ） */
 
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { buildReleaseSections } from "../core/changelog.ts";
+import type {
+  SettingsChangelogRelease,
+  SettingsLicenseItem,
+} from "@ankred/toolkit-ui/svelte";
+import {
+  buildReleaseSections,
+  buildSettingsChangelogReleases,
+} from "../core/changelog.ts";
 import type { ReleaseSection } from "../core/changelog.ts";
 import { IS_TAURI } from "../core/platform.ts";
 import {
@@ -50,6 +57,13 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
     url: "https://fontsource.org/fonts/noto-sans-jp",
   },
   {
+    name: "Monaspace Neon",
+    license: "SIL Open Font License 1.1",
+    description:
+      "座標・距離・速度・バージョン表記用の等幅書体（@fontsource）。",
+    url: "https://fontsource.org/fonts/monaspace-neon",
+  },
+  {
     name: "Tauri v2 / Svelte 5 / BeerCSS",
     license: "MIT / Apache-2.0",
     description: "デスクトップアプリ基盤およびリアクティブ UI フレームワーク。",
@@ -74,7 +88,9 @@ export class InfoState {
   readonly readmeHtml =
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   readonly licenseAttributions = LICENSE_ATTRIBUTIONS;
+  readonly settingsLicenses: readonly SettingsLicenseItem[];
   readonly sections: ReleaseSection[];
+  readonly settingsChangelog: readonly SettingsChangelogRelease[];
 
   readonly channelOptions: ReadonlyArray<{
     readonly value: UpdateChannel;
@@ -93,6 +109,15 @@ export class InfoState {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
     this.downloadSiteUrl = MACHIRUN_DOWNLOAD_SITE_URL;
     this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
+    this.settingsChangelog = buildSettingsChangelogReleases(
+      __APP_CHANGELOG__ ?? [],
+    );
+    this.settingsLicenses = LICENSE_ATTRIBUTIONS.map((item) => ({
+      name: item.name,
+      license: item.license,
+      copyright: item.description,
+      url: item.url,
+    }));
   }
 
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {

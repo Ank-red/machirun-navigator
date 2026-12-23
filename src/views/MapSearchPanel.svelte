@@ -1,4 +1,4 @@
-<!-- Google マップ型の検索バー・カテゴリチップ・検索結果一覧パネル -->
+<!-- Google マップ型のフローティング検索バー・カテゴリチップ・スリム検索結果ドロップダウン -->
 <script lang="ts">
   import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
@@ -64,15 +64,16 @@
   }
 </script>
 
-<article class="border no-elevate search-panel">
-  <div class="field prefix suffix border small search-field">
-    <i>search</i>
+<div class="floating-search-stack">
+  <div class="search-pill surface-container-high elevate">
+    <i class="search-icon" aria-hidden="true">search</i>
     <input
       id={`${uid}-place-search`}
+      class="search-input"
       name="placeSearch"
       type="search"
       aria-label="場所・施設・バス停を検索"
-      placeholder="場所・施設・バス停を検索"
+      placeholder="場所・施設・駅・バス停を検索"
       bind:value={query}
     />
     {#if hasFilter}
@@ -87,13 +88,13 @@
     {/if}
   </div>
 
-  <div class="chip-grid" role="group" aria-label="施設カテゴリ絞り込み">
+  <div class="chip-strip" role="group" aria-label="施設カテゴリ絞り込み">
     {#each chipEntries as entry (entry.spec.id)}
       <button
         type="button"
         class={[
-          "chip small category-chip",
-          entry.selected ? "fill primary" : "border",
+          "chip small elevate category-chip",
+          entry.selected ? "fill primary" : "surface-container-high",
         ]}
         aria-pressed={entry.selected}
         onclick={() => onToggleChip?.(entry.spec.id)}
@@ -105,85 +106,135 @@
   </div>
 
   {#if hasFilter}
-    <div class="results-header small-text muted">
-      <span>検索結果: {results.length} 件</span>
-      {#if activeChipId === "bus-transit"}
-        <span class="chip tiny primary-container no-margin">バス路線表示中</span
-        >
+    <div class="results-card surface-container-high elevate">
+      <div class="results-header small-text muted">
+        <span>検索結果: <span class="mono">{results.length}</span> 件</span>
+        {#if activeChipId === "bus-transit"}
+          <span class="chip tiny primary-container no-margin"
+            >バス路線表示中</span
+          >
+        {/if}
+      </div>
+
+      {#if resultEntries.length > 0}
+        <div class="results-list">
+          {#each resultEntries as entry (entry.key)}
+            <button
+              type="button"
+              class="transparent result-row"
+              onclick={() => onSelectResult?.(entry.item)}
+            >
+              <i
+                class="result-icon"
+                style={`color: ${entry.catSpec.defaultColor};`}
+              >
+                {entry.catSpec.icon}
+              </i>
+              <span class="result-body">
+                <span class="result-title">{entry.title}</span>
+                <span class="result-meta small-text muted">
+                  {entry.catSpec.label}
+                  {#if entry.item.distanceM !== undefined}
+                    · <span class="mono"
+                      >{formatDistanceM(entry.item.distanceM)}</span
+                    >
+                  {/if}
+                </span>
+              </span>
+            </button>
+          {/each}
+        </div>
+      {:else}
+        <p class="small-text muted no-margin empty-text">
+          該当する場所・施設が見つかりませんでした。
+        </p>
       {/if}
     </div>
-
-    {#if resultEntries.length > 0}
-      <div class="results-list border">
-        {#each resultEntries as entry (entry.key)}
-          <button
-            type="button"
-            class="transparent result-row"
-            onclick={() => onSelectResult?.(entry.item)}
-          >
-            <i
-              class="result-icon"
-              style={`color: ${entry.catSpec.defaultColor};`}
-            >
-              {entry.catSpec.icon}
-            </i>
-            <span class="result-body">
-              <span class="result-title">{entry.title}</span>
-              <span class="result-meta small-text muted">
-                {entry.catSpec.label}
-                {#if entry.item.distanceM !== undefined}
-                  · {formatDistanceM(entry.item.distanceM)}
-                {/if}
-              </span>
-            </span>
-          </button>
-        {/each}
-      </div>
-    {:else}
-      <p class="small-text muted no-margin">
-        該当する場所・施設が見つかりませんでした。
-      </p>
-    {/if}
-  {:else}
-    <p class="small-text muted no-margin helper-text">
-      施設名やバス停を検索するか、地図上の建物を直接タップして詳細・経路案内を開けます。
-    </p>
   {/if}
-</article>
+</div>
 
 <style>
-  .search-panel {
+  .floating-search-stack {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    margin: 0;
-    padding: 0.75rem;
+    gap: 0.45rem;
+    inline-size: 100%;
+    min-inline-size: 0;
   }
 
-  .search-field {
-    margin: 0;
-  }
-
-  .clear-btn {
-    position: absolute;
-    inset-inline-end: 0.25rem;
-    inset-block-start: 50%;
-    transform: translateY(-50%);
-    z-index: 11;
-    margin: 0;
+  .search-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    block-size: 2.85rem;
+    padding-inline: 0.9rem 0.35rem;
+    border-radius: 9999px;
+    border: 1px solid var(--outline-variant);
     pointer-events: auto;
   }
 
-  .chip-grid {
+  .search-icon {
+    flex-shrink: 0;
+    opacity: 0.78;
+    font-size: 1.25rem;
+  }
+
+  .search-input {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    block-size: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--on-surface);
+    font-family: var(--font);
+    font-size: 0.94rem;
+    padding: 0;
+  }
+
+  .search-input::placeholder {
+    color: var(--on-surface-variant);
+    opacity: 0.85;
+  }
+
+  .clear-btn {
+    flex-shrink: 0;
+    margin: 0;
+    --_size: 2.1rem;
+  }
+
+  .chip-strip {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 0.35rem;
+    overflow-x: auto;
+    padding-block-end: 0.15rem;
+    pointer-events: auto;
+    scrollbar-width: none;
+  }
+
+  .chip-strip::-webkit-scrollbar {
+    display: none;
   }
 
   .category-chip {
     margin: 0;
-    padding-inline: 0.6rem;
+    padding-inline: 0.65rem;
     font-size: 0.78rem;
+    flex-shrink: 0;
+    border: 1px solid var(--outline-variant);
+  }
+
+  .results-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.55rem 0.55rem 0.45rem;
+    border-radius: 1rem;
+    border: 1px solid var(--outline-variant);
+    pointer-events: auto;
+    max-block-size: min(22rem, 48dvh);
+    overflow: hidden;
   }
 
   .results-header {
@@ -191,16 +242,16 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.4rem;
-    flex-wrap: wrap;
+    padding-inline: 0.35rem;
+    flex-shrink: 0;
   }
 
   .results-list {
     display: flex;
     flex-direction: column;
-    border-radius: 0.65rem;
-    overflow: hidden;
-    max-block-size: 19rem;
     overflow-y: auto;
+    min-block-size: 0;
+    border-radius: 0.65rem;
   }
 
   .result-row {
@@ -211,15 +262,14 @@
     inline-size: 100%;
     block-size: auto;
     min-block-size: 2.75rem;
-    padding: 0.45rem 0.65rem;
-    border-radius: 0;
+    padding: 0.45rem 0.55rem;
+    border-radius: 0.65rem;
     text-align: left;
     margin: 0;
-    border-bottom: 1px solid var(--outline-variant);
   }
 
-  .result-row:last-child {
-    border-bottom: none;
+  .result-row:hover {
+    background-color: var(--surface-container-highest);
   }
 
   .result-icon {
@@ -243,11 +293,11 @@
   }
 
   .result-meta {
-    line-height: 1.2;
+    line-height: 1.25;
   }
 
-  .helper-text {
-    line-height: 1.45;
+  .empty-text {
+    padding: 0.4rem 0.35rem;
   }
 
   .muted {

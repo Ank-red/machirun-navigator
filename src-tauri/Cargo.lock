@@ -2133,7 +2133,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "machirun-navigator"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4398,9 +4398,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-vr"
-version = "2.1.1"
+version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6c5bec479372f4f5dbf91026b37c059daaacbdc5eb67061ad194fc027ec04a7"
+checksum = "7fbb03a2964d1ac4f495ea4b45c3ddb07076840415163316590fbeadda1a7e32"
 dependencies = [
  "fontdue",
  "libloading 0.8.9",

@@ -66,6 +66,7 @@ const TOURISM_SHRINE_PATTERN =
 const BASEMAP_LAYER_PATTERNS: readonly RegExp[] = [
   /buildings?_?machibayashi/i,
   /roads?_?machibayashi/i,
+  /railways?_?machibayashi/i,
 ];
 
 /** 検索カテゴリチップの宣言的レジストリ */
@@ -209,9 +210,9 @@ export function isNamedBasemapLayer(layer: MapLayerSource): boolean {
 }
 
 /**
- * 初期表示用にベースマップ（`Buildings_Machibayashi` + `Roads_Machibayashi`）のみ可視化する
+ * 初期表示用にベースマップ（建物・道路・鉄道路線）のみ可視化する
  *
- * 名称一致レイヤーが 1 件も存在しない場合は `building` / `road` カテゴリへフォールバックする。
+ * 名称一致レイヤーが 1 件も存在しない場合は `building` / `road` / `railway` カテゴリへフォールバックする。
  *
  * @param layers 読み込み済みレイヤー配列
  * @returns 初期可視状態を適用した新規レイヤー配列
@@ -223,8 +224,10 @@ export function applyInitialBasemapVisibility(
   return layers.map((layer) => ({
     ...layer,
     visible: hasNamedBasemap
-      ? isNamedBasemapLayer(layer)
-      : layer.entry.category === "building" || layer.entry.category === "road",
+      ? isNamedBasemapLayer(layer) || layer.entry.category === "railway"
+      : layer.entry.category === "building" ||
+        layer.entry.category === "road" ||
+        layer.entry.category === "railway",
   }));
 }
 

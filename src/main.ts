@@ -1,8 +1,10 @@
-/** Machirun Navigator のエントリポイント（BeerCSS 読込・テーマ初期化・Web 限定 PWA 登録・App マウント） */
+/** Machirun Navigator のエントリポイント（BeerCSS・UI 共通スタイル・フォント・テーマ初期化・Web 限定 PWA 登録・App マウント） */
 
 import "beercss";
 import "material-dynamic-colors";
 import "@fontsource-variable/noto-sans-jp";
+import "@fontsource/monaspace-neon";
+import "@ankred/toolkit-ui/styles.css";
 import "./app.css";
 import { mount } from "svelte";
 import { registerSW } from "virtual:pwa-register";

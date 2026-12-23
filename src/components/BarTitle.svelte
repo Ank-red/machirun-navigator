@@ -19,5 +19,6 @@
   {version}
   icon="map"
   visibility="auto"
+  position="flow"
   windowAdapter={tauriWindow}
 />
