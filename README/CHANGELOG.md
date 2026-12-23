@@ -5,11 +5,16 @@
 ### 🛠️ 変更・改善
 
 - ロゴと画面の基調カラーを新しい配色に刷新 ([`f6139ea`](https://github.com/Ank-red/machirun-navigator/commit/f6139ea))
-- キーボード操作での設定開閉・検索移動・パネル閉じと表示の整列・読みやすさを改善 ([`ab1d802`](https://github.com/Ank-red/machirun-navigator/commit/ab1d802))
 
 ### 🐛 修正
 
 - ナビゲーションバーと地図が横に並んで表示が崩れる不具合を修正 ([`ec55aa0`](https://github.com/Ank-red/machirun-navigator/commit/ec55aa0))
+
+## [1.0.6-pre.1] - 2026-12-23
+
+### 🛠️ 変更・改善
+
+- キーボード操作での設定開閉・検索移動・パネル閉じと表示の整列・読みやすさを改善 ([`ab1d802`](https://github.com/Ank-red/machirun-navigator/commit/ab1d802))
 
 ## [1.0.5] - 2026-12-23
 
