@@ -28,6 +28,10 @@
         : item.id !== "explore"
           ? isActive
           : undefined}
+      aria-keyshortcuts={item.kind === "dialog"
+        ? "Control+, Meta+,"
+        : undefined}
+      title={item.kind === "dialog" ? "設定 (Ctrl+,)" : undefined}
       data-nav-id={item.id}
       onclick={() => {
         if (item.kind === "dialog") {

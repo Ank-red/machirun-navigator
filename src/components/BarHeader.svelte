@@ -16,9 +16,9 @@
 
 <header class="surface-container app-header">
   <div class="header-row">
-    <span class="brand-group">
+    <h1 class="brand-group">
       <BrandWordmark height="var(--header-wordmark-h, 1.45rem)" />
-    </span>
+    </h1>
     <div class="header-spacer"></div>
 
     {#if IS_TAURI && desktopState.availableUpdate}
@@ -99,6 +99,10 @@
     min-inline-size: 0;
     flex-shrink: 1;
     overflow: hidden;
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
   }
 
   .update-btn,

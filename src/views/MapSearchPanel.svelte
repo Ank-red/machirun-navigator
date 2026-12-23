@@ -72,8 +72,10 @@
       class="search-input"
       name="placeSearch"
       type="search"
+      data-place-search-input
       aria-label="場所・施設・バス停を検索"
-      placeholder="場所・施設・駅・バス停を検索"
+      aria-keyshortcuts="/"
+      placeholder="場所・施設・駅・バス停を検索（/ で入力）"
       bind:value={query}
     />
     {#if hasFilter}
@@ -173,6 +175,11 @@
     pointer-events: auto;
   }
 
+  .search-pill:focus-within {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
   .search-icon {
     flex-shrink: 0;
     opacity: 0.78;
@@ -190,6 +197,10 @@
     font-family: var(--font);
     font-size: 0.94rem;
     padding: 0;
+  }
+
+  .search-input:focus-visible {
+    outline: none;
   }
 
   .search-input::placeholder {
