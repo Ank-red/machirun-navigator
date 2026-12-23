@@ -102,10 +102,10 @@
       <div class="hud-instruction">{headlineText}</div>
       <div class="hud-meta">
         {#if !progress?.isArrived}
-          <span class="hud-distance">次まで {nextStepDistanceText}</span>
+          <span class="hud-distance mono">次まで {nextStepDistanceText}</span>
         {/if}
-        <span>残り {remainingDistanceText}</span>
-        <span>{remainingDurationText}</span>
+        <span class="mono">残り {remainingDistanceText}</span>
+        <span class="mono">{remainingDurationText}</span>
         <span class="chip tiny border no-margin hud-mode-chip">
           <i>{modeSpec.icon}</i>
           <span>{modeSpec.label}</span>
@@ -114,7 +114,7 @@
       {#if rerouteNotice}
         <div class="small-text primary-text">{rerouteNotice}</div>
       {:else if progress?.isOffRoute}
-        <div class="small-text error-text">
+        <div class="small-text error-text mono">
           ルート逸脱 ({formatDistanceM(progress.deviationM)})
         </div>
       {/if}
@@ -126,8 +126,9 @@
       type="button"
       class={[
         "circle small",
-        orientationMode === "heading-up" ? "primary" : "border",
+        orientationMode === "heading-up" ? "primary active" : "border",
       ]}
+      aria-pressed={orientationMode === "heading-up"}
       aria-label={orientationMode === "heading-up"
         ? "北を上にする"
         : "進行方向を上にする"}

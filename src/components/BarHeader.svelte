@@ -1,4 +1,4 @@
-<!-- アプリ共通ヘッダー（ブランドロゴテキスト・更新通知・ダウンロードリンク・タブ切替・テーマ切替） -->
+<!-- アプリ共通スリムヘッダー（ブランドロゴテキスト・Tauri 更新通知・Web 限定配布リンク・テーマ切替） -->
 <script lang="ts">
   import { IS_TAURI } from "../core/platform.ts";
   import { MACHIRUN_DOWNLOAD_SITE_URL } from "../core/releaseSemver.ts";
@@ -10,17 +10,16 @@
     cycleNavigatorTheme,
     getNavigatorThemeIcon,
     getNavigatorThemeLabel,
-    navState,
   } from "../states/navigatorState.svelte.ts";
   import BrandWordmark from "./BrandWordmark.svelte";
 </script>
 
 <header class="surface-container app-header">
-  <nav class="wrap-safe">
+  <div class="header-row">
     <span class="brand-group">
-      <BrandWordmark height="var(--header-wordmark-h, 1.625rem)" />
+      <BrandWordmark height="var(--header-wordmark-h, 1.45rem)" />
     </span>
-    <div class="max"></div>
+    <div class="header-spacer"></div>
 
     {#if IS_TAURI && desktopState.availableUpdate}
       <button
@@ -32,12 +31,12 @@
         title={`最新バージョン v${desktopState.availableUpdate.version} が利用可能です`}
       >
         <i>system_update_alt</i>
-        <span class="update-label-full">
+        <span class="update-label-full mono">
           {desktopState.isUpdating
             ? `更新中 (${desktopState.updateProgress}%)`
             : `v${desktopState.availableUpdate.version} に更新`}
         </span>
-        <span class="update-label-short">
+        <span class="update-label-short mono">
           {desktopState.isUpdating
             ? `${desktopState.updateProgress}%`
             : `v${desktopState.availableUpdate.version}`}
@@ -59,51 +58,39 @@
       </a>
     {/if}
 
-    <div class="tabs app-tabs" role="tablist" aria-label="表示切替">
-      <button
-        type="button"
-        class={["transparent", navState.activeTab === "map" && "active"]}
-        onclick={() => (navState.activeTab = "map")}
-      >
-        <i>explore</i>
-        <span>マップ</span>
-      </button>
-      <button
-        type="button"
-        class={["transparent", navState.activeTab === "info" && "active"]}
-        onclick={() => (navState.activeTab = "info")}
-      >
-        <i>info</i>
-        <span>情報</span>
-      </button>
-    </div>
-
     <button
       type="button"
-      class="circle transparent theme-btn"
+      class="circle transparent small theme-btn"
       aria-label={`テーマ切替（現在: ${getNavigatorThemeLabel()}）`}
       title={`テーマ: ${getNavigatorThemeLabel()}`}
       onclick={cycleNavigatorTheme}
     >
       <i>{getNavigatorThemeIcon()}</i>
     </button>
-  </nav>
+  </div>
 </header>
 
 <style>
   .app-header {
-    position: sticky;
-    top: var(--ank-safe-top, 0px);
+    position: relative;
     z-index: 20;
+    flex-shrink: 0;
     padding-inline: 0.75rem;
     border-block-end: 1px solid var(--outline-variant);
-    --header-wordmark-h: 1.625rem;
+    --header-wordmark-h: 1.45rem;
   }
 
-  .wrap-safe {
+  .header-row {
+    display: flex;
+    align-items: center;
     min-inline-size: 0;
-    min-block-size: 3.25rem;
-    gap: 0.45rem;
+    min-block-size: 2.75rem;
+    gap: 0.4rem;
+  }
+
+  .header-spacer {
+    flex: 1 1 auto;
+    min-inline-size: 0.25rem;
   }
 
   .brand-group {
@@ -112,11 +99,6 @@
     min-inline-size: 0;
     flex-shrink: 1;
     overflow: hidden;
-  }
-
-  .app-tabs {
-    border: none;
-    flex-shrink: 0;
   }
 
   .update-btn,
@@ -130,14 +112,14 @@
     display: none;
   }
 
-  @media (max-width: 600px) {
+  @media (max-width: 759.98px) {
     .app-header {
-      padding-inline: 0.45rem;
-      --header-wordmark-h: 1.25rem;
+      padding-inline: 0.55rem;
+      --header-wordmark-h: 1.2rem;
     }
 
-    .wrap-safe {
-      min-block-size: 3rem;
+    .header-row {
+      min-block-size: 2.5rem;
       gap: 0.25rem;
     }
 
@@ -157,25 +139,8 @@
       justify-content: center;
     }
 
-    .app-tabs button {
-      padding-inline: 0.5rem;
-      block-size: 2rem;
-      font-size: 0.8rem;
-      gap: 0.2rem;
-    }
-
     .theme-btn {
       --_size: 2rem;
-    }
-  }
-
-  @media (max-width: 460px) {
-    .app-header {
-      --header-wordmark-h: 1rem;
-    }
-
-    .app-tabs button i {
-      display: none;
     }
   }
 </style>

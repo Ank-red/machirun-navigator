@@ -34,6 +34,8 @@ const LAYER_LABEL_MAP: ReadonlyArray<readonly [RegExp, string]> = [
   [/^BusStopAtsunagiViaKamogai/i, "バス停：あつなぎ線（鴨飼経由）"],
   [/^BusStopCircular/i, "バス停：循環線"],
   [/^BusStopKamogai/i, "バス停：鴨飼線"],
+  [/^Road/i, "道路"],
+  [/^Railway|^Rail|^Train/i, "鉄道路線"],
   [/^KyobaraJinjacho/i, "神社庁"],
   [/^KyobaraPolice/i, "警察施設"],
   [/^KyobaraPrefHighSchools/i, "県立高校"],
@@ -69,6 +71,7 @@ export function classifyLayerFileName(fileName: string): MapLayerCategory {
   if (/^BusRoute/i.test(base)) return "bus-route";
   if (/^BusStop/i.test(base)) return "bus-stop";
   if (/^Road/i.test(base)) return "road";
+  if (/^Railway|^Rail|^Train|^LineRail/i.test(base)) return "railway";
   if (/^TourSpot/i.test(base)) return "tourism";
   if (/^Store/i.test(base)) return "shop";
   if (/^Landmark/i.test(base)) return "landmark";

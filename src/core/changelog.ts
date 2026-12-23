@@ -1,5 +1,6 @@
 /** コミット履歴のバージョン・カテゴリ別整形ヘルパー */
 
+import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/svelte";
 import type { CommitEntry } from "./types.ts";
 
 /** 整形後のコミット表示アイテム */
@@ -171,4 +172,65 @@ export function buildReleaseSections(
     date: section.date,
     categories: groupCommitsByCategory(section.commits),
   }));
+}
+
+/**
+ * ビルド時注入のフラット変更履歴を `SettingsAboutPanel` 互換のバージョン配列へ変換する
+ *
+ * @param rawCommits ビルド時注入のコミット履歴
+ * @returns バージョン単位の変更履歴配列
+ */
+export function buildSettingsChangelogReleases(
+  rawCommits: readonly CommitEntry[],
+): SettingsChangelogRelease[] {
+  const sections: Array<{
+    version: string;
+    date: string;
+    commits: Array<{ readonly message: string }>;
+  }> = [];
+
+  let current = {
+    version: "最新 / 未リリース",
+    date: rawCommits[0]?.date ?? "",
+    commits: [] as Array<{ readonly message: string }>,
+  };
+
+  const seenHashes = new Set<string>();
+  for (const commit of rawCommits) {
+    const hash = commit.hash.trim();
+    if (hash && seenHashes.has(hash)) {
+      continue;
+    }
+    if (hash) {
+      seenHashes.add(hash);
+    }
+    const trimmed = commit.subject.trim();
+    const isVersionOnly =
+      /^v?[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$/i.test(trimmed);
+    const isInternalCommit =
+      /^(?:dev|chore|ci|test|build)(?:\([^)]*\))?!?\s*[:：]/i.test(trimmed) ||
+      /^temp$/i.test(trimmed);
+
+    if (commit.versionTag) {
+      if (current.commits.length > 0) {
+        sections.push(current);
+      }
+      current = {
+        version: commit.versionTag,
+        date: commit.date,
+        commits: [],
+      };
+      if (!isVersionOnly && !isInternalCommit) {
+        current.commits.push({ message: trimmed });
+      }
+    } else if (!isVersionOnly && !isInternalCommit) {
+      current.commits.push({ message: trimmed });
+    }
+  }
+
+  if (current.commits.length > 0) {
+    sections.push(current);
+  }
+
+  return sections;
 }

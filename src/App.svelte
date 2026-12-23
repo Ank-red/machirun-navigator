@@ -1,6 +1,7 @@
-<!-- アプリ全体のシェル（カスタムタイトルバー・ヘッダー・タブ切替・初回マニフェスト読込・Tauri 専用更新通知・VR 同期） -->
+<!-- アプリ全体のシェル（flow タイトルバー・スリムヘッダー・単一 DOM 上下レスポンシブナビ・全面地図・共通設定ダイアログ） -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import AppNavBar from "./components/AppNavBar.svelte";
   import BarHeader from "./components/BarHeader.svelte";
   import BarTitle from "./components/BarTitle.svelte";
   import { IS_TAURI } from "./core/platform.ts";
@@ -14,7 +15,7 @@
     syncVrOverlayPanelNow,
     vrOverlayState,
   } from "./states/vrOverlayState.svelte.ts";
-  import InfoView from "./views/Info.svelte";
+  import AppSettingsDialog from "./views/AppSettingsDialog.svelte";
   import MapView from "./views/Map.svelte";
 
   onMount(() => {
@@ -55,37 +56,46 @@
   });
 </script>
 
-<BarTitle />
-
-<div class="app-shell">
+<div class="ank-app-shell">
+  <BarTitle />
   <BarHeader />
 
-  <main class="app-main">
-    {#if navState.activeTab === "map"}
+  <div class="app-grid">
+    <AppNavBar />
+
+    <main class="map-workspace">
       <MapView />
-    {:else}
-      <InfoView />
-    {/if}
-  </main>
+    </main>
+  </div>
 </div>
 
+<AppSettingsDialog />
+
 <style>
-  .app-shell {
-    min-block-size: 100dvh;
-    padding-top: var(--ank-safe-top, 0px);
-    padding-inline-start: env(safe-area-inset-left, 0px);
-    padding-inline-end: env(safe-area-inset-right, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
+  .app-grid {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    inline-size: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: hidden;
   }
 
-  .app-main {
-    flex: 1 1 auto;
+  .map-workspace {
+    grid-row: 2;
+    min-block-size: 0;
+    min-inline-size: 0;
     inline-size: 100%;
-    max-inline-size: 100%;
-    padding: 0.75rem;
-    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  @media (max-width: 759.98px) {
+    .app-grid {
+      grid-template-rows: minmax(0, 1fr) auto;
+    }
+
+    .map-workspace {
+      grid-row: 1;
+    }
   }
 </style>
