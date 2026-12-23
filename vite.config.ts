@@ -74,7 +74,7 @@ export default defineConfig(() => {
           display: "standalone",
           display_override: ["window-controls-overlay", "standalone"],
           lang: "ja",
-          theme_color: "#00497d",
+          theme_color: "#0078b2",
           background_color: "#f8f9ff",
           start_url: basePath,
           scope: basePath,
