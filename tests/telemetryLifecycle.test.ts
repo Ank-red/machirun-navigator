@@ -182,6 +182,103 @@ describe("attachOscPoseTelemetrySubscription", () => {
     emitLate!(makeOscEvent("2026-01-01T00:00:05.000Z", 10, 0, 10, 90));
     expect(pushCalled).toBe(0);
   });
+
+  test("6DoF OSC 姿勢列から vehicle / foot の motionHint を推定しスナップショットと送信バッチへ伝播する", async () => {
+    const tracker = new PositionTracker();
+    const sentBodies: string[] = [];
+    const sender = new CloudTelemetrySender({
+      endpointUrl: "https://example.org/v1/telemetry",
+      publicKeyUrl: "https://example.org/v1/telemetry/public-key",
+      flushIntervalMs: TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
+      collectorOptions: {
+        minDistanceM: 1,
+        bucketDurationMs: 60_000,
+        maxBufferSize: 50,
+      },
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async (_url, bodyJson) => {
+        sentBodies.push(bodyJson);
+      },
+    });
+    sender.setEnabled(true);
+
+    let emitPose: ((event: OscPoseEvent) => void) | null = null;
+    let disposeSub: (() => void) | null = null;
+    const snapshots: PositionSnapshot[] = [];
+
+    await attachOscPoseTelemetrySubscription({
+      subscribe: async (onPose) => {
+        emitPose = onPose;
+        return () => {};
+      },
+      pushSample: (sample) => tracker.pushSample(sample),
+      recordSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+        return sender.recordSample(snapshot);
+      },
+      onRecorded: () => {},
+      isDisposed: () => false,
+      onUnlistenReady: (unlisten) => {
+        disposeSub = unlisten;
+      },
+    });
+
+    // 車両相当: 10 m/s 直進（+Z）、進行方向と一致するヨー角 0°、ロール微振動
+    for (let i = 0; i < 6; i += 1) {
+      const ts = new Date(1_700_000_000_000 + i * 200).toISOString();
+      emitPose!({
+        receivedAt: ts,
+        pose: {
+          x: 0,
+          y: i % 2 === 0 ? 0.0 : 0.02,
+          z: i * 2.0,
+          rx: 0.5,
+          ry: 0,
+          rz: i % 2 === 0 ? -0.4 : 0.4,
+        },
+      });
+    }
+    expect(snapshots.at(-1)?.motionHint).toBe("vehicle");
+    expect(snapshots.at(-1)?.pitchDeg).toBe(0.5);
+
+    // 購読解除後に再登録し、検出器のヒステリシスがリセットされた状態で徒歩相当を投入
+    disposeSub!();
+    await attachOscPoseTelemetrySubscription({
+      subscribe: async (onPose) => {
+        emitPose = onPose;
+        return () => {};
+      },
+      pushSample: (sample) => tracker.pushSample(sample),
+      recordSnapshot: (snapshot) => {
+        snapshots.push(snapshot);
+        return sender.recordSample(snapshot);
+      },
+      onRecorded: () => {},
+      isDisposed: () => false,
+      onUnlistenReady: (unlisten) => {
+        disposeSub = unlisten;
+      },
+    });
+
+    // 徒歩相当: 1.5 m/s の横移動（+Z 移動に対してカメラ向き ry=90°）
+    for (let i = 0; i < 6; i += 1) {
+      const ts = new Date(1_700_000_010_000 + i * 200).toISOString();
+      emitPose!({
+        receivedAt: ts,
+        pose: { x: 0, y: 0, z: i * 0.3, rx: 0, ry: 90, rz: 0 },
+      });
+    }
+    expect(snapshots.at(-1)?.motionHint).toBe("foot");
+    expect(await sender.flush()).toBe(true);
+    const decoded = JSON.parse(sentBodies[0]!) as {
+      payload: { samples: Array<{ motionHint?: string }> };
+    };
+    const hints = decoded.payload.samples.map((s) => s.motionHint);
+    expect(hints).toContain("vehicle");
+    expect(hints).toContain("foot");
+    disposeSub!();
+    sender.dispose();
+  });
 });
 
 describe("createTelemetryLifecycleController", () => {

@@ -1,14 +1,15 @@
-# コーディング規約
+# コーディング規約 — Machirun Navigator
 
-## ファイル構成・サイズ
+## 適用する共通規約
 
-- 1 ファイル 400 行以下を目標とし、800 行を超えない。
+- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
+- 全プロジェクト共通規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
+- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+- Rust / Tauri v2 規約: `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
+
+## TypeScript / Svelte 5（固有ルール）
+
 - 各ソースファイル先頭に 1 行責務 JSDoc（または HTML コメント）を記述する。
-
-## TypeScript / Svelte 5
-
-- `import type` は文レベルで使用する（`verbatimModuleSyntax: true`）。
-- 相対 import には `.ts` 拡張子を明示する。
 - リアクティブ状態を外部へ渡す・永続化する際は `$state.snapshot()` を使用する。
 - 外部 JSON や GeoJSON はプロトタイプ汚染対策（`__proto__` / `constructor` / `prototype` 排除）および座標有限値検証を通してから利用する。
 
@@ -24,7 +25,7 @@
 ## 依存境界・ライセンス
 
 - `@ankred/toolkit-dev` は Vite ビルド設定・型定義・開発 CLI のみ利用し、ブラウザ実行コードからは import しない。
-- 本アプリのソースコードは `GPL-3.0-only` とする。共通基盤パッケージ（`@ankred/toolkit-ui`・`@ankred/toolkit-machirun`・`toolkit-vr`）は `MPL-2.0 OR GPL-3.0-only` で利用可。
+- 本アプリのソースコードは `GPL-3.0-only` とする。共通基盤パッケージ（`@ankred/toolkit-ui`・`@ankred/toolkit-machirun`・`toolkit-vr`）は `MPL-2.0` 単一ライセンスのファイル単位コピーレフト境界で利用する。
 
 ## セキュリティ不変条件（CSP / SSRF / ローカルデータ保護）
 

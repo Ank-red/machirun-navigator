@@ -1,6 +1,7 @@
 /** オプトイン式 E2EE 移動ログ収集・封筒書き出し／送信サービス（既定 Fail-Closed） */
 
 import { invoke } from "@tauri-apps/api/core";
+import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import { TelemetryCollector } from "@ankred/toolkit-machirun/telemetry";
 import type {
   EncryptedTelemetryEnvelope,
@@ -297,15 +298,29 @@ export async function attachOscPoseTelemetrySubscription(
   options: OscPoseSubscriptionOptions,
 ): Promise<void> {
   const nowFn = options.nowMs ?? Date.now;
+  const motionDetector = new CameraPoseMotionDetector();
   const unlisten = await options.subscribe((event) => {
     if (options.isDisposed()) return;
-    const sample: PositionSample = {
-      timestampMs: Date.parse(event.receivedAt) || nowFn(),
+    const timestampMs = Date.parse(event.receivedAt) || nowFn();
+    const assessment = motionDetector.pushPose({
+      timestampMs,
       x: event.pose.x,
       y: event.pose.y,
       z: event.pose.z,
+      rxDeg: event.pose.rx,
+      ryDeg: event.pose.ry,
+      rzDeg: event.pose.rz,
+    });
+    const sample: PositionSample = {
+      timestampMs,
+      x: event.pose.x,
+      y: event.pose.y,
+      z: event.pose.z,
+      pitchDeg: event.pose.rx,
       yawDeg: ((event.pose.ry % 360) + 360) % 360,
+      rollDeg: event.pose.rz,
       source: "osc",
+      ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
     };
     const snapshot = options.pushSample(sample);
     if (options.recordSnapshot(snapshot)) {
@@ -313,9 +328,14 @@ export async function attachOscPoseTelemetrySubscription(
     }
   });
 
-  if (options.isDisposed()) {
+  const wrappedUnlisten = (): void => {
+    motionDetector.reset();
     unlisten();
+  };
+
+  if (options.isDisposed()) {
+    wrappedUnlisten();
     return;
   }
-  options.onUnlistenReady(unlisten);
+  options.onUnlistenReady(wrappedUnlisten);
 }
