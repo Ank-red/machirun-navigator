@@ -16,7 +16,7 @@ import type {
   PositionSnapshot,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
-import { DEFAULT_GEO_BOUNDS } from "./mapSources.ts";
+import { DEFAULT_GEO_BOUNDS, DEFAULT_WORLD_CENTER } from "./mapSources.ts";
 
 /** マニフェストに bounds が無い場合の町林市デフォルト半幅（メートル、3000m×3000m） */
 export const DEFAULT_WORLD_HALF_SPAN_M = 1500;
@@ -101,22 +101,112 @@ export function isUsableGeoBounds(
 }
 
 /**
- * ワールド基準点を中心とする正方形（既定 3000m×3000m）の地理境界を算出する
+ * マニフェストから有効な `worldBounds`（存在する場合）を型安全に抽出する
+ *
+ * `@ankred/toolkit-machirun` の型定義が `worldBounds` を未公開の版でも
+ * ランタイム・型ともに安全に参照できるようナローイングして検証する。
+ *
+ * @param manifest 地図マニフェスト
+ * @returns 有効な `GeoBounds`（未定義・不正時は `undefined`）
+ */
+export function extractManifestWorldBounds(
+  manifest: MapManifestV2 | null | undefined,
+): GeoBounds | undefined {
+  if (!manifest || !("worldBounds" in manifest)) return undefined;
+  const candidate = (manifest as { readonly worldBounds?: unknown })
+    .worldBounds;
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return undefined;
+  }
+  const obj = candidate as Record<string, unknown>;
+  if (
+    typeof obj.minLon !== "number" ||
+    typeof obj.minLat !== "number" ||
+    typeof obj.maxLon !== "number" ||
+    typeof obj.maxLat !== "number"
+  ) {
+    return undefined;
+  }
+  const bounds: GeoBounds = {
+    minLon: obj.minLon,
+    minLat: obj.minLat,
+    maxLon: obj.maxLon,
+    maxLat: obj.maxLat,
+  };
+  return isUsableGeoBounds(bounds) ? bounds : undefined;
+}
+
+/**
+ * マニフェストの基準境界を解決する（`worldBounds` を地物 AABB `bounds` より優先）
+ *
+ * @param manifest 地図マニフェスト
+ * @returns 優先基準となる有効な `GeoBounds`（いずれも無い場合は `undefined`）
+ */
+export function resolveManifestPrimaryBounds(
+  manifest: MapManifestV2 | null | undefined,
+): GeoBounds | undefined {
+  const worldBounds = extractManifestWorldBounds(manifest);
+  if (worldBounds) return worldBounds;
+  if (manifest && isUsableGeoBounds(manifest.bounds)) {
+    return manifest.bounds;
+  }
+  return undefined;
+}
+
+/**
+ * 「全体を表示」操作でフィットすべき基準境界を解決する
+ *
+ * `worldBounds` が存在する場合は地物 AABB より優先し、無い場合は
+ * 地物境界 → `maxBounds` の順でフォールバックする。
+ *
+ * @param worldBounds マニフェスト定義のワールド全体境界（省略可）
+ * @param featureBounds 表示対象レイヤーの地物 AABB（省略可）
+ * @param maxBounds 解決済み最大境界
+ * @returns フィット対象の `GeoBounds`
+ */
+export function resolveFitAllBounds(
+  worldBounds: GeoBounds | undefined | null,
+  featureBounds: GeoBounds | null,
+  maxBounds: GeoBounds,
+): GeoBounds {
+  if (isUsableGeoBounds(worldBounds)) {
+    return worldBounds;
+  }
+  if (isUsableGeoBounds(featureBounds)) {
+    return featureBounds;
+  }
+  return maxBounds;
+}
+
+/**
+ * ワールド中心座標を基準とする正方形（既定 3000m×3000m）の地理境界を算出する
+ *
+ * 既定中心は原点 `(0, 0)` ではなく町林市の実ワールド測量中心 `DEFAULT_WORLD_CENTER`
+ * （`(-1049.0, -939.8)`）とし、`DEFAULT_GEO_BOUNDS` と整合させる。
  *
  * @param transform 座標変換パラメータ
  * @param halfSpanM 中心からの半幅（メートル、既定 `1500`）
+ * @param centerWorld 正方形の中心ワールド座標（既定 `DEFAULT_WORLD_CENTER`）
  * @returns 正方形を包含する地理境界
  */
 export function createWorldSquareGeoBounds(
   transform: WorldCoordinateTransform,
   halfSpanM: number = DEFAULT_WORLD_HALF_SPAN_M,
+  centerWorld: {
+    readonly x: number;
+    readonly z: number;
+  } = DEFAULT_WORLD_CENTER,
 ): GeoBounds {
   const span =
     Number.isFinite(halfSpanM) && halfSpanM > 0
       ? halfSpanM
       : DEFAULT_WORLD_HALF_SPAN_M;
-  const cx = Number.isFinite(transform.originX) ? transform.originX : 0;
-  const cz = Number.isFinite(transform.originZ) ? transform.originZ : 0;
+  const cx = Number.isFinite(centerWorld.x)
+    ? centerWorld.x
+    : DEFAULT_WORLD_CENTER.x;
+  const cz = Number.isFinite(centerWorld.z)
+    ? centerWorld.z
+    : DEFAULT_WORLD_CENTER.z;
   const corners = [
     worldToGeo({ x: cx - span, y: 0, z: cz - span }, transform),
     worldToGeo({ x: cx + span, y: 0, z: cz - span }, transform),
@@ -143,23 +233,28 @@ export function createWorldSquareGeoBounds(
 /**
  * 地図のパン・ズーム制限に用いる `maxBounds` を解決する
  *
- * 優先順位: マニフェストの有効な `bounds` → 座標変換基準の `3000×3000m` 範囲。
+ * 優先順位: 有効な `worldBounds` → マニフェストの有効な `bounds`（地物 AABB）→
+ * 町林市実ワールド測量範囲 `DEFAULT_GEO_BOUNDS`。
  * 読み込み済みレイヤーの地物境界が基準範囲の外側へはみ出す場合のみ包含拡張し、
  * データ欠けを防ぎつつ過度なズームアウトを抑止する。
  *
  * @param manifestBounds マニフェスト定義の境界（省略可）
- * @param transform 座標変換パラメータ
+ * @param _transform 座標変換パラメータ（既存シグネチャ互換のため保持）
  * @param layers 読み込み済みレイヤー一覧
+ * @param worldBounds マニフェスト定義のワールド全体境界（省略可・`manifestBounds` より優先）
  * @returns 解決済み `GeoBounds`
  */
 export function resolveMapMaxBounds(
   manifestBounds: GeoBounds | undefined,
-  transform: WorldCoordinateTransform,
+  _transform: WorldCoordinateTransform,
   layers: readonly MapLayerSource[],
+  worldBounds?: GeoBounds,
 ): GeoBounds {
-  const baseBounds = isUsableGeoBounds(manifestBounds)
-    ? manifestBounds
-    : createWorldSquareGeoBounds(transform, DEFAULT_WORLD_HALF_SPAN_M);
+  const baseBounds = isUsableGeoBounds(worldBounds)
+    ? worldBounds
+    : isUsableGeoBounds(manifestBounds)
+      ? manifestBounds
+      : DEFAULT_GEO_BOUNDS;
 
   const featureBounds =
     layers.length > 0

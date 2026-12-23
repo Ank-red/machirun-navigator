@@ -52,7 +52,9 @@ import {
 import {
   clampCenterToBounds,
   computeOrientationToggle,
+  extractManifestWorldBounds,
   mergeReloadedLayerVisibility,
+  resolveFitAllBounds,
   resolveManifestBasemaps,
   resolveMapMaxBounds,
   resolveNextBasemapId,
@@ -89,6 +91,7 @@ const transformListeners = new Set<
 >();
 
 let roadGraph: RoadGraph = { schemaVersion: 1, nodes: [], edges: [] };
+let activeWorldBounds: GeoBounds | null = null;
 let hasInitializedViewport = false;
 let initialFitBoundsPending: GeoBounds | null = null;
 const EMPTY_ENDPOINT_CATALOG: RouteEndpointCatalog = {
@@ -512,12 +515,26 @@ export async function loadCloudMap(
       listener(bundle.coordinateTransform);
     }
 
+    const manifestWorldBounds = extractManifestWorldBounds(bundle.manifest);
+    activeWorldBounds = manifestWorldBounds ?? null;
     const nextMaxBounds = resolveMapMaxBounds(
       bundle.manifest.bounds,
       bundle.coordinateTransform,
       navState.layers,
+      manifestWorldBounds,
     );
     maxBoundsRaw = nextMaxBounds;
+
+    const initialBundleCenter =
+      bundle.world?.defaultCenter ??
+      (manifestWorldBounds
+        ? {
+            lon:
+              (manifestWorldBounds.minLon + manifestWorldBounds.maxLon) * 0.5,
+            lat:
+              (manifestWorldBounds.minLat + manifestWorldBounds.maxLat) * 0.5,
+          }
+        : bundle.center);
 
     const viewportDecision = resolveReloadViewportDecision({
       hasInitializedViewport,
@@ -527,7 +544,7 @@ export async function loadCloudMap(
         zoom: navUiState.mapZoom,
         bearingDeg: navUiState.mapBearingDeg,
       },
-      bundleCenter: bundle.center,
+      bundleCenter: initialBundleCenter,
       bundleZoom: bundle.zoom,
       maxBounds: nextMaxBounds,
     });
@@ -635,14 +652,19 @@ export function focusSearchResult(result: MapSearchResult): void {
   navState.mapZoom = Math.max(navState.mapZoom, 16.5);
 }
 
-/** 表示中の全レイヤーが収まるようビューポートをフィットする */
+/** 表示中の全レイヤー（または `worldBounds`）が収まるようビューポートをフィットする */
 export function fitAllVisibleLayers(): void {
   navState.followPosition = false;
   const visible = navState.layers.filter((l) => l.visible);
   const target = visible.length > 0 ? visible : navState.layers;
-  const bounds =
-    computeGeoBoundsFromFeatures(target.map((l) => l.collection)) ??
-    maxBoundsRaw;
+  const featureBounds = computeGeoBoundsFromFeatures(
+    target.map((l) => l.collection),
+  );
+  const bounds = resolveFitAllBounds(
+    activeWorldBounds,
+    featureBounds,
+    maxBoundsRaw,
+  );
   fitCameraToBounds(bounds);
 }
 

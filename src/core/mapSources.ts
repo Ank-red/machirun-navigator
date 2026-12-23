@@ -13,16 +13,25 @@ import type { MapSourceProfile } from "./types.ts";
 /** 既定のローカルマップマニフェスト URL */
 export const DEFAULT_LOCAL_MANIFEST_URL = "/local-map/manifest.json";
 
-/** 既定の地理境界（レイヤー未読込時の町林市周辺フォールバック） */
+/** 既定の地理境界（町林市の実ワールド測量範囲 3000m×3000m） */
 export const DEFAULT_GEO_BOUNDS: GeoBounds = {
-  minLon: 135.97,
-  minLat: 35.99,
-  maxLon: 136.01,
-  maxLat: 36.01,
+  minLon: 135.97172718,
+  minLat: 35.97800898,
+  maxLon: 136.00500237,
+  maxLat: 36.00504934,
 };
 
-/** 緯度 1 度あたりの近似メートル距離 */
-const METERS_PER_DEGREE_LAT = 111_132;
+/** 町林市実ワールド測量基準の経度 1 度あたり距離（メートル/度） */
+export const DEFAULT_METERS_PER_DEGREE_LON = 90_157.2757;
+
+/** 町林市実ワールド測量基準の緯度 1 度あたり距離（メートル/度） */
+export const DEFAULT_METERS_PER_DEGREE_LAT = 110_945.2622;
+
+/** 町林市実ワールドの測量中心座標（メートル、`DEFAULT_GEO_BOUNDS` に対応） */
+export const DEFAULT_WORLD_CENTER = Object.freeze({
+  x: -1049.0,
+  z: -939.8,
+});
 
 /**
  * 既存 v1/旧形式 `manifest.json`（`fileName` 配列）を
@@ -129,14 +138,13 @@ export function createFallbackCoordinateTransform(
 ): WorldCoordinateTransform {
   const centerLon = (bounds.minLon + bounds.maxLon) * 0.5;
   const centerLat = (bounds.minLat + bounds.maxLat) * 0.5;
-  const cosLat = Math.max(0.1, Math.cos((centerLat * Math.PI) / 180));
   return {
     originX: 0,
     originZ: 0,
     originLon: centerLon,
     originLat: centerLat,
-    metersPerDegreeLon: 111_320 * cosLat,
-    metersPerDegreeLat: METERS_PER_DEGREE_LAT,
+    metersPerDegreeLon: DEFAULT_METERS_PER_DEGREE_LON,
+    metersPerDegreeLat: DEFAULT_METERS_PER_DEGREE_LAT,
   };
 }
 
