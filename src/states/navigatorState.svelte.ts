@@ -11,6 +11,7 @@ import {
 import { basemapToBackgroundConfig } from "@ankred/toolkit-machirun/layers";
 import { evaluateRouteProgress } from "@ankred/toolkit-machirun/routing";
 import {
+  applyBeerCssThemeColor,
   getThemeModeIcon,
   getThemeModeLabel,
   ThemeController,
@@ -71,6 +72,9 @@ import type {
 } from "../core/settingsCategories.ts";
 import type { RouteEndpointCatalog } from "../core/types.ts";
 import { nextTravelMode } from "../core/vrOverlay.ts";
+
+/** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
+export const DEFAULT_THEME_COLOR = "#0078b2";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
@@ -371,9 +375,11 @@ export function onCoordinateTransformChange(
 /** テーマを初期化し、システム配色変更に追従する */
 export function initializeNavigatorTheme(): void {
   const mode = themeController.restore();
+  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
   navState.themeMode = mode;
   navState.themeResolved = themeController.resolved;
   themeController.observeSystemTheme((nextMode, nextResolved) => {
+    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
     navState.themeMode = nextMode;
     navState.themeResolved = nextResolved;
   });
@@ -382,6 +388,7 @@ export function initializeNavigatorTheme(): void {
 /** テーマモードを循環切替する */
 export function cycleNavigatorTheme(): void {
   const next = themeController.cycle();
+  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
   navState.themeMode = next.mode;
   navState.themeResolved = next.resolved;
 }
@@ -389,6 +396,7 @@ export function cycleNavigatorTheme(): void {
 /** テーマモードを明示指定して切り替える */
 export function setNavigatorThemeMode(mode: typeof themeController.mode): void {
   themeController.setMode(mode);
+  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
   navState.themeMode = themeController.mode;
   navState.themeResolved = themeController.resolved;
 }

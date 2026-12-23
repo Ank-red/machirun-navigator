@@ -43,7 +43,7 @@
     inset-inline-start: 50%;
     inset-block-start: 50%;
     transform: translate(-50%, -50%);
-    background-color: #00497d;
+    background-color: #0078b2;
     -webkit-mask-image: var(--wordmark-url);
     -webkit-mask-position: center;
     -webkit-mask-repeat: no-repeat;

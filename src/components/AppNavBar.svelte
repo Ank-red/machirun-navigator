@@ -51,6 +51,7 @@
   /* PC 広幅（>= 760px）: グリッド上端のコンパクトな上部ナビゲーションバー */
   .app-nav {
     grid-row: 1;
+    grid-column: 1;
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -108,6 +109,7 @@
   @media (max-width: 759.98px) {
     .app-nav {
       grid-row: 2;
+      grid-column: 1;
       justify-content: space-around;
       gap: 0.1rem;
       padding: 0.25rem 0.35rem calc(0.25rem + env(safe-area-inset-bottom, 0px));

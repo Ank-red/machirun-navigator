@@ -356,3 +356,68 @@ describe("境界クランプ・視点保持・向き切替・鉄道レイヤー"
     ]);
   });
 });
+
+describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査", () => {
+  test("App.svelte と AppNavBar.svelte が BeerCSS の 3 列グリッドを無効化し単一列へ明示配置する", () => {
+    const appSrc = readFileSync(resolve(REPO_ROOT, "src/App.svelte"), "utf8");
+    expect(appSrc).toContain("grid-template-columns: minmax(0, 1fr);");
+    expect(appSrc).toContain("grid-template-areas: none;");
+    expect(appSrc).toContain("grid-area: 2 / 1;");
+    expect(appSrc).toContain("overflow: clip;");
+    expect(appSrc).toContain("grid-area: 1 / 1;");
+
+    const navSrc = readFileSync(
+      resolve(REPO_ROOT, "src/components/AppNavBar.svelte"),
+      "utf8",
+    );
+    const gridColumnMatches = navSrc.match(/grid-column:\s*1;/g) ?? [];
+    expect(gridColumnMatches.length).toBeGreaterThanOrEqual(2);
+    expect(navSrc).toContain("grid-row: 1;");
+    expect(navSrc).toContain("grid-row: 2;");
+  });
+
+  test("ロゴ・アイコン・テーマカラー・状態管理が #0078b2 に統一され旧 #00497d を含まない", () => {
+    const indexHtml = readFileSync(resolve(REPO_ROOT, "index.html"), "utf8");
+    expect(indexHtml).toContain(
+      '<meta name="theme-color" content="#0078b2" />',
+    );
+    expect(indexHtml).not.toContain("#00497d");
+
+    const viteConfig = readFileSync(
+      resolve(REPO_ROOT, "vite.config.ts"),
+      "utf8",
+    );
+    expect(viteConfig).toContain('theme_color: "#0078b2"');
+    expect(viteConfig).not.toContain("#00497d");
+
+    const wordmark = readFileSync(
+      resolve(REPO_ROOT, "src/components/BrandWordmark.svelte"),
+      "utf8",
+    );
+    expect(wordmark).toContain("background-color: #0078b2;");
+    expect(wordmark).not.toContain("#00497d");
+
+    const iconSvg = readFileSync(resolve(REPO_ROOT, "public/icon.svg"), "utf8");
+    expect(iconSvg).toContain('fill="#0078b2"');
+    expect(iconSvg).not.toContain("#00497d");
+
+    const logoSvg = readFileSync(
+      resolve(REPO_ROOT, "public/Machirun_Navigator.svg"),
+      "utf8",
+    );
+    expect(logoSvg).toContain("fill:#0078b2;fill-opacity:1");
+    expect(logoSvg).not.toContain("#00497d");
+
+    const navState = readFileSync(
+      resolve(REPO_ROOT, "src/states/navigatorState.svelte.ts"),
+      "utf8",
+    );
+    expect(navState).toContain("applyBeerCssThemeColor");
+    expect(navState).toContain('export const DEFAULT_THEME_COLOR = "#0078b2";');
+    expect(
+      (navState.match(/applyBeerCssThemeColor\(DEFAULT_THEME_COLOR\)/g) ?? [])
+        .length,
+    ).toBe(4);
+    expect(navState).not.toContain("#00497d");
+  });
+});

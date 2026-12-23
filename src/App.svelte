@@ -141,16 +141,18 @@
     min-block-size: 0;
     inline-size: 100%;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: none;
     overflow: hidden;
   }
 
   .map-workspace {
-    grid-row: 2;
+    grid-area: 2 / 1;
     min-block-size: 0;
     min-inline-size: 0;
     inline-size: 100%;
-    overflow: hidden;
+    overflow: clip;
   }
 
   @media (max-width: 759.98px) {
@@ -159,7 +161,7 @@
     }
 
     .map-workspace {
-      grid-row: 1;
+      grid-area: 1 / 1;
     }
   }
 </style>
