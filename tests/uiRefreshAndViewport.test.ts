@@ -10,13 +10,20 @@ import {
   formatLayerLabel,
 } from "../src/core/layerCatalog.ts";
 import { applyInitialBasemapVisibility } from "../src/core/mapSearch.ts";
-import { createFallbackCoordinateTransform } from "../src/core/mapSources.ts";
+import {
+  createFallbackCoordinateTransform,
+  DEFAULT_GEO_BOUNDS,
+  DEFAULT_WORLD_CENTER,
+} from "../src/core/mapSources.ts";
 import {
   clampCenterToBounds,
   computeOrientationToggle,
   createWorldSquareGeoBounds,
+  extractManifestWorldBounds,
   mergeReloadedLayerVisibility,
+  resolveFitAllBounds,
   resolveManifestBasemaps,
+  resolveManifestPrimaryBounds,
   resolveMapMaxBounds,
   resolveNextBasemapId,
   resolveReloadViewportDecision,
@@ -164,13 +171,27 @@ describe("境界クランプ・視点保持・向き切替・鉄道レイヤー"
     maxLat: 36.02,
   });
 
-  test("resolveMapMaxBounds はマニフェスト bounds 優先、未定義時は 3000×3000m 範囲へフォールバックする", () => {
+  test("resolveMapMaxBounds は worldBounds > bounds > DEFAULT_GEO_BOUNDS の優先順位で解決する", () => {
     const manifestBounds = {
       minLon: 135.99,
       minLat: 35.99,
       maxLon: 136.01,
       maxLat: 36.01,
     };
+    const worldBounds = {
+      minLon: 135.97172718,
+      minLat: 35.97800898,
+      maxLon: 136.00500237,
+      maxLat: 36.00504934,
+    };
+    const resolvedWithWorld = resolveMapMaxBounds(
+      manifestBounds,
+      transform,
+      [],
+      worldBounds,
+    );
+    expect(resolvedWithWorld).toEqual(worldBounds);
+
     const resolvedWithManifest = resolveMapMaxBounds(
       manifestBounds,
       transform,
@@ -178,9 +199,8 @@ describe("境界クランプ・視点保持・向き切替・鉄道レイヤー"
     );
     expect(resolvedWithManifest).toEqual(manifestBounds);
 
-    const fallbackSquare = createWorldSquareGeoBounds(transform, 1500);
     const resolvedFallback = resolveMapMaxBounds(undefined, transform, []);
-    expect(resolvedFallback).toEqual(fallbackSquare);
+    expect(resolvedFallback).toEqual(DEFAULT_GEO_BOUNDS);
     expect(resolvedFallback.maxLon - resolvedFallback.minLon).toBeGreaterThan(
       0.02,
     );
@@ -188,11 +208,91 @@ describe("境界クランプ・視点保持・向き切替・鉄道レイヤー"
       0.02,
     );
 
+    const fallbackSquare = createWorldSquareGeoBounds(transform, 1500);
+    expect(fallbackSquare.minLon).toBeCloseTo(DEFAULT_GEO_BOUNDS.minLon, 6);
+    expect(fallbackSquare.minLat).toBeCloseTo(DEFAULT_GEO_BOUNDS.minLat, 6);
+    expect(fallbackSquare.maxLon).toBeCloseTo(DEFAULT_GEO_BOUNDS.maxLon, 6);
+    expect(fallbackSquare.maxLat).toBeCloseTo(DEFAULT_GEO_BOUNDS.maxLat, 6);
+
+    const originSquare = createWorldSquareGeoBounds(transform, 1000, {
+      x: 0,
+      z: 0,
+    });
+    expect((originSquare.minLon + originSquare.maxLon) * 0.5).toBeCloseTo(
+      transform.originLon,
+      6,
+    );
+    expect((originSquare.minLat + originSquare.maxLat) * 0.5).toBeCloseTo(
+      transform.originLat,
+      6,
+    );
+    expect(DEFAULT_WORLD_CENTER).toEqual({ x: -1049.0, z: -939.8 });
+
     const extended = resolveMapMaxBounds(manifestBounds, transform, [
       makeDummyLayer("far", "landmark", true, 136.03, 36.03),
     ]);
     expect(extended.maxLon).toBeCloseTo(136.03);
     expect(extended.maxLat).toBeCloseTo(36.03);
+  });
+
+  test("extractManifestWorldBounds / resolveManifestPrimaryBounds / resolveFitAllBounds が worldBounds を優先する", () => {
+    const aabbBounds = {
+      minLon: 135.98,
+      minLat: 35.99,
+      maxLon: 136.0,
+      maxLat: 36.0,
+    };
+    const worldBounds = { ...DEFAULT_GEO_BOUNDS };
+    const manifestWithWorld = {
+      schemaVersion: 2 as const,
+      generatedAt: "2026-12-23T00:00:00Z",
+      bounds: aabbBounds,
+      worldBounds,
+      layers: [],
+    } satisfies MapManifestV2 & { worldBounds: typeof worldBounds };
+
+    expect(extractManifestWorldBounds(manifestWithWorld)).toEqual(worldBounds);
+    expect(resolveManifestPrimaryBounds(manifestWithWorld)).toEqual(
+      worldBounds,
+    );
+
+    const manifestWithoutWorld: MapManifestV2 = {
+      schemaVersion: 2,
+      generatedAt: "2026-12-23T00:00:00Z",
+      bounds: aabbBounds,
+      layers: [],
+    };
+    expect(extractManifestWorldBounds(manifestWithoutWorld)).toBeUndefined();
+    expect(resolveManifestPrimaryBounds(manifestWithoutWorld)).toEqual(
+      aabbBounds,
+    );
+
+    const manifestInvalidWorld = {
+      schemaVersion: 2 as const,
+      generatedAt: "2026-12-23T00:00:00Z",
+      bounds: aabbBounds,
+      worldBounds: {
+        minLon: "135.97",
+        minLat: 35.97,
+        maxLon: 136.0,
+        maxLat: 36.0,
+      },
+      layers: [],
+    } as unknown as MapManifestV2;
+    expect(extractManifestWorldBounds(manifestInvalidWorld)).toBeUndefined();
+    expect(resolveManifestPrimaryBounds(manifestInvalidWorld)).toEqual(
+      aabbBounds,
+    );
+
+    expect(resolveFitAllBounds(worldBounds, aabbBounds, aabbBounds)).toEqual(
+      worldBounds,
+    );
+    expect(resolveFitAllBounds(undefined, aabbBounds, worldBounds)).toEqual(
+      aabbBounds,
+    );
+    expect(resolveFitAllBounds(undefined, null, worldBounds)).toEqual(
+      worldBounds,
+    );
   });
 
   test("clampCenterToBounds は境界外側余白比率を超えてパンできないようクランプする", () => {

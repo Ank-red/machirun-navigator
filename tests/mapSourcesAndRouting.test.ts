@@ -6,6 +6,10 @@ import {
   adaptLegacyManifestInput,
   buildInitialMapSources,
   createFallbackCoordinateTransform,
+  DEFAULT_GEO_BOUNDS,
+  DEFAULT_METERS_PER_DEGREE_LAT,
+  DEFAULT_METERS_PER_DEGREE_LON,
+  DEFAULT_WORLD_CENTER,
   geoBoundsToWorldBounds,
   validateManifestUrl,
   worldBoundsToGeoBounds,
@@ -34,7 +38,7 @@ describe("mapSources & bounds transform", () => {
     expect(validateManifestUrl("data:image/png;base64,AAAA")).toBeNull();
   });
 
-  test("GeoBounds と WorldBounds2D が往復変換できる", () => {
+  test("GeoBounds と WorldBounds2D が実測量係数で往復変換できる", () => {
     const orig = {
       minLon: 135.98,
       maxLon: 136.0,
@@ -42,12 +46,42 @@ describe("mapSources & bounds transform", () => {
       maxLat: 36.005,
     };
     const transform = createFallbackCoordinateTransform(orig);
+    expect(transform.metersPerDegreeLon).toBe(DEFAULT_METERS_PER_DEGREE_LON);
+    expect(transform.metersPerDegreeLat).toBe(DEFAULT_METERS_PER_DEGREE_LAT);
     const world = geoBoundsToWorldBounds(orig, transform);
     const back = worldBoundsToGeoBounds(world, transform);
     expect(back.minLon).toBeCloseTo(orig.minLon, 6);
     expect(back.maxLon).toBeCloseTo(orig.maxLon, 6);
     expect(back.minLat).toBeCloseTo(orig.minLat, 6);
     expect(back.maxLat).toBeCloseTo(orig.maxLat, 6);
+  });
+
+  test("DEFAULT_GEO_BOUNDS は町林市の実ワールド測量範囲 3000m×3000m および中心座標と整合する", () => {
+    expect(DEFAULT_GEO_BOUNDS).toEqual({
+      minLon: 135.97172718,
+      minLat: 35.97800898,
+      maxLon: 136.00500237,
+      maxLat: 36.00504934,
+    });
+    const transform = {
+      originX: 0,
+      originZ: 0,
+      originLon: 136.0,
+      originLat: 36.0,
+      metersPerDegreeLon: DEFAULT_METERS_PER_DEGREE_LON,
+      metersPerDegreeLat: DEFAULT_METERS_PER_DEGREE_LAT,
+    };
+    const world = geoBoundsToWorldBounds(DEFAULT_GEO_BOUNDS, transform);
+    expect(world.maxX - world.minX).toBeCloseTo(3000, 1);
+    expect(world.maxZ - world.minZ).toBeCloseTo(3000, 1);
+    expect((world.minX + world.maxX) * 0.5).toBeCloseTo(
+      DEFAULT_WORLD_CENTER.x,
+      1,
+    );
+    expect((world.minZ + world.maxZ) * 0.5).toBeCloseTo(
+      DEFAULT_WORLD_CENTER.z,
+      1,
+    );
   });
 
   test("非 Tauri 環境のソース一覧にはローカルフォルダ項目を含めない", () => {
