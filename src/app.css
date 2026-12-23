@@ -10,7 +10,8 @@ body {
 }
 
 code,
-.mono {
+.mono,
+.ank-version-text {
   font-family: var(--font-mono);
   font-feature-settings:
     "calt" 1,
@@ -20,6 +21,12 @@ code,
 
 code {
   font-size: 0.88em;
+}
+
+/* キーボード操作時の明瞭なフォーカスリング */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* BeerCSS reset.css の角丸伝播を抑止 */
@@ -44,5 +51,14 @@ code {
 @media (prefers-reduced-motion: reduce) {
   dialog {
     transition: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

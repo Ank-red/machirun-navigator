@@ -29,12 +29,18 @@
 
   const {
     section = "all",
+    headingLevel,
   }: {
     /** 表示セクション（既定 `"all"`、`SettingsDialog` では個別カテゴリ指定） */
     section?: "all" | "vr" | "osc-telemetry";
+    /** カード見出しレベル（省略時は `section === "all"` で `3`、設定ダイアログ内は `4`） */
+    headingLevel?: 3 | 4;
   } = $props();
 
   const uid = $props.id();
+  const headingTag = $derived(
+    `h${headingLevel ?? (section === "all" ? 3 : 4)}` as "h3" | "h4",
+  );
   const showOscTelemetry = $derived(
     section === "all" || section === "osc-telemetry",
   );
@@ -67,10 +73,10 @@
   {#if showOscTelemetry}
     <article class="border no-elevate desktop-card">
       <div class="vr-header">
-        <h6 class="small no-margin card-heading">
+        <svelte:element this={headingTag} class="no-margin card-heading">
           <i>sensors</i>
           <span>VRChat 現在地連携</span>
-        </h6>
+        </svelte:element>
         <span
           class={["chip tiny no-margin", oscRoleDisplay.chipClass]}
           title={oscRoleDisplay.description}
@@ -113,7 +119,7 @@
       </div>
 
       {#if desktopState.latestPosition}
-        <div class="surface-container-low padding round small-text mono-text">
+        <div class="surface-container-low padding round small-text mono">
           <div>
             X: {desktopState.latestPosition.x.toFixed(1)} / Y: {desktopState.latestPosition.y.toFixed(
               1,
@@ -170,10 +176,10 @@
     </article>
 
     <article class="border no-elevate desktop-card">
-      <h6 class="small no-margin card-heading">
+      <svelte:element this={headingTag} class="no-margin card-heading">
         <i>shield</i>
         <span>匿名移動ログの送信協力</span>
-      </h6>
+      </svelte:element>
 
       <label class="switch telemetry-switch">
         <input
@@ -224,10 +230,10 @@
   {#if showVr}
     <article class="border no-elevate desktop-card">
       <div class="vr-header">
-        <h6 class="small no-margin card-heading">
+        <svelte:element this={headingTag} class="no-margin card-heading">
           <i>vrpano</i>
           <span>SteamVR オーバーレイ</span>
-        </h6>
+        </svelte:element>
         <span
           class={[
             "chip tiny no-margin",
@@ -418,6 +424,9 @@
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    font-size: 0.96rem;
+    font-weight: 600;
+    line-height: 1.35;
   }
 
   .vr-header {
@@ -526,9 +535,5 @@
 
   .muted {
     opacity: 0.78;
-  }
-
-  .mono-text {
-    font-family: var(--font-mono);
   }
 </style>

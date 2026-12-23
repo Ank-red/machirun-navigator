@@ -1,14 +1,22 @@
 # 更新履歴
 
-## [1.0.5] - 2026-12-23
+## [1.0.6-pre.1] - 2026-12-23
 
 ### 🛠️ 変更・改善
 
-- 全面地図と共通設定画面へ刷新し、更新時の視点保持と背景・鉄道表示に対応 ([`cede1ab`](https://github.com/Ank-red/machirun-navigator/commit/cede1ab))
+- キーボード操作での設定開閉・検索移動・パネル閉じと表示の整列・読みやすさを改善 ([`ab1d802`](https://github.com/Ank-red/machirun-navigator/commit/ab1d802))
+
+## [1.0.5] - 2026-12-23
 
 ### 🐛 修正
 
 - 画面内の外部通信や画像読み込みの接続先を公式配布元のみに限定 ([`b69352a`](https://github.com/Ank-red/machirun-navigator/commit/b69352a))
+
+## [1.0.4] - 2026-12-23
+
+### 🛠️ 変更・改善
+
+- 全面地図と共通設定画面へ刷新し、更新時の視点保持と背景・鉄道表示に対応 ([`cede1ab`](https://github.com/Ank-red/machirun-navigator/commit/cede1ab))
 
 ## [1.0.3] - 2026-12-23
 
