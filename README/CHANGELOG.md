@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [1.0.7-pre.1] - 2026-12-24
+
+### ✨ 追加
+
+- OSC カメラ 6DoF 姿勢からの移動モード推定（vehicle/foot）をテレメトリへ統合 ([`839da93`](https://github.com/Ank-red/machirun-navigator/commit/839da93))
+
+### 🐛 修正
+
+- 町林市の実測量範囲に合わせて地図の基準範囲と全体表示を整合 ([`5ec3724`](https://github.com/Ank-red/machirun-navigator/commit/5ec3724))
+
 ## [1.0.6-pre.2] - 2026-12-23
 
 ### 🛠️ 変更・改善
