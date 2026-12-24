@@ -73,6 +73,7 @@ describe("attachOscPoseTelemetrySubscription", () => {
       endpointUrl: "https://example.org/v1/telemetry",
       publicKeyUrl: "https://example.org/v1/telemetry/public-key",
       flushIntervalMs: TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
+      requireEncryption: false,
       collectorOptions: {
         minDistanceM: 5,
         bucketDurationMs: 60_000,
@@ -190,6 +191,7 @@ describe("attachOscPoseTelemetrySubscription", () => {
       endpointUrl: "https://example.org/v1/telemetry",
       publicKeyUrl: "https://example.org/v1/telemetry/public-key",
       flushIntervalMs: TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
+      requireEncryption: false,
       collectorOptions: {
         minDistanceM: 1,
         bucketDurationMs: 60_000,

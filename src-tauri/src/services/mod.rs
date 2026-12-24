@@ -1,8 +1,8 @@
 //! 機能ごとの実処理サービス群。
 
-pub(crate) mod local_map;
 pub(crate) mod osc;
-pub(crate) mod telemetry;
+mod osc_protocol;
+mod osc_relay;
 pub(crate) mod updater;
 pub(crate) mod vr_overlay;
 

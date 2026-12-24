@@ -142,8 +142,9 @@ export default defineConfig(() => {
                 cacheName: "machirun-cloud-maps",
                 networkTimeoutSeconds: 4,
                 expiration: {
-                  maxEntries: 64,
-                  maxAgeSeconds: 86400,
+                  maxEntries: 256,
+                  maxAgeSeconds: 60 * 60 * 24 * 7,
+                  purgeOnQuotaError: true,
                 },
                 cacheableResponse: {
                   statuses: [200],

@@ -14,8 +14,6 @@ pub(crate) enum AppError {
     Io(String),
     /// OSC 受信エラー
     Osc(String),
-    /// テレメトリ送信・書き出しエラー
-    Telemetry(String),
     /// 汎用メッセージエラー
     Message(String),
 }
@@ -26,11 +24,9 @@ pub(crate) type AppResult<T> = Result<T, AppError>;
 impl fmt::Display for AppError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidConfig(m)
-            | Self::Io(m)
-            | Self::Osc(m)
-            | Self::Telemetry(m)
-            | Self::Message(m) => f.write_str(m),
+            Self::InvalidConfig(m) | Self::Io(m) | Self::Osc(m) | Self::Message(m) => {
+                f.write_str(m)
+            }
         }
     }
 }

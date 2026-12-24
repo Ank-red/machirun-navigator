@@ -44,6 +44,7 @@ import { UpdaterService } from "../core/updater.ts";
 import {
   applyCurrentPositionSnapshot,
   onCoordinateTransformChange,
+  onValidWorldBoundsChange,
 } from "./navigatorState.svelte.ts";
 
 const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
@@ -60,6 +61,7 @@ const telemetrySender = new CloudTelemetrySender({
   endpointUrl: CLOUD_TELEMETRY_ENDPOINT_URL,
   publicKeyUrl: CLOUD_TELEMETRY_PUBKEY_URL,
   flushIntervalMs: TELEMETRY_INTERNAL_FLUSH_DISABLED_MS,
+  requireEncryption: true,
   collectorOptions: {
     minDistanceM: 5,
     bucketDurationMs: 60_000,
@@ -115,6 +117,7 @@ let unlistenPose: (() => void) | null = null;
 let unlistenOscStatus: (() => void) | null = null;
 let unsubTracker: (() => void) | null = null;
 let unsubTransform: (() => void) | null = null;
+let unsubBounds: (() => void) | null = null;
 
 function bindPositionTracker(
   coordinateTransform?: WorldCoordinateTransform,
@@ -181,6 +184,9 @@ export function initializeDesktopServices(): () => void {
   unsubTransform = onCoordinateTransformChange((transform) => {
     bindPositionTracker(transform);
   });
+  unsubBounds = onValidWorldBoundsChange((bounds) => {
+    telemetrySender.setValidBounds(bounds);
+  });
 
   void getOscStatus()
     .then((status) => {
@@ -239,6 +245,8 @@ export function initializeDesktopServices(): () => void {
     unlistenOscStatus = null;
     unsubTransform?.();
     unsubTransform = null;
+    unsubBounds?.();
+    unsubBounds = null;
     unsubTracker?.();
     unsubTracker = null;
   };

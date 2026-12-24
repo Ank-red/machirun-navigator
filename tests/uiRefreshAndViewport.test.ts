@@ -508,10 +508,13 @@ describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査",
     expect(logoSvg).toContain("fill:#0078b2;fill-opacity:1");
     expect(logoSvg).not.toContain("#00497d");
 
-    const navState = readFileSync(
-      resolve(REPO_ROOT, "src/states/navigatorState.svelte.ts"),
-      "utf8",
-    );
+    const navState =
+      readFileSync(
+        resolve(REPO_ROOT, "src/states/navigatorState.svelte.ts"),
+        "utf8",
+      ) +
+      "\n" +
+      readFileSync(resolve(REPO_ROOT, "src/states/navigatorTheme.ts"), "utf8");
     expect(navState).toContain("applyBeerCssThemeColor");
     expect(navState).toContain('export const DEFAULT_THEME_COLOR = "#0078b2";');
     expect(
