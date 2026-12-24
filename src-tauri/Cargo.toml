@@ -33,10 +33,5 @@ tokio = { version = "1", features = [
   "rt-multi-thread",
   "macros",
 ] }
-rfd = "0.15"
 base64 = "0.22"
 toolkit-vr = "2.2.0"
-reqwest = { version = "0.12", default-features = false, features = [
-  "rustls-tls",
-  "json",
-] }

@@ -4,7 +4,6 @@
 
 - フロントエンド: Svelte 5 + Vite + BeerCSS v5 + `@ankred/toolkit-machirun`
 - バックエンド（デスクトップ版）: Tauri v2 (`src-tauri/`, Rust edition 2024, `commands/` → `services/` → `models/` + `error.rs`)
-- 公式配布サイト: `site/` → `dist-site/`（`bun run build:site`）
 
 ## Web 版とデスクトップ版の境界
 
@@ -14,10 +13,6 @@
 2. オプトイン移動ログ収集設定
 3. ローカル地図フォルダ読込 UI
 4. 情報タブの「ソフトウェア更新」カード・ヘッダー更新通知ボタン・起動時更新チェック
-
-### 未使用のローカル地図ブリッジの位置づけ
-
-`src/core/localMapBridge.ts`（および対応する `src-tauri/src/commands/local_map.rs` / `src-tauri/src/services/local_map.rs`）は、現在のクラウド地図配信フローでは未接続ですが、将来のローカル地図フォルダ直接読込機能への拡張用として保持しています。
 
 ## 自動アップデート署名鍵（ANKRED 共通鍵運用）
 
@@ -38,7 +33,6 @@ ANKRED の公開 Tauri アプリでは共通の minisign 署名鍵を使用し�
 bun run check
 bun test
 bun run build
-bun run build:site
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --lib
