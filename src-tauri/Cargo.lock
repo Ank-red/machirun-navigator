@@ -2053,7 +2053,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "machirun-navigator"
-version = "1.0.7-pre.2"
+version = "1.0.7-pre.3"
 dependencies = [
  "base64 0.22.1",
  "chrono",
