@@ -112,6 +112,15 @@ pub fn stop_global_osc_on_shutdown() {
     }
 }
 
+/// 非同期コンテキスト（自動更新適用直前など）で `Yield` / `Unsub` 送出完了まで待機して停止する
+pub async fn stop_global_osc_async() {
+    if let Some(state) = GLOBAL_OSC.get()
+        && let Some(handle) = state.take_running()
+    {
+        handle.stop().await;
+    }
+}
+
 /// 受信設定を検証する（`toolkit-vr::osc_relay` へ委譲）
 pub fn validate_osc_config(config: OscConfig) -> Result<OscConfig, AppError> {
     osc_relay::validate_osc_config(config).map_err(map_relay_error)

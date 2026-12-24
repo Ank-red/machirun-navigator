@@ -323,7 +323,7 @@ pub async fn install_update_with_endpoint(
         .await
         .map_err(|e| format!("アップデートのダウンロードに失敗しました: {e}"))?;
 
-    super::stop_background_outputs();
+    super::stop_background_outputs_async().await;
 
     update
         .install(bytes)
