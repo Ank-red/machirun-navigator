@@ -33,19 +33,19 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
   },
   {
     name: "@ankred/toolkit-machirun",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description: "共通地図描画・座標変換・経路探索・E2EE テレメトリ基盤。",
     url: "https://github.com/Ank-red/toolkit-machirun",
   },
   {
     name: "@ankred/toolkit-ui",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description: "共通 BeerCSS UI コンポーネント・テーマ切替基盤。",
     url: "https://github.com/Ank-red/toolkit-ui",
   },
   {
     name: "toolkit-vr",
-    license: "MPL-2.0 OR GPL-3.0-only",
+    license: "MPL-2.0",
     description: "デスクトップ版向け SteamVR / OpenVR オーバーレイ基盤。",
     url: "https://github.com/Ank-red/toolkit-vr",
   },

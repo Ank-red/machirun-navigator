@@ -1,10 +1,8 @@
-/** オプトイン式 E2EE 移動ログ収集・封筒書き出し／送信サービス（既定 Fail-Closed） */
+/** オプトイン式 E2EE 移動ログ収集・送信ライフサイクルサービス（既定 Fail-Closed） */
 
-import { invoke } from "@tauri-apps/api/core";
 import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import { TelemetryCollector } from "@ankred/toolkit-machirun/telemetry";
 import type {
-  EncryptedTelemetryEnvelope,
   PositionSample,
   PositionSnapshot,
   TelemetryPublicKeyConfig,
@@ -123,36 +121,6 @@ export function parseTelemetryPublicKeyJson(
   } catch {
     return null;
   }
-}
-
-/**
- * 暗号化済み移動ログ封筒を Tauri 保存ダイアログでローカルへ書き出す
- */
-export async function exportTelemetryEnvelopeToFile(
-  envelope: EncryptedTelemetryEnvelope,
-): Promise<string | null> {
-  if (!IS_TAURI) {
-    throw new Error("移動ログ封筒の書き出しはデスクトップアプリ版専用です");
-  }
-  return invoke<string | null>("save_telemetry_envelope", {
-    envelopeJson: JSON.stringify(envelope, null, 2),
-  });
-}
-
-/**
- * 暗号化済み移動ログ封筒を HTTPS Drop Box URL へ POST 送信する
- */
-export async function sendTelemetryEnvelopeToDropbox(
-  endpointUrl: string,
-  envelope: EncryptedTelemetryEnvelope,
-): Promise<number> {
-  if (!IS_TAURI) {
-    throw new Error("移動ログ封筒の送信はデスクトップアプリ版専用です");
-  }
-  return invoke<number>("post_telemetry_envelope", {
-    endpointUrl,
-    envelopeJson: JSON.stringify(envelope),
-  });
 }
 
 /**

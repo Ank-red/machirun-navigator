@@ -9,7 +9,9 @@ import type {
   MapFeatureHit,
   MapLayerSource,
   RoadGraph,
+  RouteEndpointOption,
   RoutePlan,
+  RouteSnapMode,
   TravelMode,
   WorldCoordinateTransform,
   WorldPoint,
@@ -65,6 +67,10 @@ export interface NavigatorRouteSearchOptions {
   readonly mode?: TravelMode;
   /** 現在地ワールド座標（`"__current_position__"` 解決用） */
   readonly currentPosition?: WorldPoint | null;
+  /** クラウド／手動追加された経路端点オプション一覧（`poi:...` 座標解決用） */
+  readonly routeEndpoints?: readonly RouteEndpointOption[];
+  /** 現在地がトンネル走行中かどうかの継続ヒント */
+  readonly currentInTunnelHint?: boolean;
   /** `transit` モード時に渡す `bus-route` / `bus-stop` レイヤー一覧 */
   readonly transitLayers?: readonly MapLayerSource[];
   /** 公共交通レイヤー座標変換パラメータ */
@@ -194,21 +200,29 @@ export function findNavigatorRoute(
       : (optionsOrYawDeg ?? {});
   const mode: TravelMode = opts.mode ?? "driving";
 
-  const startTarget = resolveEndpointTarget(
+  const startResolved = resolveEndpointTarget(
     startId,
     catalog,
+    opts.routeEndpoints,
     opts.currentPosition,
   );
-  const goalTarget = resolveEndpointTarget(
+  const goalResolved = resolveEndpointTarget(
     goalId,
     catalog,
+    opts.routeEndpoints,
     opts.currentPosition,
   );
-  if (!startTarget || !goalTarget) return null;
+  if (!startResolved || !goalResolved) return null;
 
   const modeSpec = TRAVEL_MODE_SPECS[mode];
-  return findRoute(graph, startTarget, goalTarget, {
+  return findRoute(graph, startResolved.target, goalResolved.target, {
     mode,
+    startSnapMode: startResolved.snapMode,
+    goalSnapMode: goalResolved.snapMode,
+    ...(startId === CURRENT_POSITION_ENDPOINT_ID &&
+    opts.currentInTunnelHint !== undefined
+      ? { currentInTunnelHint: opts.currentInTunnelHint }
+      : {}),
     ...(opts.startYawDeg !== undefined
       ? { startYawDeg: opts.startYawDeg }
       : {}),
@@ -221,22 +235,42 @@ export function findNavigatorRoute(
     ...(opts.coordinateTransform
       ? { coordinateTransform: opts.coordinateTransform }
       : {}),
-    // クラウド側 road_graph.json で立体交差は分離済みのため、坂道・高架接続を弾かないよう緩和
-    maxElevationDiffM: 80,
   });
 }
 
 function resolveEndpointTarget(
   endpointId: string,
   catalog: RouteEndpointCatalog,
+  routeEndpoints: readonly RouteEndpointOption[] | undefined,
   currentPosition: WorldPoint | null | undefined,
-): string | WorldPoint | null {
+): { target: string | WorldPoint; snapMode: RouteSnapMode } | null {
   if (endpointId === CURRENT_POSITION_ENDPOINT_ID) {
     return currentPosition
-      ? { x: currentPosition.x, y: currentPosition.y, z: currentPosition.z }
+      ? {
+          target: {
+            x: currentPosition.x,
+            y: currentPosition.y,
+            z: currentPosition.z,
+          },
+          snapMode: "3d-strict",
+        }
       : null;
   }
-  return catalog.coordinates.get(endpointId) ?? endpointId;
+  const catalogPoint = catalog.coordinates.get(endpointId);
+  if (catalogPoint) {
+    return { target: catalogPoint, snapMode: "2d-surface" };
+  }
+  const option = routeEndpoints?.find((item) => item.id === endpointId);
+  if (option?.point) {
+    return {
+      target: { x: option.point.x, y: option.point.y, z: option.point.z },
+      snapMode: option.is2D === false ? "3d-strict" : "2d-surface",
+    };
+  }
+  if (option?.nodeId) {
+    return { target: option.nodeId, snapMode: "2d-surface" };
+  }
+  return { target: endpointId, snapMode: "2d-surface" };
 }
 
 function resolveFeatureRepresentativeWorldPoint(

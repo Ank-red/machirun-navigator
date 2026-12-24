@@ -1,21 +1,8 @@
 /** クラウド地図・検索駆動表示・境界/視点保持・マルチモーダル経路案内・テーマ・設定ダイアログ状態の一元管理 */
 
-import {
-  fetchCloudMapBundle,
-  resolveFeatureNearestRoadNodeId,
-} from "@ankred/toolkit-machirun/cloud";
-import {
-  computeGeoBoundsFromFeatures,
-  worldToGeo,
-} from "@ankred/toolkit-machirun/geo";
+import { fetchCloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+import { worldToGeo } from "@ankred/toolkit-machirun/geo";
 import { basemapToBackgroundConfig } from "@ankred/toolkit-machirun/layers";
-import { evaluateRouteProgress } from "@ankred/toolkit-machirun/routing";
-import {
-  applyBeerCssThemeColor,
-  getThemeModeIcon,
-  getThemeModeLabel,
-  ThemeController,
-} from "@ankred/toolkit-ui/theme";
 import type {
   GeoBounds,
   GeoPoint,
@@ -33,12 +20,12 @@ import type {
   RoutePlan,
   RouteProgress,
   TravelMode,
+  WorldBounds3D,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 import { CLOUD_MAP_CATALOG_URL } from "../core/cloudConfig.ts";
 import {
   applyCategoryChipLayerVisibility,
-  applyInitialBasemapVisibility,
   resolveQuantizedSearchReference,
   runNavigatorPlaceSearch,
   selectHighlightedSearchResults,
@@ -47,57 +34,55 @@ import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
   createFallbackCoordinateTransform,
   DEFAULT_GEO_BOUNDS,
-  estimateZoomForBounds,
 } from "../core/mapSources.ts";
 import {
   clampCenterToBounds,
   computeOrientationToggle,
-  extractManifestWorldBounds,
-  mergeReloadedLayerVisibility,
-  resolveFitAllBounds,
-  resolveManifestBasemaps,
-  resolveMapMaxBounds,
-  resolveNextBasemapId,
-  resolveReloadViewportDecision,
 } from "../core/mapViewport.ts";
 import { AutoRerouteMonitor } from "../core/navigationMonitor.ts";
 import { IS_TAURI } from "../core/platform.ts";
-import {
-  CURRENT_POSITION_ENDPOINT_ID,
-  findNavigatorRoute,
-  selectTransitLayers,
-} from "../core/routingAdapter.ts";
+import { CURRENT_POSITION_ENDPOINT_ID } from "../core/routingAdapter.ts";
 import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
 import type {
   SettingsCategoryId,
   WorkspaceTabId,
 } from "../core/settingsCategories.ts";
-import type { RouteEndpointCatalog } from "../core/types.ts";
 import { nextTravelMode } from "../core/vrOverlay.ts";
+import {
+  computeFitAllTargetBounds,
+  computeFittedCamera,
+  prepareLoadedCloudMapBundle,
+} from "./navigatorMapOps.ts";
+import {
+  computeRouteSearchOutcome,
+  evaluateNavigatorProgress,
+  resolveAssignedRouteState,
+} from "./navigatorRouting.ts";
+import {
+  cycleNavigatorThemeController,
+  DEFAULT_THEME_COLOR,
+  getCurrentThemeState,
+  initNavigatorThemeController,
+  resolveNavigatorThemeIcon,
+  resolveNavigatorThemeLabel,
+  setNavigatorThemeModeController,
+} from "./navigatorTheme.ts";
+import type { NavigatorThemeMode } from "./navigatorTheme.ts";
 
-/** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
-export const DEFAULT_THEME_COLOR = "#0078b2";
-
-const themeController = new ThemeController({
-  storageKey: "machirun_navigator_theme_mode",
-  defaultMode: "system",
-  allowSystem: true,
-});
+export { DEFAULT_THEME_COLOR };
 
 const initialTransform = createFallbackCoordinateTransform(DEFAULT_GEO_BOUNDS);
 const rerouteMonitor = new AutoRerouteMonitor();
 const transformListeners = new Set<
   (transform: WorldCoordinateTransform) => void
 >();
+const validBoundsListeners = new Set<(bounds: WorldBounds3D | null) => void>();
 
 let roadGraph: RoadGraph = { schemaVersion: 1, nodes: [], edges: [] };
 let activeWorldBounds: GeoBounds | null = null;
+let activeValidBounds3D: WorldBounds3D | null = null;
 let hasInitializedViewport = false;
 let initialFitBoundsPending: GeoBounds | null = null;
-const EMPTY_ENDPOINT_CATALOG: RouteEndpointCatalog = {
-  options: [],
-  coordinates: new Map(),
-};
 
 /** ナビゲーターの UI・設定リアクティブ状態（大型イミュータブルデータは `$state.raw` 分離） */
 const navUiState = $state({
@@ -128,8 +113,8 @@ const navUiState = $state({
   routeStartId: "",
   routeGoalId: "",
   routeStartPinnedByUser: false,
-  themeMode: themeController.mode,
-  themeResolved: themeController.resolved,
+  themeMode: getCurrentThemeState().mode,
+  themeResolved: getCurrentThemeState().resolved,
 });
 
 // 大型イミュータブル配列・オブジェクトを深い Proxy 化から外し、参照差し替えで通知する
@@ -349,13 +334,13 @@ export const navState = {
   get themeMode() {
     return navUiState.themeMode;
   },
-  set themeMode(v: typeof themeController.mode) {
+  set themeMode(v: NavigatorThemeMode) {
     navUiState.themeMode = v;
   },
   get themeResolved() {
     return navUiState.themeResolved;
   },
-  set themeResolved(v: typeof themeController.resolved) {
+  set themeResolved(v: typeof navUiState.themeResolved) {
     navUiState.themeResolved = v;
   },
 };
@@ -375,43 +360,51 @@ export function onCoordinateTransformChange(
   };
 }
 
+/**
+ * テレメトリ記録許可 3D ワールド境界更新時の購読コールバックを登録する
+ */
+export function onValidWorldBoundsChange(
+  listener: (bounds: WorldBounds3D | null) => void,
+): () => void {
+  validBoundsListeners.add(listener);
+  listener(activeValidBounds3D);
+  return () => {
+    validBoundsListeners.delete(listener);
+  };
+}
+
 /** テーマを初期化し、システム配色変更に追従する */
 export function initializeNavigatorTheme(): void {
-  const mode = themeController.restore();
-  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
-  navState.themeMode = mode;
-  navState.themeResolved = themeController.resolved;
-  themeController.observeSystemTheme((nextMode, nextResolved) => {
-    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
-    navState.themeMode = nextMode;
-    navState.themeResolved = nextResolved;
+  initNavigatorThemeController((mode, resolved) => {
+    navState.themeMode = mode;
+    navState.themeResolved = resolved;
   });
 }
 
 /** テーマモードを循環切替する */
 export function cycleNavigatorTheme(): void {
-  const next = themeController.cycle();
-  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
-  navState.themeMode = next.mode;
-  navState.themeResolved = next.resolved;
+  cycleNavigatorThemeController((mode, resolved) => {
+    navState.themeMode = mode;
+    navState.themeResolved = resolved;
+  });
 }
 
 /** テーマモードを明示指定して切り替える */
-export function setNavigatorThemeMode(mode: typeof themeController.mode): void {
-  themeController.setMode(mode);
-  applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
-  navState.themeMode = themeController.mode;
-  navState.themeResolved = themeController.resolved;
+export function setNavigatorThemeMode(mode: NavigatorThemeMode): void {
+  setNavigatorThemeModeController(mode, (nextMode, nextResolved) => {
+    navState.themeMode = nextMode;
+    navState.themeResolved = nextResolved;
+  });
 }
 
 /** 現在のテーマアイコン名 */
 export function getNavigatorThemeIcon(): string {
-  return getThemeModeIcon(navState.themeMode);
+  return resolveNavigatorThemeIcon(navState.themeMode);
 }
 
 /** 現在のテーマ表示ラベル */
 export function getNavigatorThemeLabel(): string {
-  return getThemeModeLabel(navState.themeMode);
+  return resolveNavigatorThemeLabel(navState.themeMode);
 }
 
 /** ナビゲーションタブを選択する（同じタブ再押下で補助パネルを折りたたむ） */
@@ -490,70 +483,37 @@ export async function loadCloudMap(
     });
     roadGraph = bundle.roadGraph;
 
-    const baseLayers = applyInitialBasemapVisibility(bundle.layers);
-    const chipAppliedLayers = applyCategoryChipLayerVisibility(
-      baseLayers,
-      navState.activeCategoryChipId,
-    );
-    navState.layers = mergeReloadedLayerVisibility(
-      chipAppliedLayers,
-      layersRaw,
+    const prepared = prepareLoadedCloudMapBundle({
+      bundle,
+      prevLayers: layersRaw,
+      activeCategoryChipId: navState.activeCategoryChipId,
+      prevBasemapId: navUiState.activeBasemapId,
       isReload,
-    );
-
-    const nextBasemaps = resolveManifestBasemaps(bundle.manifest);
-    basemapsRaw = nextBasemaps;
-    const nextBasemapId = resolveNextBasemapId(
-      nextBasemaps,
-      navUiState.activeBasemapId,
-      bundle.manifest.defaultBasemapId,
-    );
-    setActiveBasemapId(nextBasemapId);
-
-    navState.coordinateTransform = bundle.coordinateTransform;
-    for (const listener of transformListeners) {
-      listener(bundle.coordinateTransform);
-    }
-
-    const manifestWorldBounds = extractManifestWorldBounds(bundle.manifest);
-    activeWorldBounds = manifestWorldBounds ?? null;
-    const nextMaxBounds = resolveMapMaxBounds(
-      bundle.manifest.bounds,
-      bundle.coordinateTransform,
-      navState.layers,
-      manifestWorldBounds,
-    );
-    maxBoundsRaw = nextMaxBounds;
-
-    const initialBundleCenter =
-      bundle.world?.defaultCenter ??
-      (manifestWorldBounds
-        ? {
-            lon:
-              (manifestWorldBounds.minLon + manifestWorldBounds.maxLon) * 0.5,
-            lat:
-              (manifestWorldBounds.minLat + manifestWorldBounds.maxLat) * 0.5,
-          }
-        : bundle.center);
-
-    const viewportDecision = resolveReloadViewportDecision({
       hasInitializedViewport,
       preserveViewport: options.preserveViewport,
-      current: {
-        center: navUiState.mapCenter,
-        zoom: navUiState.mapZoom,
-        bearingDeg: navUiState.mapBearingDeg,
-      },
-      bundleCenter: initialBundleCenter,
-      bundleZoom: bundle.zoom,
-      maxBounds: nextMaxBounds,
+      currentCenter: navUiState.mapCenter,
+      currentZoom: navUiState.mapZoom,
+      currentBearingDeg: navUiState.mapBearingDeg,
     });
-    hasInitializedViewport = viewportDecision.hasInitializedViewport;
-    navState.mapCenter = viewportDecision.camera.center;
-    navState.mapZoom = viewportDecision.camera.zoom;
-    navState.mapBearingDeg = viewportDecision.camera.bearingDeg;
-    if (viewportDecision.shouldFitInitialBounds) {
-      initialFitBoundsPending = nextMaxBounds;
+    navState.layers = prepared.layers;
+    basemapsRaw = prepared.basemaps;
+    setActiveBasemapId(prepared.activeBasemapId);
+    navState.coordinateTransform = prepared.coordinateTransform;
+    for (const listener of transformListeners) {
+      listener(prepared.coordinateTransform);
+    }
+    activeWorldBounds = prepared.activeWorldBounds;
+    maxBoundsRaw = prepared.maxBounds;
+    activeValidBounds3D = prepared.validBounds3D;
+    for (const listener of validBoundsListeners) {
+      listener(activeValidBounds3D);
+    }
+    hasInitializedViewport = prepared.hasInitializedViewport;
+    navState.mapCenter = prepared.mapCenter;
+    navState.mapZoom = prepared.mapZoom;
+    navState.mapBearingDeg = prepared.mapBearingDeg;
+    if (prepared.initialFitBoundsPending) {
+      initialFitBoundsPending = prepared.initialFitBoundsPending;
     }
 
     navState.routeEndpoints = [...bundle.routeEndpoints];
@@ -655,17 +615,9 @@ export function focusSearchResult(result: MapSearchResult): void {
 /** 表示中の全レイヤー（または `worldBounds`）が収まるようビューポートをフィットする */
 export function fitAllVisibleLayers(): void {
   navState.followPosition = false;
-  const visible = navState.layers.filter((l) => l.visible);
-  const target = visible.length > 0 ? visible : navState.layers;
-  const featureBounds = computeGeoBoundsFromFeatures(
-    target.map((l) => l.collection),
+  fitCameraToBounds(
+    computeFitAllTargetBounds(navState.layers, activeWorldBounds, maxBoundsRaw),
   );
-  const bounds = resolveFitAllBounds(
-    activeWorldBounds,
-    featureBounds,
-    maxBoundsRaw,
-  );
-  fitCameraToBounds(bounds);
 }
 
 /**
@@ -698,51 +650,29 @@ export function cycleTravelMode(): void {
 }
 
 /**
- * 選択中地物の最寄り道路ノードを出発地または目的地へ設定する
- *
- * 現在地が取得済みかつ出発地未固定の場合、目的地指定のみでも現在地から即座に経路探索する。
+ * 選択中地物の道路エッジ投影アンカーを出発地または目的地へ設定する
  */
 export function assignRouteEndpointFromHit(
   hit: MapFeatureHit,
   role: "start" | "goal",
 ): void {
-  const transform = coordinateTransformRaw;
-  const nodeId = resolveFeatureNearestRoadNodeId(
-    hit.feature,
+  const res = resolveAssignedRouteState({
+    hit,
+    role,
     roadGraph,
-    transform,
-  );
-  if (!nodeId) {
-    navState.noticeMessage =
-      "この地点の近くに案内できる道路が見つかりませんでした。";
-    return;
-  }
-
-  if (!navState.routeEndpoints.some((item) => item.id === nodeId)) {
-    const label = hit.feature.properties.name?.trim() || "選択地点";
-    navState.routeEndpoints = [
-      {
-        id: nodeId,
-        label,
-        ...(hit.feature.properties.category
-          ? { category: hit.feature.properties.category }
-          : {}),
-      },
-      ...navState.routeEndpoints,
-    ];
-  }
-
-  if (role === "start") {
-    navState.routeStartId = nodeId;
-    navState.routeStartPinnedByUser = true;
-  } else {
-    navState.routeGoalId = nodeId;
-    if (navState.currentPosition && !navState.routeStartPinnedByUser) {
-      navState.routeStartId = CURRENT_POSITION_ENDPOINT_ID;
-    }
-  }
-
-  navState.noticeMessage = "";
+    transform: coordinateTransformRaw,
+    endpoints: navState.routeEndpoints,
+    currentStartId: navState.routeStartId,
+    currentGoalId: navState.routeGoalId,
+    startPinnedByUser: navState.routeStartPinnedByUser,
+    hasCurrentPosition: navState.currentPosition !== null,
+  });
+  navState.noticeMessage = res.noticeMessage;
+  if (!res.ok) return;
+  navState.routeEndpoints = [...res.nextEndpoints];
+  navState.routeStartId = res.nextStartId;
+  navState.routeGoalId = res.nextGoalId;
+  navState.routeStartPinnedByUser = res.nextStartPinned;
   if (navState.routeStartId && navState.routeGoalId) {
     runRouteSearch(navState.routeStartId, navState.routeGoalId);
   }
@@ -769,58 +699,33 @@ export function runRouteSearch(
   goalId: string,
   options: { readonly isAutoReroute?: boolean } = {},
 ): void {
-  if (startId && goalId && startId === goalId) {
-    navState.routePlan = null;
-    navState.routeProgress = null;
-    navState.noticeMessage = "出発地と目的地には別の地点を選択してください。";
-    return;
-  }
-
-  const transform = coordinateTransformRaw;
-  const currentPos = currentPositionRaw;
-  const transitLayers =
-    navState.travelMode === "transit"
-      ? selectTransitLayers(layersRaw)
-      : undefined;
-
-  const plan = findNavigatorRoute(
+  const isAutoReroute = options.isAutoReroute === true;
+  const outcome = computeRouteSearchOutcome({
     roadGraph,
-    EMPTY_ENDPOINT_CATALOG,
+    routeEndpoints: navState.routeEndpoints,
+    layers: layersRaw,
+    travelMode: navState.travelMode,
+    transform: coordinateTransformRaw,
+    currentPosition: currentPositionRaw,
+    currentInTunnelHint: routeProgressRaw?.isTunnel,
     startId,
     goalId,
-    {
-      mode: navState.travelMode,
-      ...(currentPos?.yawDeg !== undefined
-        ? { startYawDeg: currentPos.yawDeg }
-        : {}),
-      currentPosition: currentPos
-        ? { x: currentPos.x, y: currentPos.y, z: currentPos.z }
-        : null,
-      ...(transitLayers ? { transitLayers } : {}),
-      coordinateTransform: transform,
-    },
-  );
-  if (!plan) {
+    isAutoReroute,
+  });
+  if (!outcome.ok) {
     navState.routePlan = null;
     navState.routeProgress = null;
-    navState.noticeMessage =
-      roadGraph.edges.length === 0
-        ? "経路案内用の道路データが読み込まれていません。"
-        : "指定された 2 地点間の経路が見つかりませんでした。";
+    navState.noticeMessage = outcome.noticeMessage;
     return;
   }
-
-  navState.routePlan = plan;
+  navState.routePlan = outcome.plan;
   navState.noticeMessage = "";
-  navState.rerouteNotice = options.isAutoReroute
-    ? "ルートから外れたため再検索しました。"
-    : "";
-  if (!options.isAutoReroute) {
+  navState.rerouteNotice = outcome.rerouteNotice;
+  if (!isAutoReroute) {
     rerouteMonitor.reset();
-    const routeBounds = computeRouteGeoBounds(plan, transform);
-    if (routeBounds) {
+    if (outcome.fitBounds) {
       navState.followPosition = false;
-      fitCameraToBounds(routeBounds, -0.3);
+      fitCameraToBounds(outcome.fitBounds, -0.3);
     }
   }
   updateRouteProgressFromCurrentPosition(false);
@@ -859,72 +764,26 @@ export function applyCurrentPositionSnapshot(
 }
 
 function fitCameraToBounds(bounds: GeoBounds, zoomOffset: number = 0): void {
-  navState.mapCenter = clampCenterToBounds(
-    {
-      lon: (bounds.minLon + bounds.maxLon) * 0.5,
-      lat: (bounds.minLat + bounds.maxLat) * 0.5,
-    },
-    maxBoundsRaw,
-  );
-  navState.mapZoom = Math.max(
-    2,
-    Math.min(
-      18,
-      Math.round((estimateZoomForBounds(bounds) + zoomOffset) * 10) / 10,
-    ),
-  );
-}
-
-function computeRouteGeoBounds(
-  plan: RoutePlan,
-  transform: WorldCoordinateTransform,
-): GeoBounds | null {
-  if (plan.points.length === 0) return null;
-  let minLon = Number.POSITIVE_INFINITY;
-  let maxLon = Number.NEGATIVE_INFINITY;
-  let minLat = Number.POSITIVE_INFINITY;
-  let maxLat = Number.NEGATIVE_INFINITY;
-  for (const pt of plan.points) {
-    const geo = worldToGeo(pt, transform);
-    if (!Number.isFinite(geo.lon) || !Number.isFinite(geo.lat)) continue;
-    if (geo.lon < minLon) minLon = geo.lon;
-    if (geo.lon > maxLon) maxLon = geo.lon;
-    if (geo.lat < minLat) minLat = geo.lat;
-    if (geo.lat > maxLat) maxLat = geo.lat;
-  }
-  if (!Number.isFinite(minLon) || !Number.isFinite(minLat)) return null;
-  return { minLon, minLat, maxLon, maxLat };
+  const fitted = computeFittedCamera(bounds, maxBoundsRaw, zoomOffset);
+  navState.mapCenter = fitted.center;
+  navState.mapZoom = fitted.zoom;
 }
 
 function updateRouteProgressFromCurrentPosition(
   allowAutoReroute: boolean,
 ): void {
-  if (!routePlanRaw || !currentPositionRaw) {
-    routeProgressRaw = null;
-    rerouteMonitor.reset();
-    return;
-  }
-  const plan = routePlanRaw;
-  const pos = currentPositionRaw;
-  const progress = evaluateRouteProgress(
-    { x: pos.x, y: pos.y, z: pos.z },
-    plan,
-  );
+  const { progress, shouldReroute } = evaluateNavigatorProgress({
+    plan: routePlanRaw,
+    position: currentPositionRaw,
+    previousProgress: routeProgressRaw,
+    rerouteMonitor,
+    routeGoalId: navState.routeGoalId,
+    allowAutoReroute,
+  });
   routeProgressRaw = progress;
-
-  if (
-    allowAutoReroute &&
-    rerouteMonitor.evaluate(
-      progress,
-      pos.timestampMs,
-      Boolean(navState.routeGoalId),
-    )
-  ) {
-    const rerouteStart = CURRENT_POSITION_ENDPOINT_ID;
-    if (rerouteStart !== navState.routeGoalId) {
-      runRouteSearch(rerouteStart, navState.routeGoalId, {
-        isAutoReroute: true,
-      });
-    }
+  if (shouldReroute) {
+    runRouteSearch(CURRENT_POSITION_ENDPOINT_ID, navState.routeGoalId, {
+      isAutoReroute: true,
+    });
   }
 }
