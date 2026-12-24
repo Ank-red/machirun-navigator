@@ -33,4 +33,4 @@ tokio = { version = "1", features = [
   "macros",
 ] }
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "develop", features = ["osc-relay"] }
+toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime", features = ["osc-relay"] }
