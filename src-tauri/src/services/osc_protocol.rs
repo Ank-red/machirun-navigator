@@ -54,7 +54,11 @@ pub(crate) enum RelayControl {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum DecodedOscDatagram {
     Control(RelayControl),
-    UserCamera { latest_pose: Option<Pose> },
+    UserCamera {
+        latest_pose: Option<Pose>,
+        /// 混在 `#bundle` から `/usercamera/*` 要素のみ抽出した再符号化バイト列（純粋時は `None` でゼロコピー中継）
+        sanitized_payload: Option<Vec<u8>>,
+    },
 }
 
 /// OSC 受信設定を検証・正規化する（ループバック限定・非ループバック／ポート 0 拒否）
@@ -172,9 +176,49 @@ pub(crate) fn decode_incoming_datagram(payload: &[u8]) -> Option<DecodedOscDatag
     if !packet_has_usercamera_addr(&packet) {
         return None;
     }
+    let sanitized_payload = if packet_is_pure_usercamera(&packet) {
+        None
+    } else {
+        let filtered = filter_usercamera_packet(&packet)?;
+        rosc::encoder::encode(&filtered).ok()
+    };
     Some(DecodedOscDatagram::UserCamera {
         latest_pose: extract_pose_from_packet(&packet),
+        sanitized_payload,
     })
+}
+
+fn packet_is_pure_usercamera(packet: &OscPacket) -> bool {
+    match packet {
+        OscPacket::Message(msg) => msg.addr.starts_with(OSC_ADDR_USERCAMERA_PREFIX),
+        OscPacket::Bundle(bundle) => {
+            !bundle.content.is_empty() && bundle.content.iter().all(packet_is_pure_usercamera)
+        }
+    }
+}
+
+fn filter_usercamera_packet(packet: &OscPacket) -> Option<OscPacket> {
+    match packet {
+        OscPacket::Message(msg) if msg.addr.starts_with(OSC_ADDR_USERCAMERA_PREFIX) => {
+            Some(OscPacket::Message(msg.clone()))
+        }
+        OscPacket::Message(_) => None,
+        OscPacket::Bundle(bundle) => {
+            let content: Vec<OscPacket> = bundle
+                .content
+                .iter()
+                .filter_map(filter_usercamera_packet)
+                .collect();
+            if content.is_empty() {
+                None
+            } else {
+                Some(OscPacket::Bundle(rosc::OscBundle {
+                    timetag: bundle.timetag,
+                    content,
+                }))
+            }
+        }
+    }
 }
 
 fn packet_has_relay_prefix(packet: &OscPacket) -> bool {

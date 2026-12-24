@@ -61,6 +61,50 @@ fn validates_loopback_hosts_and_filters_avatar_packets() {
             nonce: Some(42),
         }))
     ));
+
+    // 混在バンドルでは /avatar/parameters/* を除去して /usercamera/* のみ抽出再符号化される
+    let mixed = rosc::encoder::encode(&rosc::OscPacket::Bundle(rosc::OscBundle {
+        timetag: rosc::OscTime {
+            seconds: 0,
+            fractional: 1,
+        },
+        content: vec![
+            rosc::OscPacket::Message(rosc::OscMessage {
+                addr: "/avatar/parameters/VelocityZ".to_string(),
+                args: vec![OscType::Float(9.5)],
+            }),
+            rosc::OscPacket::Message(rosc::OscMessage {
+                addr: OSC_ADDR_CAMERA_POSE.to_string(),
+                args: vec![
+                    OscType::Float(4.0),
+                    OscType::Float(5.0),
+                    OscType::Float(6.0),
+                    OscType::Float(0.0),
+                    OscType::Float(180.0),
+                    OscType::Float(0.0),
+                ],
+            }),
+        ],
+    }))
+    .unwrap();
+    match decode_incoming_datagram(&mixed) {
+        Some(DecodedOscDatagram::UserCamera {
+            latest_pose: Some(p),
+            sanitized_payload: Some(bytes),
+        }) => {
+            assert_eq!(p.x, 4.0);
+            let (_, reparsed) = rosc::decoder::decode_udp(&bytes).unwrap();
+            let rosc::OscPacket::Bundle(b) = reparsed else {
+                panic!("bundle expected");
+            };
+            assert_eq!(b.content.len(), 1);
+            match &b.content[0] {
+                rosc::OscPacket::Message(m) => assert_eq!(m.addr, OSC_ADDR_CAMERA_POSE),
+                _ => panic!("message expected"),
+            }
+        }
+        other => panic!("expected sanitized UserCamera, got {other:?}"),
+    }
 }
 
 #[tokio::test]

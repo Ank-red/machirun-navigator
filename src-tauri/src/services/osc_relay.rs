@@ -164,14 +164,18 @@ pub(crate) async fn run_relay_loop<F, R>(
                                     handle_leader_control(socket, leader_port, src, ctrl, subscribers).await;
                                 }
                             }
-                            DecodedOscDatagram::UserCamera { latest_pose: pose } => {
+                            DecodedOscDatagram::UserCamera {
+                                latest_pose: pose,
+                                sanitized_payload,
+                            } => {
                                 if let Some(p) = pose {
                                     record_and_emit_pose(p, &latest_pose, &last_received_at, &mut last_emitted, &on_pose);
                                 }
                                 let now = Instant::now();
                                 subscribers.retain(|_, sub| now.duration_since(sub.last_seen) <= SUBSCRIBER_TTL);
+                                let forward = sanitized_payload.as_deref().unwrap_or(payload);
                                 for &sub_addr in subscribers.keys() {
-                                    let _ = socket.send_to(payload, sub_addr).await;
+                                    let _ = socket.send_to(forward, sub_addr).await;
                                 }
                             }
                         }
@@ -232,7 +236,9 @@ pub(crate) async fn run_relay_loop<F, R>(
                                 need_promote = true;
                             }
                             DecodedOscDatagram::Control(_) => {}
-                            DecodedOscDatagram::UserCamera { latest_pose: pose } => {
+                            DecodedOscDatagram::UserCamera {
+                                latest_pose: pose, ..
+                            } => {
                                 *last_leader_seen = Instant::now();
                                 if let Some(p) = pose {
                                     record_and_emit_pose(p, &latest_pose, &last_received_at, &mut last_emitted, &on_pose);
