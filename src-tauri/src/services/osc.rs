@@ -1,21 +1,10 @@
-//! ローカルループバック限定の VRChat OSC 座標受信および Leader/Follower 共存リレーサービス。
+//! ローカルループバック限定の VRChat OSC 座標受信アダプタ（`toolkit-vr::osc_relay` 接続層）。
 
-#[cfg(test)]
-use super::osc_protocol::OSC_ADDR_CAMERA_POSE;
-pub use super::osc_protocol::validate_osc_config;
-use super::osc_protocol::{CONFLICT_ERROR_MARKER, format_socket_addr};
-use super::osc_relay::{ActiveRelay, run_relay_loop, try_subscribe_follower};
 use crate::error::AppError;
-use crate::models::osc::{OscConfig, OscPoseEvent, OscRelayRole, OscStatus, Pose};
-use chrono::{DateTime, Utc};
-use std::collections::HashMap;
-use std::io::ErrorKind;
-use std::net::SocketAddr;
+use crate::models::osc::{OscConfig, OscPoseEvent, OscRelayRole, OscStatus};
+use chrono::{DateTime, TimeZone, Utc};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
-use tokio::net::UdpSocket;
-use tokio::sync::oneshot;
-use tokio::task::JoinHandle;
+use toolkit_vr::osc_relay::{self, OscPosePacket, OscRelayError, OscRelayHandle, SharedPoseState};
 
 /// OSC 座標受信時にフロントエンドへ送出するイベント名
 pub const EVENT_OSC_POSE: &str = "navigator://osc-pose";
@@ -28,49 +17,43 @@ pub const DEFAULT_APP_ID: &str = "machirun-navigator";
 
 static GLOBAL_OSC: OnceLock<Arc<OscState>> = OnceLock::new();
 
-/// 稼働中の OSC 受信タスクハンドル
-pub struct OscRunning {
-    stop_tx: oneshot::Sender<()>,
-    join_handle: JoinHandle<()>,
+fn ms_to_utc(ms: i64) -> DateTime<Utc> {
+    Utc.timestamp_millis_opt(ms)
+        .single()
+        .unwrap_or_else(Utc::now)
 }
 
-impl OscRunning {
-    pub fn is_finished(&self) -> bool {
-        self.join_handle.is_finished()
-    }
-
-    pub async fn stop(self) {
-        let _ = self.stop_tx.send(());
-        let _ = self.join_handle.await;
-    }
-
-    pub fn signal_stop(self) {
-        let _ = self.stop_tx.send(());
-        self.join_handle.abort();
+fn map_relay_error(err: OscRelayError) -> AppError {
+    match err {
+        OscRelayError::InvalidConfig(msg) => AppError::InvalidConfig(msg),
+        OscRelayError::PortConflict(msg) | OscRelayError::Io(msg) => AppError::Osc(msg),
     }
 }
 
 /// 共有 OSC 状態コンテナ
 pub struct OscState {
     service: Mutex<OscService>,
-    latest_pose: Arc<Mutex<Option<Pose>>>,
-    last_received_at: Arc<Mutex<Option<DateTime<Utc>>>>,
+    shared: SharedPoseState,
 }
 
 impl OscState {
     pub fn new() -> Self {
         Self {
             service: Mutex::new(OscService::new()),
-            latest_pose: Arc::new(Mutex::new(None)),
-            last_received_at: Arc::new(Mutex::new(None)),
+            shared: SharedPoseState::default(),
         }
     }
 
+    pub fn shared_pose_state(&self) -> SharedPoseState {
+        self.shared.clone()
+    }
+
     pub fn status(&self) -> OscStatus {
-        let latest_pose = self.latest_pose.lock().ok().and_then(|g| *g);
-        let last_received_at = self.last_received_at.lock().ok().and_then(|g| *g);
+        let latest_pose = self.shared.latest_pose.lock().ok().and_then(|g| *g);
+        let last_received_at_ms = self.shared.last_received_at_ms.lock().ok().and_then(|g| *g);
+        let last_received_at = last_received_at_ms.map(ms_to_utc);
         match self.service.lock() {
-            Ok(service) => service.status(latest_pose, last_received_at),
+            Ok(service) => service.status(latest_pose, last_received_at, last_received_at_ms),
             Err(_) => OscStatus {
                 is_listening: false,
                 host: OscConfig::default().host,
@@ -78,17 +61,23 @@ impl OscState {
                 relay_role: OscRelayRole::Stopped,
                 latest_pose,
                 last_received_at,
+                last_received_at_ms,
             },
         }
     }
 
-    pub fn take_running(&self) -> Option<OscRunning> {
+    pub fn take_running(&self) -> Option<OscRelayHandle> {
         self.service.lock().ok()?.take_running()
     }
 
-    pub fn set_running(&self, config: OscConfig, running: OscRunning, initial_role: OscRelayRole) {
+    pub fn set_running(
+        &self,
+        config: OscConfig,
+        handle: OscRelayHandle,
+        initial_role: OscRelayRole,
+    ) {
         if let Ok(mut service) = self.service.lock() {
-            service.set_running(config, running, initial_role);
+            service.set_running(config, handle, initial_role);
         }
     }
 
@@ -102,14 +91,6 @@ impl OscState {
         if let Ok(mut service) = self.service.lock() {
             service.set_conflict(config.clone());
         }
-    }
-
-    pub fn latest_pose_arc(&self) -> Arc<Mutex<Option<Pose>>> {
-        Arc::clone(&self.latest_pose)
-    }
-
-    pub fn last_received_at_arc(&self) -> Arc<Mutex<Option<DateTime<Utc>>>> {
-        Arc::clone(&self.last_received_at)
     }
 }
 
@@ -125,21 +106,40 @@ pub fn global_osc_state() -> Arc<OscState> {
 
 pub fn stop_global_osc_on_shutdown() {
     if let Some(state) = GLOBAL_OSC.get()
-        && let Some(running) = state.take_running()
+        && let Some(handle) = state.take_running()
     {
-        running.signal_stop();
+        handle.signal_stop();
     }
 }
 
-pub fn is_port_conflict_error(err: &AppError) -> bool {
-    matches!(err, AppError::Osc(msg) if msg.contains(CONFLICT_ERROR_MARKER))
+/// 非同期コンテキスト（自動更新適用直前など）で `Yield` / `Unsub` 送出完了まで待機して停止する
+pub async fn stop_global_osc_async() {
+    if let Some(state) = GLOBAL_OSC.get()
+        && let Some(handle) = state.take_running()
+    {
+        handle.stop().await;
+    }
+}
+
+/// 受信設定を検証する（`toolkit-vr::osc_relay` へ委譲）
+pub fn validate_osc_config(config: OscConfig) -> Result<OscConfig, AppError> {
+    osc_relay::validate_osc_config(config).map_err(map_relay_error)
+}
+
+/// `OscPosePacket` をフロントエンド通知用 `OscPoseEvent` へ変換する
+pub fn to_pose_event(packet: OscPosePacket) -> OscPoseEvent {
+    OscPoseEvent {
+        pose: packet.pose,
+        received_at: ms_to_utc(packet.received_at_ms),
+        received_at_ms: packet.received_at_ms,
+    }
 }
 
 /// VRChat からの OSC 座標受信および設定・リレー状態を管理するサービス
 pub struct OscService {
     config: OscConfig,
     relay_role: OscRelayRole,
-    running: Option<OscRunning>,
+    running: Option<OscRelayHandle>,
 }
 
 impl OscService {
@@ -155,15 +155,15 @@ impl OscService {
         self.running.as_ref().is_some_and(|r| !r.is_finished())
     }
 
-    pub fn take_running(&mut self) -> Option<OscRunning> {
+    pub fn take_running(&mut self) -> Option<OscRelayHandle> {
         self.relay_role = OscRelayRole::Stopped;
         self.running.take()
     }
 
-    pub fn set_running(&mut self, config: OscConfig, running: OscRunning, role: OscRelayRole) {
+    pub fn set_running(&mut self, config: OscConfig, handle: OscRelayHandle, role: OscRelayRole) {
         self.config = config;
         self.relay_role = role;
-        self.running = Some(running);
+        self.running = Some(handle);
     }
 
     pub fn set_relay_role(&mut self, role: OscRelayRole) {
@@ -178,8 +178,9 @@ impl OscService {
 
     pub fn status(
         &self,
-        latest_pose: Option<Pose>,
+        latest_pose: Option<toolkit_vr::osc_relay::Pose>,
         last_received_at: Option<DateTime<Utc>>,
+        last_received_at_ms: Option<i64>,
     ) -> OscStatus {
         let is_listening = self.is_listening();
         let relay_role = if is_listening {
@@ -196,6 +197,7 @@ impl OscService {
             relay_role,
             latest_pose,
             last_received_at,
+            last_received_at_ms,
         }
     }
 }
@@ -206,79 +208,33 @@ impl Default for OscService {
     }
 }
 
-/// 起動直後の受信タスク・初期ロール
-pub struct SpawnedOscListener {
-    pub running: OscRunning,
-    pub initial_role: OscRelayRole,
-}
-
 /// Leader / Follower 共存リレー付き OSC 受信タスクを起動する
-pub async fn spawn_osc_listener_with_options<F, R>(
+pub async fn spawn_osc_listener<F, R>(
     config: &OscConfig,
     app_id: &str,
-    latest_pose: Arc<Mutex<Option<Pose>>>,
-    last_received_at: Arc<Mutex<Option<DateTime<Utc>>>>,
+    shared: SharedPoseState,
     on_pose: F,
     on_role: R,
-) -> Result<SpawnedOscListener, AppError>
+) -> Result<(OscRelayHandle, OscRelayRole), OscRelayError>
 where
     F: Fn(OscPoseEvent) + Send + 'static,
     R: Fn(OscRelayRole) + Send + 'static,
 {
-    let validated = validate_osc_config(config.clone())?;
-    let bind_str = format_socket_addr(&validated.host, validated.recv_port);
-    let bind_addr: SocketAddr = bind_str
-        .parse()
-        .map_err(|_| AppError::InvalidConfig(format!("無効な OSC アドレスです: {bind_str}")))?;
-
-    let (active, initial_role) = match UdpSocket::bind(bind_addr).await {
-        Ok(socket) => (
-            ActiveRelay::Leader {
-                socket,
-                subscribers: HashMap::new(),
-            },
-            OscRelayRole::Leader,
-        ),
-        Err(err) if err.kind() == ErrorKind::AddrInUse => {
-            let (socket, session_nonce) =
-                try_subscribe_follower(bind_addr.ip(), bind_addr, app_id).await?;
-            (
-                ActiveRelay::Follower {
-                    socket,
-                    leader_addr: bind_addr,
-                    session_nonce,
-                    last_leader_seen: Instant::now(),
-                },
-                OscRelayRole::Follower,
-            )
-        }
-        Err(err) => {
-            return Err(AppError::Osc(format!(
-                "UDP ポート {bind_addr} のバインドに失敗しました: {err}"
-            )));
-        }
-    };
-
-    let (stop_tx, stop_rx) = oneshot::channel();
-    let app_id_owned = app_id.to_string();
-    let join_handle = tokio::spawn(run_relay_loop(
-        active,
-        bind_addr,
-        app_id_owned,
-        stop_rx,
-        latest_pose,
-        last_received_at,
-        on_pose,
+    let spawned = osc_relay::spawn_osc_listener(
+        config,
+        app_id,
+        shared,
+        move |packet| on_pose(to_pose_event(packet)),
         on_role,
-    ));
+    )
+    .await?;
+    Ok((spawned.handle, spawned.initial_role))
+}
 
-    Ok(SpawnedOscListener {
-        running: OscRunning {
-            stop_tx,
-            join_handle,
-        },
-        initial_role,
-    })
+/// `OscRelayError` を `AppError` へ変換し、ポート競合判定フラグも返す
+pub fn convert_spawn_error(err: OscRelayError) -> (AppError, bool) {
+    let is_conflict = err.is_port_conflict();
+    (map_relay_error(err), is_conflict)
 }
 
 #[cfg(test)]

@@ -25,11 +25,10 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
     let app_for_role = app.clone();
     let state_for_role = Arc::clone(&state);
 
-    let spawned = match osc::spawn_osc_listener_with_options(
+    let (handle, initial_role) = match osc::spawn_osc_listener(
         &validated,
         DEFAULT_APP_ID,
-        state.latest_pose_arc(),
-        state.last_received_at_arc(),
+        state.shared_pose_state(),
         move |event| {
             let _ = app_for_pose.emit(EVENT_OSC_POSE, event);
         },
@@ -40,17 +39,18 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
     )
     .await
     {
-        Ok(spawned) => spawned,
+        Ok(res) => res,
         Err(err) => {
-            if osc::is_port_conflict_error(&err) {
+            let (app_err, is_conflict) = osc::convert_spawn_error(err);
+            if is_conflict {
                 state.set_conflict(&validated);
                 let _ = app.emit(EVENT_OSC_STATUS, state.status());
             }
-            return Err(err);
+            return Err(app_err);
         }
     };
 
-    state.set_running(validated, spawned.running, spawned.initial_role);
+    state.set_running(validated, handle, initial_role);
     let status = state.status();
     let _ = app.emit(EVENT_OSC_STATUS, status.clone());
     Ok(status)

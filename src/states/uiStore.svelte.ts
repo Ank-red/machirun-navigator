@@ -1,0 +1,101 @@
+/** ナビゲーターの UI・テーマ・ダイアログ・ナビゲーション状態管理（Svelte 5 Runes クラス） */
+
+import {
+  applyBeerCssThemeColor,
+  getThemeModeIcon,
+  getThemeModeLabel,
+  ThemeController,
+} from "@ankred/toolkit-ui/theme";
+import { IS_TAURI } from "../core/platform.ts";
+import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
+import type {
+  SettingsCategoryId,
+  WorkspaceTabId,
+} from "../core/settingsCategories.ts";
+
+/** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
+export const DEFAULT_THEME_COLOR = "#0078b2";
+
+const themeController = new ThemeController({
+  storageKey: "machirun_navigator_theme_mode",
+  defaultMode: "system",
+  allowSystem: true,
+});
+
+export type NavigatorThemeMode = typeof themeController.mode;
+export type NavigatorThemeResolved = typeof themeController.resolved;
+
+/** UI レイアウト・設定ダイアログ・テーマのリアクティブ Store */
+export class UiStore {
+  activeTab = $state<WorkspaceTabId>("explore");
+  drawerOpen = $state(false);
+  settingsOpen = $state(false);
+  settingsCategoryId = $state<SettingsCategoryId>("map");
+  themeMode = $state<NavigatorThemeMode>(themeController.mode);
+  themeResolved = $state<NavigatorThemeResolved>(themeController.resolved);
+
+  readonly themeIcon = $derived(getThemeModeIcon(this.themeMode));
+  readonly themeLabel = $derived(getThemeModeLabel(this.themeMode));
+
+  /** テーマを復元し、システム配色変更へ追従する */
+  initTheme(): void {
+    const mode = themeController.restore();
+    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    this.themeMode = mode;
+    this.themeResolved = themeController.resolved;
+    themeController.observeSystemTheme((nextMode, nextResolved) => {
+      applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+      this.themeMode = nextMode;
+      this.themeResolved = nextResolved;
+    });
+  }
+
+  /** テーマモードを循環切替する */
+  cycleTheme(): void {
+    const next = themeController.cycle();
+    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    this.themeMode = next.mode;
+    this.themeResolved = next.resolved;
+  }
+
+  /** テーマモードを明示指定して切り替える */
+  setThemeMode(mode: NavigatorThemeMode): void {
+    themeController.setMode(mode);
+    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    this.themeMode = themeController.mode;
+    this.themeResolved = themeController.resolved;
+  }
+
+  /** ナビゲーションタブを選択する（同一タブ再押下で補助パネルを折りたたむ） */
+  selectWorkspaceTab(tabId: WorkspaceTabId): void {
+    const safeTab = sanitizeWorkspaceTab(tabId, IS_TAURI);
+    if (safeTab === "explore") {
+      this.activeTab = "explore";
+      this.drawerOpen = false;
+      return;
+    }
+    if (this.activeTab === safeTab && this.drawerOpen) {
+      this.drawerOpen = false;
+      return;
+    }
+    this.activeTab = safeTab;
+    this.drawerOpen = true;
+  }
+
+  /** 共通設定ダイアログを開く */
+  openSettingsDialog(categoryId: SettingsCategoryId = "map"): void {
+    const safeCategory: SettingsCategoryId =
+      !IS_TAURI && (categoryId === "vr" || categoryId === "integration")
+        ? "map"
+        : categoryId;
+    this.settingsCategoryId = safeCategory;
+    this.settingsOpen = true;
+  }
+
+  /** 共通設定ダイアログを閉じる */
+  closeSettingsDialog(): void {
+    this.settingsOpen = false;
+  }
+}
+
+export const uiStore = new UiStore();

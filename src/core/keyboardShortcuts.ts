@@ -1,11 +1,8 @@
 /** アプリ共通キーボードショートカット（設定開閉・検索フォーカス・段階的閉じ）の判定モジュール */
 
-/** 編集可能な入力要素として扱う HTML タグ名一覧 */
-const EDITABLE_TAG_NAMES: ReadonlySet<string> = new Set([
-  "INPUT",
-  "TEXTAREA",
-  "SELECT",
-]);
+import { isEditableTarget } from "@ankred/toolkit-ui";
+
+export { isEditableTarget };
 
 /** キーイベント入力の最小契約（ブラウザ `KeyboardEvent` と互換） */
 export interface ShortcutKeyInput {
@@ -19,6 +16,8 @@ export interface ShortcutKeyInput {
   readonly altKey: boolean;
   /** Shift キー同時押下状態 */
   readonly shiftKey: boolean;
+  /** 既に下位要素で処理済みか（省略時は `false` 扱い） */
+  readonly defaultPrevented?: boolean;
   /** IME 変換中フラグ（省略時は `false` 扱い） */
   readonly isComposing?: boolean;
   /** イベント発生元要素 */
@@ -51,66 +50,18 @@ export type KeyboardShortcutAction =
   | { readonly type: "none" };
 
 /**
- * イベント発生元がテキスト入力などの編集可能要素か判定する
- *
- * @param target 判定対象の `EventTarget`
- * @returns `input` / `textarea` / `select` または `contenteditable` 要素内であれば `true`
- */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!target || typeof target !== "object") {
-    return false;
-  }
-
-  const candidate = target as {
-    readonly tagName?: unknown;
-    readonly isContentEditable?: unknown;
-    readonly getAttribute?: (name: string) => string | null;
-    readonly closest?: (selector: string) => unknown;
-  };
-
-  if (
-    typeof candidate.tagName === "string" &&
-    EDITABLE_TAG_NAMES.has(candidate.tagName.toUpperCase())
-  ) {
-    return true;
-  }
-
-  if (candidate.isContentEditable === true) {
-    return true;
-  }
-
-  if (typeof candidate.getAttribute === "function") {
-    const attr = candidate.getAttribute("contenteditable");
-    if (attr !== null && attr.toLowerCase() !== "false") {
-      return true;
-    }
-  }
-
-  if (typeof candidate.closest === "function") {
-    return Boolean(
-      candidate.closest('[contenteditable]:not([contenteditable="false"])'),
-    );
-  }
-
-  return false;
-}
-
-/**
  * キーイベントと現在の UI 状態から実行すべきショートカットアクションを純粋に決定する
  *
+ * - `defaultPrevented` または IME 変換中は無視する
  * - `Ctrl+,` / `Meta+,`: 設定ダイアログの開閉トグル
  * - `/`: 入力欄外かつ設定ダイアログ閉時のみ検索欄へフォーカス
  * - `Escape`: 設定 → 地物詳細 → ドロワー → 検索条件クリア → 検索フォーカス解除の順で最前面 1 層だけ閉じる
- *
- * @param event キーイベント入力
- * @param state 現在の画面状態
- * @returns 実行対象のアクション
  */
 export function resolveGlobalShortcutAction(
   event: ShortcutKeyInput,
   state: ShortcutContextState,
 ): KeyboardShortcutAction {
-  if (event.isComposing) {
+  if (event.defaultPrevented || event.isComposing) {
     return { type: "none" };
   }
 

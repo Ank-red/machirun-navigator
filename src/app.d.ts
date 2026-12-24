@@ -8,9 +8,7 @@
 import type {} from "beercss";
 
 declare global {
-  interface AnkredAppEnvOverrides {
-    changelog: AppFlatCommitEntry[];
-  }
+  const __IS_TAURI_BUILD__: boolean;
 
   interface ImportMetaEnv {
     /** クラウド地図カタログ JSON 配信 URL（既定 `https://maps.machirun.ank.red/catalog.json`） */

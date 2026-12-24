@@ -2,11 +2,11 @@
 import { describe, expect, test } from "bun:test";
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import type { RoadGraph, RouteEndpointOption } from "@ankred/toolkit-machirun";
+import { buildTelemetryValidBounds } from "../src/core/mapViewport.ts";
 import {
   CURRENT_POSITION_ENDPOINT_ID,
   findNavigatorRoute,
 } from "../src/core/routingAdapter.ts";
-import { buildTelemetryValidBounds } from "../src/states/navigatorRouting.ts";
 
 describe("op24 Navigator hardening", () => {
   test("[B-1][B-2] poi:... エンドポイント point 解決と 2D 施設／3D 現在地スナップ分離が機能する", () => {
@@ -55,7 +55,6 @@ describe("op24 Navigator hardening", () => {
     ];
     const plan = findNavigatorRoute(
       graph,
-      { options: [], coordinates: new Map() },
       CURRENT_POSITION_ENDPOINT_ID,
       "poi:mid-shop",
       {

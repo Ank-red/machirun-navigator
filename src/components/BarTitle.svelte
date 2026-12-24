@@ -1,7 +1,7 @@
 <!-- Tauri / PWA Window Controls Overlay 向けのカスタムウィンドウタイトルバー -->
 <script lang="ts">
   import { BarTitle as ToolkitBarTitle } from "@ankred/toolkit-ui/svelte";
-  import { tauriWindow } from "../states/windowState.svelte.ts";
+  import { windowState } from "../states/windowState.svelte.ts";
 
   let {
     title = "Machirun Navigator",
@@ -20,5 +20,5 @@
   icon="map"
   visibility="auto"
   position="flow"
-  windowAdapter={tauriWindow}
+  windowAdapter={windowState.adapter}
 />

@@ -1,6 +1,6 @@
 [package]
 name = "machirun-navigator"
-version = "1.0.7-pre.3"
+version = "1.0.7"
 description = "VRChatワールド「町林市」向けのマップ・路線・経路探索・施設レイヤー閲覧アプリ"
 authors = ["ANKRED"]
 license = "GPL-3.0-only"
@@ -25,7 +25,6 @@ serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
-rosc = "0.11"
 tokio = { version = "1", features = [
   "net",
   "sync",
@@ -34,4 +33,4 @@ tokio = { version = "1", features = [
   "macros",
 ] }
 base64 = "0.22"
-toolkit-vr = "2.2.0"
+toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime", features = ["osc-relay"] }

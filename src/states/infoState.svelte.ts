@@ -1,27 +1,30 @@
-/** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は IS_TAURI のみ） */
+/** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離） */
 
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { sanitizeExternalUrl } from "@ankred/toolkit-ui";
+import { formatByteSize } from "@ankred/toolkit-ui/updater";
 import type {
   SettingsChangelogRelease,
   SettingsLicenseItem,
 } from "@ankred/toolkit-ui/svelte";
 import {
-  buildReleaseSections,
-  buildSettingsChangelogReleases,
-} from "../core/changelog.ts";
-import type { ReleaseSection } from "../core/changelog.ts";
-import { IS_TAURI } from "../core/platform.ts";
-import {
   MACHIRUN_DOWNLOAD_SITE_URL,
   MACHIRUN_PASSENGER_PORTAL_URL,
-} from "../core/releaseSemver.ts";
+} from "../core/cloudConfig.ts";
+import { IS_TAURI } from "../core/platform.ts";
+import { mapChangelogReleases } from "../core/settingsCategories.ts";
+import type { RawChangelogRelease } from "../core/settingsCategories.ts";
 import type {
   LicenseAttribution,
   UpdateChannel,
   UpdateCheckSummary,
   UpdateProgressEvent,
 } from "../core/types.ts";
-import { UpdaterService } from "../core/updater.ts";
+import {
+  checkAllUpdates,
+  getLastUpdateCheckNotice,
+  getUpdateChannel,
+  setUpdateChannel,
+} from "../core/updater.ts";
 
 const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
   {
@@ -46,7 +49,7 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
   {
     name: "toolkit-vr",
     license: "MPL-2.0",
-    description: "デスクトップ版向け SteamVR / OpenVR オーバーレイ基盤。",
+    description: "デスクトップ版向け SteamVR / OpenVR オーバーレイ・OSC 基盤。",
     url: "https://github.com/Ank-red/toolkit-vr",
   },
   {
@@ -89,7 +92,6 @@ export class InfoState {
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   readonly licenseAttributions = LICENSE_ATTRIBUTIONS;
   readonly settingsLicenses: readonly SettingsLicenseItem[];
-  readonly sections: ReleaseSection[];
   readonly settingsChangelog: readonly SettingsChangelogRelease[];
 
   readonly channelOptions: ReadonlyArray<{
@@ -100,18 +102,19 @@ export class InfoState {
     { value: "pre-release", label: "プレリリース" },
   ];
 
-  updateChannel = $state<UpdateChannel>(UpdaterService.getChannel());
+  updateChannel = $state<UpdateChannel>(getUpdateChannel());
   isCheckingUpdate = $state(false);
   updateStatusMessage = $state("");
   updateErrorMessage = $state("");
+  #checkSeq = 0;
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
     this.downloadSiteUrl = MACHIRUN_DOWNLOAD_SITE_URL;
-    this.sections = buildReleaseSections(__APP_CHANGELOG__ ?? []);
-    this.settingsChangelog = buildSettingsChangelogReleases(
-      __APP_CHANGELOG__ ?? [],
-    );
+    const rawChangelog = Array.isArray(__APP_CHANGELOG__)
+      ? (__APP_CHANGELOG__ as readonly RawChangelogRelease[])
+      : [];
+    this.settingsChangelog = mapChangelogReleases(rawChangelog);
     this.settingsLicenses = LICENSE_ATTRIBUTIONS.map((item) => ({
       name: item.name,
       license: item.license,
@@ -122,25 +125,29 @@ export class InfoState {
 
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {
     if (!progress) return "";
-    const dl = UpdaterService.formatBytes(progress.downloadedBytes);
+    const dl = formatByteSize(progress.downloadedBytes);
     if (progress.totalBytes && progress.totalBytes > 0) {
-      return `${dl} / ${UpdaterService.formatBytes(progress.totalBytes)}`;
+      return `${dl} / ${formatByteSize(progress.totalBytes)}`;
     }
     return dl;
   }
 
   async openExternalUrl(url: string): Promise<void> {
-    const trimmed = url.trim();
-    if (!trimmed) return;
-    if (IS_TAURI) {
+    const safeUrl = sanitizeExternalUrl(url);
+    if (!safeUrl) return;
+    if (
+      !(typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) &&
+      IS_TAURI
+    ) {
       try {
-        await openUrl(trimmed);
+        const { openUrl } = await import("@tauri-apps/plugin-opener");
+        await openUrl(safeUrl);
         return;
       } catch {
-        // フォールバック
+        // ブラウザフォールバック
       }
     }
-    window.open(trimmed, "_blank", "noopener,noreferrer");
+    window.open(safeUrl, "_blank", "noopener,noreferrer");
   }
 
   async changeChannel(
@@ -148,9 +155,9 @@ export class InfoState {
     onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
-    if (!IS_TAURI) return;
+    if (!IS_TAURI || isUpdating) return;
     this.updateChannel = nextChannel;
-    UpdaterService.setChannel(nextChannel);
+    setUpdateChannel(nextChannel);
     onResult({ sameMajor: null, majorUpgrade: null });
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
@@ -161,21 +168,20 @@ export class InfoState {
     onResult: (summary: UpdateCheckSummary) => void,
     isUpdating: boolean,
   ): Promise<void> {
-    if (!IS_TAURI || this.isCheckingUpdate || isUpdating) return;
+    if (!IS_TAURI || isUpdating) return;
+    const seq = ++this.#checkSeq;
     this.isCheckingUpdate = true;
     this.updateStatusMessage = "";
     this.updateErrorMessage = "";
     try {
-      const summary = await UpdaterService.checkAllUpdates(
-        this.updateChannel,
-        true,
-      );
-      onResult(summary);
-      if (!summary.sameMajor) {
-        const notice = UpdaterService.getLastCheckNotice();
+      const outcome = await checkAllUpdates(this.updateChannel, true);
+      if (seq !== this.#checkSeq || outcome.stale) return;
+      onResult(outcome.summary);
+      if (!outcome.summary.sameMajor) {
+        const notice = outcome.notice || getLastUpdateCheckNotice();
         if (notice) {
           this.updateStatusMessage = notice;
-        } else if (summary.majorUpgrade) {
+        } else if (outcome.summary.majorUpgrade) {
           const currentMajor = this.version.split(".")[0] || "1";
           this.updateStatusMessage = `お使いの ${this.title} (v${this.version}) は現在の v${currentMajor} 系で最新です（下に大型アップデートの案内があります）。`;
         } else {
@@ -183,10 +189,13 @@ export class InfoState {
         }
       }
     } catch (err) {
+      if (seq !== this.#checkSeq) return;
       this.updateErrorMessage =
         err instanceof Error ? err.message : String(err);
     } finally {
-      this.isCheckingUpdate = false;
+      if (seq === this.#checkSeq) {
+        this.isCheckingUpdate = false;
+      }
     }
   }
 }

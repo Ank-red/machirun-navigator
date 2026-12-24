@@ -1,23 +1,18 @@
 //! Machirun Navigator 向け SteamVR / OpenVR オーバーレイ統合サービス。
 //!
-//! 独立クレート `toolkit-vr` を用い、次案内・残り距離・予想時間・移動モード・
-//! 補正後進行方位・速度・OSC 接続状態を VR 空間へ表示する。
-//! OpenVR の強制起動を防ぐため、SteamVR (`vrserver`) 稼働中のみ受動接続する。
+//! `toolkit-vr` の `OverlayUiConfig`・受動接続（`start_passive`）・`PanelImage::from_raw_le_frame` を用い、
+//! パス非含有 IPC 境界とロック外ブロッキング実行でデッドロック・UI フリーズ・任意パス注入を防止する。
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use serde::{Deserialize, Serialize};
-use std::sync::{Mutex, OnceLock, mpsc};
-use std::thread;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 use toolkit_vr::{
-    OverlayConfig, OverlayEvent, OverlayRuntimeStatus, PanelImage, VrOverlayHandle,
-    VrOverlayManager,
+    OverlayConfig, OverlayEvent, OverlayRuntimeStatus, OverlayUiConfig, PanelImage,
+    VrOverlayHandle, VrOverlayManager,
 };
-
-/// SteamVR プロセス (`vrserver`) の受動監視間隔
-const STEAMVR_WATCH_INTERVAL: Duration = Duration::from_millis(1500);
 
 /// VR オーバーレイのランタイム状態更新イベント名
 pub const EVENT_VR_OVERLAY_STATUS: &str = "navigator://vr-overlay-status";
@@ -25,75 +20,7 @@ pub const EVENT_VR_OVERLAY_STATUS: &str = "navigator://vr-overlay-status";
 /// VR 側操作で設定が変わった際のイベント名
 pub const EVENT_VR_OVERLAY_CONFIG_CHANGED: &str = "navigator://vr-overlay-config-changed";
 
-/// VR オーバーレイ操作エラーイベント名
-pub const EVENT_VR_OVERLAY_ERROR: &str = "navigator://vr-overlay-error";
-
-fn default_auto_evade_external() -> bool {
-    true
-}
-
-fn default_evade_sort_order_boost() -> u32 {
-    200
-}
-
-/// 光線ポインタ操作判定パラメータ
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct VrTouchConfig {
-    /// コントローラ先端からパネルまでの光線が届く最大距離 [m]
-    pub ray_max_distance_m: f32,
-    /// 連続押下を防ぐデバウンス時間 [ms]
-    pub debounce_ms: u64,
-    /// 押下時のコントローラ振動パルス時間 [us]
-    pub haptic_pulse_us: u16,
-    /// 光線起点オフセット [m] (X, Y, Z)
-    pub pointer_offset_m: [f32; 3],
-}
-
-impl Default for VrTouchConfig {
-    fn default() -> Self {
-        Self {
-            ray_max_distance_m: 0.60,
-            debounce_ms: 350,
-            haptic_pulse_us: 1800,
-            pointer_offset_m: [0.0, 0.0, -0.055],
-        }
-    }
-}
-
-/// フロントエンドから受け取る VR オーバーレイ動作設定ペイロード
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VrOverlayConfigPayload {
-    /// 光線ポインタ操作設定
-    pub touch: VrTouchConfig,
-    /// 外部オーバーレイ競合検知時に自動退避するか
-    #[serde(default = "default_auto_evade_external")]
-    pub auto_evade_external: bool,
-    /// 外部競合・自動退避時に描画優先度へ加算する値
-    #[serde(default = "default_evade_sort_order_boost")]
-    pub evade_sort_order_boost: u32,
-    /// 診断モード有効フラグ
-    #[serde(default)]
-    pub diagnostics_enabled: bool,
-    /// 診断ログ出力先パス
-    #[serde(default)]
-    pub diagnostics_log_path: Option<String>,
-    /// その他 `OverlayConfig` フィールド群
-    #[serde(flatten)]
-    pub rest: serde_json::Map<String, serde_json::Value>,
-}
-
-impl VrOverlayConfigPayload {
-    /// `toolkit-vr` の `OverlayConfig` へ変換する
-    pub fn to_toolkit_config(&self) -> Result<OverlayConfig, String> {
-        let value = serde_json::to_value(self)
-            .map_err(|e| format!("VR オーバーレイ設定の変換に失敗しました: {e}"))?;
-        serde_json::from_value(value).map_err(|e| format!("VR オーバーレイ設定が不正です: {e}"))
-    }
-}
-
-/// フロントエンドから同期されるナビゲーション VR パネル表示状態
+/// フロントエンドから同期されるナビゲーション VR パネル表示状態（Raw RGBA 一本化）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NavigatorVrPanelState {
@@ -125,9 +52,6 @@ pub struct NavigatorVrPanelState {
     pub is_off_route: bool,
     /// 目的地到着済みか
     pub is_arrived: bool,
-    /// パネル埋め込み用の地図 PNG Base64 文字列（任意）
-    #[serde(default)]
-    pub map_png_base64: Option<String>,
     /// 地図画像上部に重ねる短いキャプション（任意）
     #[serde(default)]
     pub map_caption: Option<String>,
@@ -150,7 +74,6 @@ impl Default for NavigatorVrPanelState {
             can_reroute: false,
             is_off_route: false,
             is_arrived: false,
-            map_png_base64: None,
             map_caption: None,
         }
     }
@@ -160,146 +83,27 @@ impl Default for NavigatorVrPanelState {
 mod panel;
 pub use panel::*;
 
-/// SteamVR コアプロセス (`vrserver.exe`) の稼働を受動検出する（Windows）
-#[cfg(target_os = "windows")]
-pub(crate) fn is_steamvr_server_running() -> bool {
-    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
-    const INVALID_HANDLE_VALUE: *mut core::ffi::c_void = (-1isize) as *mut core::ffi::c_void;
-    const MAX_PATH: usize = 260;
-
-    #[repr(C)]
-    struct ProcessEntry32W {
-        dw_size: u32,
-        cnt_usage: u32,
-        th32_process_id: u32,
-        th32_default_heap_id: usize,
-        th32_module_id: u32,
-        cnt_threads: u32,
-        th32_parent_process_id: u32,
-        pc_pri_class_base: i32,
-        dw_flags: u32,
-        sz_exe_file: [u16; MAX_PATH],
-    }
-
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> *mut core::ffi::c_void;
-        fn Process32FirstW(h_snapshot: *mut core::ffi::c_void, lppe: *mut ProcessEntry32W) -> i32;
-        fn Process32NextW(h_snapshot: *mut core::ffi::c_void, lppe: *mut ProcessEntry32W) -> i32;
-        fn CloseHandle(h_object: *mut core::ffi::c_void) -> i32;
-    }
-
-    // SAFETY: 正しい構造体サイズを設定したバッファを Toolhelp32 API へ渡し、取得したハンドルを必ず解放する。
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot.is_null() || snapshot == INVALID_HANDLE_VALUE {
-            return false;
-        }
-
-        let mut entry = ProcessEntry32W {
-            dw_size: std::mem::size_of::<ProcessEntry32W>() as u32,
-            cnt_usage: 0,
-            th32_process_id: 0,
-            th32_default_heap_id: 0,
-            th32_module_id: 0,
-            cnt_threads: 0,
-            th32_parent_process_id: 0,
-            pc_pri_class_base: 0,
-            dw_flags: 0,
-            sz_exe_file: [0u16; MAX_PATH],
-        };
-
-        let mut found = false;
-        if Process32FirstW(snapshot, &mut entry) != 0 {
-            loop {
-                let nul_pos = entry
-                    .sz_exe_file
-                    .iter()
-                    .position(|&c| c == 0)
-                    .unwrap_or(MAX_PATH);
-                let name = String::from_utf16_lossy(&entry.sz_exe_file[..nul_pos]);
-                if name.eq_ignore_ascii_case("vrserver.exe") {
-                    found = true;
-                    break;
-                }
-                if Process32NextW(snapshot, &mut entry) == 0 {
-                    break;
-                }
-            }
-        }
-
-        let _ = CloseHandle(snapshot);
-        found
-    }
-}
-
-/// SteamVR コアプロセス (`vrserver`) の稼働を `/proc` から受動検出する（Linux）
-#[cfg(target_os = "linux")]
-pub(crate) fn is_steamvr_server_running() -> bool {
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return false;
-    };
-    for entry in entries.flatten() {
-        let file_name = entry.file_name();
-        let Some(pid_str) = file_name.to_str() else {
-            continue;
-        };
-        if !pid_str.bytes().all(|b| b.is_ascii_digit()) {
-            continue;
-        }
-        if let Ok(comm) = std::fs::read_to_string(entry.path().join("comm"))
-            && comm.trim() == "vrserver"
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// 非対応 OS では常に SteamVR 未起動として扱う
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-pub(crate) fn is_steamvr_server_running() -> bool {
-    false
-}
-
-struct VrOverlayWatcher {
-    stop_tx: mpsc::Sender<()>,
-    join_handle: Option<thread::JoinHandle<()>>,
-}
-
-impl VrOverlayWatcher {
-    fn stop(mut self) {
-        let _ = self.stop_tx.send(());
-        if let Some(handle) = self.join_handle.take() {
-            let _ = handle.join();
-        }
-    }
-}
+/// ワーカースレッドからの `StatusChanged` コールバックで `service()` ロックを取らないための状態フラグ
+static DESIRED_RUNNING: AtomicBool = AtomicBool::new(false);
 
 struct VrOverlayService {
     config: OverlayConfig,
-    touch_config: VrTouchConfig,
     panel_state: NavigatorVrPanelState,
     minimap_image: Option<PanelImage>,
     minimap_generation: u64,
     last_sent_panel_key: Option<SentPanelKey>,
-    desired_running: bool,
-    handle: Option<VrOverlayHandle>,
-    watcher: Option<VrOverlayWatcher>,
+    handle: Option<Arc<VrOverlayHandle>>,
 }
 
 impl VrOverlayService {
     fn new() -> Self {
         Self {
             config: OverlayConfig::default(),
-            touch_config: VrTouchConfig::default(),
             panel_state: NavigatorVrPanelState::default(),
             minimap_image: None,
             minimap_generation: 0,
             last_sent_panel_key: None,
-            desired_running: false,
             handle: None,
-            watcher: None,
         }
     }
 
@@ -307,50 +111,16 @@ impl VrOverlayService {
         if let Some(handle) = &self.handle {
             return handle.status();
         }
-        OverlayRuntimeStatus {
-            running: self.desired_running,
-            steamvr_connected: false,
-            backend_name: if self.desired_running {
-                "OpenVR (SteamVR 起動待ち)".to_string()
-            } else {
-                "OpenVR (停止中)".to_string()
-            },
-            visible: false,
-            is_active_peer: false,
-            active_peer_id: None,
-            peers: Vec::new(),
-            external_conflicts: Vec::new(),
-            hovered_button_id: None,
-            mount_preset: self.config.mount_preset,
-            effective_mount_preset: self.config.mount_preset,
-            auto_evaded: false,
-            coexistence_mode: self.config.coexistence_mode,
-            diagnostics_summary: None,
-            last_error: self.desired_running.then(|| {
-                "SteamVR が起動すると自動で接続します（強制起動は行いません）".to_string()
-            }),
+        if DESIRED_RUNNING.load(Ordering::Acquire) {
+            OverlayRuntimeStatus::waiting(&self.config)
+        } else {
+            OverlayRuntimeStatus::stopped(&self.config)
         }
     }
 
-    fn take_handle(&mut self) -> Option<VrOverlayHandle> {
+    fn take_handle(&mut self) -> Option<Arc<VrOverlayHandle>> {
         self.last_sent_panel_key = None;
         self.handle.take()
-    }
-
-    fn take_session(&mut self) -> (Option<VrOverlayWatcher>, Option<VrOverlayHandle>) {
-        self.desired_running = false;
-        self.last_sent_panel_key = None;
-        (self.watcher.take(), self.handle.take())
-    }
-
-    fn config_event_payload(&self) -> serde_json::Value {
-        let mut val = serde_json::to_value(&self.config).unwrap_or(serde_json::Value::Null);
-        if let serde_json::Value::Object(ref mut map) = val
-            && let Ok(touch_val) = serde_json::to_value(self.touch_config)
-        {
-            map.insert("touch".to_string(), touch_val);
-        }
-        val
     }
 
     fn current_panel_key(&self) -> SentPanelKey {
@@ -372,9 +142,9 @@ impl VrOverlayService {
     }
 
     fn update_panel_if_changed(&mut self) -> Result<bool, String> {
-        if self.handle.is_none() {
+        let Some(handle) = self.handle.clone() else {
             return Ok(false);
-        }
+        };
         let Some(key) = self.next_panel_key_if_changed() else {
             return Ok(false);
         };
@@ -383,15 +153,13 @@ impl VrOverlayService {
             self.config.placement,
             self.minimap_image.as_ref(),
         );
-        if let Some(handle) = &self.handle {
-            handle.update_panel(spec).map_err(|e| e.to_string())?;
-        }
+        handle.update_panel(spec).map_err(|e| e.to_string())?;
         self.last_sent_panel_key = Some(key);
         Ok(true)
     }
 
     fn apply_minimap_raw_bytes(&mut self, bytes: &[u8]) -> Result<bool, String> {
-        let image = decode_minimap_raw_frame(bytes)?;
+        let image = PanelImage::from_raw_le_frame(bytes, None).map_err(|e| e.to_string())?;
         self.minimap_image = Some(image);
         self.minimap_generation = self.minimap_generation.wrapping_add(1);
         self.update_panel_if_changed()
@@ -400,24 +168,6 @@ impl VrOverlayService {
     fn apply_panel_state(&mut self, panel: NavigatorVrPanelState) -> Result<bool, String> {
         self.panel_state = panel;
         self.update_panel_if_changed()
-    }
-
-    fn render_preview_png(
-        &self,
-        config_override: Option<OverlayConfig>,
-    ) -> Result<Vec<u8>, String> {
-        if config_override.is_none()
-            && let Some(handle) = &self.handle
-        {
-            return handle.render_preview_png().map_err(|e| e.to_string());
-        }
-        let cfg = config_override.unwrap_or_else(|| self.config.clone());
-        let spec = build_panel_for_with_image(
-            &self.panel_state,
-            cfg.placement,
-            self.minimap_image.as_ref(),
-        );
-        VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())
     }
 }
 
@@ -440,25 +190,28 @@ fn encode_png_data_url(png_bytes: &[u8]) -> String {
     )
 }
 
-/// アプリ終了・アップデート前に VR オーバーレイと監視スレッドを安全に停止する
-pub fn stop_internal() {
-    let session = service().lock().ok().map(|mut guard| guard.take_session());
-    if let Some((watcher, handle)) = session {
-        if let Some(w) = watcher {
-            w.stop();
-        }
-        drop(handle);
+/// 停止要求時に `service()` ロック外でハンドルを解放する
+fn stop_handle_outside_lock(handle: Option<Arc<VrOverlayHandle>>) {
+    if let Some(h) = handle {
+        h.stop();
     }
+}
+
+/// アプリ終了・アップデート前に VR オーバーレイを安全に停止する
+pub fn stop_internal() {
+    DESIRED_RUNNING.store(false, Ordering::Release);
+    let handle = service()
+        .lock()
+        .ok()
+        .and_then(|mut guard| guard.take_handle());
+    stop_handle_outside_lock(handle);
 }
 
 fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     match event {
         OverlayEvent::StatusChanged(status) => {
-            let should_emit = service()
-                .lock()
-                .ok()
-                .is_some_and(|guard| guard.desired_running && guard.handle.is_some());
-            if should_emit {
+            // ロック順序逆転によるデッドロックを防ぐため AtomicBool のみを参照する
+            if DESIRED_RUNNING.load(Ordering::Acquire) {
                 let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
             }
         }
@@ -467,9 +220,9 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.mount_preset = preset;
-                    let cfg = guard.config_event_payload();
+                    let ui_cfg = guard.config.to_ui_config();
                     drop(guard);
-                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, ui_cfg);
                 }
             });
         }
@@ -478,9 +231,9 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
             tauri::async_runtime::spawn(async move {
                 if let Ok(mut guard) = service().lock() {
                     guard.config.coexistence_mode = mode;
-                    let cfg = guard.config_event_payload();
+                    let ui_cfg = guard.config.to_ui_config();
                     drop(guard);
-                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, cfg);
+                    let _ = app_clone.emit(EVENT_VR_OVERLAY_CONFIG_CHANGED, ui_cfg);
                 }
             });
         }
@@ -488,127 +241,57 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     }
 }
 
-fn try_attach_openvr_handle(app: &AppHandle) -> Result<Option<OverlayRuntimeStatus>, String> {
-    let (cfg, spec, initial_key) = {
-        let guard = lock_service()?;
-        if !guard.desired_running || guard.handle.is_some() {
-            return Ok(None);
-        }
-        (
-            guard.config.clone(),
-            build_panel_for_with_image(
-                &guard.panel_state,
-                guard.config.placement,
-                guard.minimap_image.as_ref(),
-            ),
-            guard.current_panel_key(),
-        )
+/// SteamVR オーバーレイを受動接続モードで開始する（SteamVR 未起動時は `toolkit-vr` 側で自動待機）
+pub fn start_vr_overlay(
+    app: AppHandle,
+    ui_config: OverlayUiConfig,
+) -> Result<OverlayRuntimeStatus, String> {
+    DESIRED_RUNNING.store(true, Ordering::Release);
+
+    let (prev_handle, start_cfg, spec, initial_key) = {
+        let mut guard = lock_service()?;
+        let prev = guard.take_handle();
+        guard.config.apply_ui_config(ui_config);
+        guard.config.passive_connect = true;
+        let start_cfg = guard.config.clone();
+        let spec = build_panel_for_with_image(
+            &guard.panel_state,
+            start_cfg.placement,
+            guard.minimap_image.as_ref(),
+        );
+        let key = guard.current_panel_key();
+        (prev, start_cfg, spec, key)
     };
+
+    // ロック解放後に旧ハンドル停止・新ハンドル起動を行う
+    stop_handle_outside_lock(prev_handle);
 
     let identity = navigator_identity();
     let app_for_cb = app.clone();
-    let handle = VrOverlayManager::start(identity, spec, cfg, move |event| {
+    let started = match VrOverlayManager::start_passive(identity, spec, start_cfg, move |event| {
         handle_overlay_event(&app_for_cb, event);
-    })
-    .map_err(|e| e.to_string())?;
-
-    let mut guard = lock_service()?;
-    if !guard.desired_running || guard.handle.is_some() {
-        drop(guard);
-        drop(handle);
-        return Ok(None);
-    }
-    guard.handle = Some(handle);
-    guard.last_sent_panel_key = Some(initial_key);
-    Ok(Some(guard.status()))
-}
-
-fn detach_openvr_handle_if_needed() -> Option<OverlayRuntimeStatus> {
-    let prev = {
-        let mut guard = service().lock().ok()?;
-        guard.take_handle()?
-    };
-    drop(prev);
-    service().lock().ok().map(|guard| guard.status())
-}
-
-fn spawn_steamvr_watcher(app: AppHandle) -> VrOverlayWatcher {
-    let (stop_tx, stop_rx) = mpsc::channel::<()>();
-    let join_handle = thread::spawn(move || {
-        loop {
-            match stop_rx.recv_timeout(STEAMVR_WATCH_INTERVAL) {
-                Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-            }
-
-            let (desired, attached) = match service().lock() {
-                Ok(guard) => (guard.desired_running, guard.handle.is_some()),
-                Err(_) => break,
-            };
-            if !desired {
-                break;
-            }
-
-            let steamvr_up = is_steamvr_server_running();
-            if steamvr_up && !attached {
-                match try_attach_openvr_handle(&app) {
-                    Ok(Some(status)) => {
-                        let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
-                    }
-                    Ok(None) => {}
-                    Err(err) => {
-                        let _ = app.emit(EVENT_VR_OVERLAY_ERROR, err);
-                    }
-                }
-            } else if !steamvr_up
-                && attached
-                && let Some(status) = detach_openvr_handle_if_needed()
-            {
-                let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status);
-            }
+    }) {
+        Ok(h) => Arc::new(h),
+        Err(err) => {
+            DESIRED_RUNNING.store(false, Ordering::Release);
+            return Err(err.to_string());
         }
-    });
-
-    VrOverlayWatcher {
-        stop_tx,
-        join_handle: Some(join_handle),
-    }
-}
-
-/// SteamVR オーバーレイを開始する（SteamVR 未起動時は受動待機）
-pub fn start_vr_overlay(
-    app: AppHandle,
-    config: VrOverlayConfigPayload,
-) -> Result<OverlayRuntimeStatus, String> {
-    let touch_config = config.touch;
-    let toolkit_config = config.to_toolkit_config()?;
-
-    let prev_session = {
-        let mut guard = lock_service()?;
-        guard.take_session()
     };
-    if let Some(w) = prev_session.0 {
-        w.stop();
-    }
-    drop(prev_session.1);
 
-    {
+    let (status, superseded) = {
         let mut guard = lock_service()?;
-        guard.config = toolkit_config;
-        guard.touch_config = touch_config;
-        guard.desired_running = true;
-    }
-
-    if is_steamvr_server_running() {
-        try_attach_openvr_handle(&app)?;
-    }
-
-    let watcher = spawn_steamvr_watcher(app.clone());
-    let status = {
-        let mut guard = lock_service()?;
-        guard.watcher = Some(watcher);
-        guard.status()
+        if !DESIRED_RUNNING.load(Ordering::Acquire) {
+            (guard.status(), Some(started))
+        } else {
+            let prev = guard.handle.replace(Arc::clone(&started));
+            guard.last_sent_panel_key = Some(initial_key);
+            // 起動中に最新設定変更が届いていた場合は即座に再反映する
+            let latest_cfg = guard.config.clone();
+            let _ = started.update_config(latest_cfg);
+            (started.status(), prev)
+        }
     };
+    stop_handle_outside_lock(superseded);
 
     let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status.clone());
     Ok(status)
@@ -616,36 +299,33 @@ pub fn start_vr_overlay(
 
 /// 稼働中または待機中の VR オーバーレイを停止する
 pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
-    let prev_session = {
+    DESIRED_RUNNING.store(false, Ordering::Release);
+    let prev_handle = {
         let mut guard = lock_service()?;
-        guard.take_session()
+        guard.take_handle()
     };
-    if let Some(w) = prev_session.0 {
-        w.stop();
-    }
-    drop(prev_session.1);
+    stop_handle_outside_lock(prev_handle);
 
     let status = lock_service()?.status();
     let _ = app.emit(EVENT_VR_OVERLAY_STATUS, status.clone());
     Ok(status)
 }
 
-/// VR オーバーレイ設定を更新する（稼働中は即時反映）
+/// VR オーバーレイ設定を更新する（ホスト専用パス項目は保持し稼働中は即時反映）
 pub fn update_vr_overlay_config(
-    config: VrOverlayConfigPayload,
+    ui_config: OverlayUiConfig,
 ) -> Result<OverlayRuntimeStatus, String> {
-    let touch_config = config.touch;
-    let toolkit_config = config.to_toolkit_config()?;
-    let mut guard = lock_service()?;
-    guard.touch_config = touch_config;
-    guard.config = toolkit_config.clone();
-    guard.update_panel_if_changed()?;
-    if let Some(handle) = &guard.handle {
-        handle
-            .update_config(toolkit_config)
-            .map_err(|e| e.to_string())?;
+    let (handle, toolkit_config, status) = {
+        let mut guard = lock_service()?;
+        guard.config.apply_ui_config(ui_config);
+        guard.update_panel_if_changed()?;
+        (guard.handle.clone(), guard.config.clone(), guard.status())
+    };
+    if let Some(h) = handle {
+        h.update_config(toolkit_config).map_err(|e| e.to_string())?;
+        return Ok(h.status());
     }
-    Ok(guard.status())
+    Ok(status)
 }
 
 /// ナビゲーション状態を VR パネルへ同期する（未変更時は OpenVR 転送をスキップ）
@@ -664,24 +344,62 @@ pub fn update_vr_overlay_minimap_raw(bytes: &[u8]) -> Result<(), String> {
 
 /// 現在の VR オーバーレイ稼働状態を返す
 pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String> {
-    Ok(lock_service()?.status())
+    let (handle, fallback_status) = {
+        let guard = lock_service()?;
+        (
+            guard.handle.clone(),
+            (guard.handle.is_none()).then(|| guard.status()),
+        )
+    };
+    if let Some(h) = handle {
+        return Ok(h.status());
+    }
+    Ok(fallback_status.unwrap_or_else(|| OverlayRuntimeStatus::stopped(&OverlayConfig::default())))
 }
 
-/// VR パネルの現在表示を PNG Data URL として生成する
-pub fn render_vr_overlay_preview(config: Option<VrOverlayConfigPayload>) -> Result<String, String> {
-    let toolkit_override = config.map(|c| c.to_toolkit_config()).transpose()?;
-    let png_bytes = lock_service()?.render_preview_png(toolkit_override)?;
+/// VR パネルの現在表示をロック外で PNG Data URL として生成する
+pub fn render_vr_overlay_preview(config: Option<OverlayUiConfig>) -> Result<String, String> {
+    let (running_handle, static_input) = {
+        let guard = lock_service()?;
+        if config.is_none()
+            && let Some(handle) = guard.handle.clone()
+        {
+            (Some(handle), None)
+        } else {
+            let mut cfg = guard.config.clone();
+            if let Some(ui_cfg) = config {
+                cfg.apply_ui_config(ui_cfg);
+            }
+            let spec = build_panel_for_with_image(
+                &guard.panel_state,
+                cfg.placement,
+                guard.minimap_image.as_ref(),
+            );
+            (None, Some((spec, cfg)))
+        }
+    };
+
+    // ロックを解放してからプレビュー生成（2 秒待ち合いデッドロックを根絶）
+    let png_bytes = if let Some(handle) = running_handle {
+        handle.render_preview_png().map_err(|e| e.to_string())?
+    } else if let Some((spec, cfg)) = static_input {
+        VrOverlayManager::render_static_preview(&spec, &cfg).map_err(|e| e.to_string())?
+    } else {
+        return Err("プレビュー描画対象を取得できませんでした".to_string());
+    };
     Ok(encode_png_data_url(&png_bytes))
 }
 
 /// 同一手に競合する他アプリとの表示タブを切り替える
 pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String> {
-    let guard = lock_service()?;
-    let Some(handle) = &guard.handle else {
+    let handle = {
+        let guard = lock_service()?;
+        guard.handle.clone()
+    };
+    let Some(h) = handle else {
         return Err("VR オーバーレイが起動していません".to_string());
     };
-    handle
-        .switch_active_peer(target_app_id)
+    h.switch_active_peer(target_app_id)
         .map_err(|e| e.to_string())
 }
 

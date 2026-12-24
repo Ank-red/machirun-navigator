@@ -14,9 +14,37 @@ import type {
   MapManifestV2,
   MapOrientationMode,
   PositionSnapshot,
+  WorldBounds3D,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 import { DEFAULT_GEO_BOUNDS, DEFAULT_WORLD_CENTER } from "./mapSources.ts";
+
+const TELEMETRY_BOUNDS_MARGIN_M = 50;
+const TELEMETRY_MIN_Y_M = -60;
+const TELEMETRY_MAX_Y_M = 450;
+
+/** 地理境界と座標変換からテレメトリ越境防止用の 3D ワールド境界を算出する */
+export function buildTelemetryValidBounds(
+  geoBounds: GeoBounds,
+  transform: WorldCoordinateTransform,
+): WorldBounds3D {
+  const sw = geoToWorld(
+    { lon: geoBounds.minLon, lat: geoBounds.minLat },
+    transform,
+  );
+  const ne = geoToWorld(
+    { lon: geoBounds.maxLon, lat: geoBounds.maxLat },
+    transform,
+  );
+  return {
+    minX: Math.min(sw.x, ne.x) - TELEMETRY_BOUNDS_MARGIN_M,
+    maxX: Math.max(sw.x, ne.x) + TELEMETRY_BOUNDS_MARGIN_M,
+    minZ: Math.min(sw.z, ne.z) - TELEMETRY_BOUNDS_MARGIN_M,
+    maxZ: Math.max(sw.z, ne.z) + TELEMETRY_BOUNDS_MARGIN_M,
+    minY: TELEMETRY_MIN_Y_M,
+    maxY: TELEMETRY_MAX_Y_M,
+  };
+}
 
 /** マニフェストに bounds が無い場合の町林市デフォルト半幅（メートル、3000m×3000m） */
 export const DEFAULT_WORLD_HALF_SPAN_M = 1500;

@@ -1,8 +1,11 @@
-/** Tauri 専用ループバック限定 OSC 位置受信・設定永続化・リレー状態ブリッジ */
+/** Tauri 専用ループバック限定 OSC 位置受信・設定永続化・リレー状態ブリッジ（Tauri 動的分離） */
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { IS_TAURI, readStorageString, writeStorageString } from "./platform.ts";
+import {
+  IS_TAURI,
+  readStorageString,
+  TAURI_ONLY_ERROR_MESSAGE,
+  writeStorageString,
+} from "./platform.ts";
 import type {
   OscConfig,
   OscPoseEvent,
@@ -31,23 +34,20 @@ export const MIN_OSC_PORT = 1;
 /** OSC 受信ポート番号の許容最大値 */
 export const MAX_OSC_PORT = 65535;
 
+const INVALID_PORT_ERROR =
+  "OSC 受信ポートには 1〜65535 の整数を指定してください。";
+
 /** localStorage に永続化する OSC 接続設定 */
 export interface StoredOscConfig {
-  /** ループバックホスト（`127.0.0.1` / `localhost` / `::1`） */
   readonly host: string;
-  /** UDP 受信ポート番号（1〜65535） */
   readonly port: number;
-  /** 次回起動時に自動受信開始するかどうか（既定 `false`） */
   readonly autoStart: boolean;
 }
 
 /** OSC ポート検証結果 */
 export type OscPortValidationResult =
   | { readonly ok: true; readonly port: number }
-  | {
-      readonly ok: false;
-      readonly error: string;
-    };
+  | { readonly ok: false; readonly error: string };
 
 /** 位置追跡リセット対象インタフェース */
 export interface ResettablePositionTracker {
@@ -60,9 +60,7 @@ const DEFAULT_STORED_OSC_CONFIG: StoredOscConfig = {
   autoStart: false,
 };
 
-/**
- * OSC 受信ホストを検証・正規化する（ループバックアドレスのみ許可）
- */
+/** OSC 受信ホストを検証・正規化する（ループバックアドレスのみ許可） */
 export function normalizeLoopbackHost(rawHost: unknown): string | null {
   if (typeof rawHost !== "string") return null;
   const trimmed = rawHost.trim();
@@ -75,45 +73,23 @@ export function normalizeLoopbackHost(rawHost: unknown): string | null {
   return null;
 }
 
-/**
- * OSC 受信ポート番号が 1〜65535 の整数であるか検証する
- */
+/** OSC 受信ポート番号が 1〜65535 の整数であるか検証する */
 export function validateOscPort(rawPort: unknown): OscPortValidationResult {
-  if (rawPort === null || rawPort === undefined) {
-    return {
-      ok: false,
-      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
-    };
-  }
-  if (typeof rawPort === "string" && rawPort.trim().length === 0) {
-    return {
-      ok: false,
-      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
-    };
-  }
-  if (typeof rawPort !== "number" && typeof rawPort !== "string") {
-    return {
-      ok: false,
-      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
-    };
-  }
-  const parsed = Number(rawPort);
+  const isValidType =
+    typeof rawPort === "number" ||
+    (typeof rawPort === "string" && rawPort.trim().length > 0);
+  const parsed = isValidType ? Number(rawPort) : Number.NaN;
   if (
     !Number.isInteger(parsed) ||
     parsed < MIN_OSC_PORT ||
     parsed > MAX_OSC_PORT
   ) {
-    return {
-      ok: false,
-      error: "OSC 受信ポートには 1〜65535 の整数を指定してください。",
-    };
+    return { ok: false, error: INVALID_PORT_ERROR };
   }
   return { ok: true, port: parsed };
 }
 
-/**
- * 保存済み JSON 文字列から安全な `StoredOscConfig` を復元する
- */
+/** 保存済み JSON 文字列から安全な `StoredOscConfig` を復元する */
 export function parseStoredOscConfig(raw: string | null): StoredOscConfig {
   if (!raw) return { ...DEFAULT_STORED_OSC_CONFIG };
   try {
@@ -124,51 +100,41 @@ export function parseStoredOscConfig(raw: string | null): StoredOscConfig {
     const obj = parsed as Record<string, unknown>;
     const host = normalizeLoopbackHost(obj.host) ?? DEFAULT_OSC_HOST;
     const portCheck = validateOscPort(obj.port);
-    const port = portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT;
-    const autoStart = obj.autoStart === true;
-    return { host, port, autoStart };
+    return {
+      host,
+      port: portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT,
+      autoStart: obj.autoStart === true,
+    };
   } catch {
     return { ...DEFAULT_STORED_OSC_CONFIG };
   }
 }
 
-/**
- * `localStorage` から保存済み OSC 接続設定を読み込む
- */
+/** `localStorage` から保存済み OSC 接続設定を読み込む */
 export function loadStoredOscConfig(): StoredOscConfig {
   return parseStoredOscConfig(readStorageString(OSC_CONFIG_STORAGE_KEY));
 }
 
-/**
- * OSC 接続設定を `localStorage` へ即座に保存する（不正値は安全側へ丸める）
- */
+/** OSC 接続設定を `localStorage` へ即座に保存する（不正値は安全側へ丸める） */
 export function saveStoredOscConfig(config: StoredOscConfig): void {
   const host = normalizeLoopbackHost(config.host) ?? DEFAULT_OSC_HOST;
   const portCheck = validateOscPort(config.port);
-  const port = portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT;
   const payload: StoredOscConfig = {
     host,
-    port,
+    port: portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT,
     autoStart: Boolean(config.autoStart),
   };
   writeStorageString(OSC_CONFIG_STORAGE_KEY, JSON.stringify(payload));
 }
 
-/**
- * Rust 側の `OscStatus` からフロントエンドのホスト・ポート設定を上書き同期すべきか判定する
- *
- * 停止中（`isListening === false`）は Rust の既定値（`127.0.0.1:9001`）で保存済み設定を
- * 潰さないため、`isListening === true` の実稼働値のみ同期する。
- */
+/** 実稼働中ステータスのみホスト・ポート設定へ同期すべきか判定する */
 export function shouldSyncOscConfigFromStatus(
   status: Pick<OscStatus, "isListening"> | null | undefined,
 ): boolean {
   return Boolean(status?.isListening);
 }
 
-/**
- * リレーロール値を UI 表示ラベルおよびトーン種別へ変換する
- */
+/** リレーロール値を UI 表示ラベルおよびトーン種別へ変換する */
 export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
   readonly label: string;
   readonly description: string;
@@ -205,9 +171,7 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
   }
 }
 
-/**
- * OSC 受信停止時に位置トラッカーと UI 上の現在地スナップショットを初期化する
- */
+/** OSC 受信停止時に位置トラッカーと UI 上の現在地スナップショットを初期化する */
 export function resetOscTrackingState(
   tracker: ResettablePositionTracker,
   clearPosition: () => void,
@@ -216,51 +180,61 @@ export function resetOscTrackingState(
   clearPosition();
 }
 
-/**
- * 現在の OSC 受信ステータスを取得する（非 Tauri では `null`）
- */
+/** 現在の OSC 受信ステータスを取得する（非 Tauri では `null`） */
 export async function getOscStatus(): Promise<OscStatus | null> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return null;
+  }
   if (!IS_TAURI) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<OscStatus>("get_osc_status");
 }
 
-/**
- * ループバック限定 OSC 受信を開始する
- */
+/** ループバック限定 OSC 受信を開始する */
 export async function startOscListener(config: OscConfig): Promise<OscStatus> {
-  if (!IS_TAURI) {
-    throw new Error("OSC 位置受信はデスクトップアプリ版でのみ利用できます");
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    throw new Error(TAURI_ONLY_ERROR_MESSAGE);
   }
+  if (!IS_TAURI) {
+    throw new Error(TAURI_ONLY_ERROR_MESSAGE);
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<OscStatus>("start_osc_listener", { config });
 }
 
-/**
- * 稼働中の OSC 受信を停止する
- */
+/** 稼働中の OSC 受信を停止する */
 export async function stopOscListener(): Promise<OscStatus | null> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return null;
+  }
   if (!IS_TAURI) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<OscStatus>("stop_osc_listener");
 }
 
-/**
- * OSC 座標受信イベントの購読を開始し、解除関数を返す
- */
+/** OSC 座標受信イベントの購読を開始し、解除関数を返す */
 export async function subscribeOscPose(
   onPose: (event: OscPoseEvent) => void,
 ): Promise<() => void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return () => {};
+  }
   if (!IS_TAURI) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
   return listen<OscPoseEvent>(EVENT_OSC_POSE, (event) => {
     onPose(event.payload);
   });
 }
 
-/**
- * OSC リレー状態変更イベントの購読を開始し、解除関数を返す
- */
+/** OSC リレー状態変更イベントの購読を開始し、解除関数を返す */
 export async function subscribeOscStatus(
   onStatus: (status: OscStatus) => void,
 ): Promise<() => void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return () => {};
+  }
   if (!IS_TAURI) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
   return listen<OscStatus>(EVENT_OSC_STATUS, (event) => {
     onStatus(event.payload);
   });

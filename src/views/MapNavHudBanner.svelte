@@ -11,7 +11,7 @@
     estimateRemainingDurationSec,
     formatDistanceM,
     formatDurationSec,
-  } from "../core/navigationMonitor.ts";
+  } from "@ankred/toolkit-machirun/routing";
   import { TRAVEL_MODE_SPECS } from "../core/routingAdapter.ts";
 
   const MANEUVER_ICONS: Record<RouteGuidanceManeuver, string> = {
