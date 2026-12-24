@@ -1,11 +1,11 @@
 /** 自動アップデータおよび SemVer 解析ロジックの単体テスト */
 
 import { describe, expect, test } from "bun:test";
-import { validateReleaseDownloadUrl } from "../src/core/releaseSemver.ts";
 import {
   classifyVersionUpgrade,
   selectUpdateEndpointsFromReleases,
-} from "../src/core/updater.ts";
+  validateReleaseDownloadUrl,
+} from "@ankred/toolkit-ui/updater";
 
 describe("updater & releaseSemver", () => {
   test("バージョン更新スコープを同一メジャー／メジャー引き上げで分類する", () => {

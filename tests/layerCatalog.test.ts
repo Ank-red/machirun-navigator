@@ -10,7 +10,7 @@ import {
   createLegacyLayerMetaResolver,
   enrichFeatureCollectionProperties,
   formatLayerLabel,
-} from "../src/core/layerCatalog.ts";
+} from "../scripts/layerCatalog.ts";
 
 describe("layerCatalog", () => {
   test("ファイル名からカテゴリと日本語ラベルを自動分類する", () => {

@@ -13,14 +13,10 @@
     desktopState,
   } from "../states/desktopState.svelte.ts";
   import { InfoState } from "../states/infoState.svelte.ts";
-  import {
-    closeSettingsDialog,
-    loadCloudMap,
-    navState,
-    setActiveBasemapId,
-    setLayerVisible,
-    setNavigatorThemeMode,
-  } from "../states/navigatorState.svelte.ts";
+  import { mapStore } from "../states/mapStore.svelte.ts";
+  import { loadNavigatorMap } from "../states/routeStore.svelte.ts";
+  import { searchStore } from "../states/searchStore.svelte.ts";
+  import { uiStore } from "../states/uiStore.svelte.ts";
   import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
 
   const infoState = new InfoState();
@@ -63,11 +59,11 @@
 </script>
 
 <SettingsDialog
-  bind:open={navState.settingsOpen}
+  bind:open={uiStore.settingsOpen}
   {categories}
-  bind:activeCategoryId={navState.settingsCategoryId}
+  bind:activeCategoryId={uiStore.settingsCategoryId}
   title="設定"
-  onClose={closeSettingsDialog}
+  onClose={() => uiStore.closeSettingsDialog()}
 >
   {#snippet panel(category)}
     {#if category.id === "map"}
@@ -80,10 +76,10 @@
                 type="button"
                 class={[
                   "small",
-                  navState.themeMode === option.value ? "primary" : "border",
+                  uiStore.themeMode === option.value ? "primary" : "border",
                 ]}
-                aria-pressed={navState.themeMode === option.value}
-                onclick={() => setNavigatorThemeMode(option.value)}
+                aria-pressed={uiStore.themeMode === option.value}
+                onclick={() => uiStore.setThemeMode(option.value)}
               >
                 <i>{option.icon}</i>
                 <span>{option.label}</span>
@@ -92,22 +88,22 @@
           </div>
         </div>
 
-        {#if navState.basemaps.length > 0}
+        {#if mapStore.basemaps.length > 0}
           <div class="settings-block">
             <h4 class="settings-block-title">背景地図</h4>
             <div class="choice-row" role="group" aria-label="背景地図">
-              {#each navState.basemaps as entry (entry.id)}
+              {#each mapStore.basemaps as entry (entry.id)}
                 <button
                   type="button"
                   class={[
                     "small",
-                    navState.activeBasemapId === entry.id
+                    mapStore.activeBasemapId === entry.id
                       ? "primary"
                       : "border",
                   ]}
-                  aria-pressed={navState.activeBasemapId === entry.id}
+                  aria-pressed={mapStore.activeBasemapId === entry.id}
                   title={entry.attribution ?? entry.label}
-                  onclick={() => setActiveBasemapId(entry.id)}
+                  onclick={() => mapStore.setActiveBasemapId(entry.id)}
                 >
                   <span>{entry.label}</span>
                 </button>
@@ -122,19 +118,23 @@
             <button
               type="button"
               class="small border"
-              disabled={navState.loading}
+              disabled={mapStore.loading}
               onclick={() =>
-                void loadCloudMap({ bustCache: true, preserveViewport: true })}
+                void loadNavigatorMap({
+                  bustCache: true,
+                  preserveViewport: true,
+                  activeCategoryChipId: searchStore.activeChipId,
+                })}
             >
               <i>refresh</i>
               <span>最新の地図に更新</span>
             </button>
           </div>
-          {#if navState.worldName || navState.dataVersion}
+          {#if mapStore.worldName || mapStore.dataVersion}
             <p class="small-text muted no-margin">
-              {navState.worldName || "町林市"}
-              {#if navState.dataVersion}
-                · <span class="mono">{navState.dataVersion}</span>
+              {mapStore.worldName || "町林市"}
+              {#if mapStore.dataVersion}
+                · <span class="mono">{mapStore.dataVersion}</span>
               {/if}
             </p>
           {/if}
@@ -143,9 +143,10 @@
         <div class="settings-block">
           <h4 class="settings-block-title">レイヤー表示</h4>
           <MapLayerPanel
-            layers={navState.layers}
-            background={navState.background}
-            onToggleLayer={setLayerVisible}
+            layers={mapStore.layers}
+            background={mapStore.background}
+            onToggleLayer={(id, visible) =>
+              mapStore.setLayerVisible(id, visible)}
           />
         </div>
       </div>

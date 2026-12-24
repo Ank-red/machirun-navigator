@@ -22,8 +22,8 @@ import {
   shouldRenderVrMiniMapForState,
   shouldRerenderVrMiniMap,
   VR_MINIMAP_RAW_HEADER_BYTES,
-} from "../src/core/vrMiniMapSync.ts";
-import type { VrMiniMapRenderKeyInput } from "../src/core/vrMiniMapSync.ts";
+} from "@ankred/toolkit-machirun/vr-minimap";
+import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
 
 const TRANSFORM: WorldCoordinateTransform = {
   originX: 0,

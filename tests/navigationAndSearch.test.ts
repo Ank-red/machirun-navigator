@@ -1,8 +1,21 @@
 /** BeerCSS フォント整理・検索カテゴリ・自動再探索・マルチモーダル経路・VR パネル状態の単体テスト */
 
 import { describe, expect, test } from "bun:test";
-import type { MapLayerSource, RoutePlan } from "@ankred/toolkit-machirun";
-import { sanitizeBeerCssFonts } from "../scripts/viteBeerCssFonts.ts";
+import { geoToWorld } from "@ankred/toolkit-machirun/geo";
+import {
+  AutoRerouteMonitor,
+  buildRoadGraphFromGeoJson,
+  estimateRemainingDurationSec,
+  formatDistanceM,
+  formatDurationSec,
+} from "@ankred/toolkit-machirun/routing";
+import { sanitizeBeerCssFonts } from "@ankred/toolkit-ui/vite";
+import { resolveVrMiniMapSize } from "@ankred/toolkit-machirun/vr-minimap";
+import type {
+  MapLayerSource,
+  RouteEndpointOption,
+  RoutePlan,
+} from "@ankred/toolkit-machirun";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
@@ -13,15 +26,7 @@ import {
 } from "../src/core/mapSearch.ts";
 import { createFallbackCoordinateTransform } from "../src/core/mapSources.ts";
 import {
-  AutoRerouteMonitor,
-  estimateRemainingDurationSec,
-  formatDistanceM,
-  formatDurationSec,
-} from "../src/core/navigationMonitor.ts";
-import {
-  buildNavigatorRoadGraph,
   CURRENT_POSITION_ENDPOINT_ID,
-  extractRouteEndpointCatalog,
   findNavigatorRoute,
   selectTransitLayers,
 } from "../src/core/routingAdapter.ts";
@@ -32,7 +37,6 @@ import {
   nextTravelMode,
   normalizeVrOverlayConfig,
   resolveHeadLockedPlacementOptionId,
-  resolveVrMiniMapSize,
   VR_HEAD_LOCKED_PLACEMENT_OPTIONS,
   VR_MOUNT_PRESET_OPTIONS,
 } from "../src/core/vrOverlay.ts";
@@ -327,30 +331,37 @@ describe("navigationMonitor", () => {
     isArrived,
   });
 
-  test("3 回連続で deviationM > 35m の時のみクールダウン付きで自動再探索を発動する", () => {
+  test("時間基準（2.5s 継続 + 3 回連続）で deviationM > 35m の時のみクールダウン付き自動再探索を発動する", () => {
     const monitor = new AutoRerouteMonitor({
       thresholdM: 35,
       requiredConsecutiveCount: 3,
+      minSustainedMs: 2_500,
       cooldownMs: 10_000,
     });
 
+    // 30Hz（33ms 間隔）の瞬間逸脱 3 回 = 66ms では暴発しない
     expect(monitor.evaluate(baseProgress(40), 1000, true)).toBe(false);
-    expect(monitor.evaluate(baseProgress(40), 2000, true)).toBe(false);
-    // 閾値以下でカウンタリセット
-    expect(monitor.evaluate(baseProgress(35), 3000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(40), 1033, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(40), 1066, true)).toBe(false);
+    // 閾値以下でリセット
+    expect(monitor.evaluate(baseProgress(35), 2000, true)).toBe(false);
     expect(monitor.consecutiveCount).toBe(0);
 
+    // 2.5s 以上継続かつ 3 回以上で発動
     expect(monitor.evaluate(baseProgress(36), 4000, true)).toBe(false);
-    expect(monitor.evaluate(baseProgress(42), 5000, true)).toBe(false);
-    expect(monitor.evaluate(baseProgress(50), 6000, true)).toBe(true);
+    expect(monitor.evaluate(baseProgress(42), 5500, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 6600, true)).toBe(true);
 
-    // クールダウン中は発動しない
+    // クールダウン中は発動せずカウントも蓄積しない
     expect(monitor.evaluate(baseProgress(50), 7000, true)).toBe(false);
-    expect(monitor.evaluate(baseProgress(50), 8000, true)).toBe(false);
     expect(monitor.evaluate(baseProgress(50), 9000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 12_000, true)).toBe(false);
+    expect(monitor.consecutiveCount).toBe(0);
 
-    // クールダウン経過後は再び発動する
-    expect(monitor.evaluate(baseProgress(50), 17_000, true)).toBe(true);
+    // クールダウン経過直後 1 回目では発動せず、改めて 2.5s 継続後に再発動する
+    expect(monitor.evaluate(baseProgress(50), 17_000, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 18_500, true)).toBe(false);
+    expect(monitor.evaluate(baseProgress(50), 19_600, true)).toBe(true);
     // 到着済み時は発動しない
     expect(monitor.evaluate(baseProgress(50, true), 30_000, true)).toBe(false);
   });
@@ -461,36 +472,54 @@ describe("routingAdapter multimodal & current position", () => {
       },
     ];
 
-    const graph = buildNavigatorRoadGraph(layers, transform);
-    const catalog = extractRouteEndpointCatalog(layers, transform);
-    const startWorld = catalog.coordinates.get("s1")!;
+    const graph = buildRoadGraphFromGeoJson(
+      layers
+        .filter((l) => l.entry.category === "road")
+        .map((l) => ({ layerId: l.entry.id, collection: l.collection })),
+      { coordinateTransform: transform, snapToleranceM: 2.5 },
+    );
+    const startWorld = geoToWorld({ lon: 136.0, lat: 36.0 }, transform);
+    const routeEndpoints: RouteEndpointOption[] = [
+      {
+        id: "s1",
+        label: "市役所前",
+        point: startWorld,
+        is2D: true,
+      },
+      {
+        id: "s2",
+        label: "町林駅",
+        point: geoToWorld({ lon: 136.005, lat: 36.005 }, transform),
+        is2D: true,
+      },
+    ];
 
     // 現在地未取得時は null
     expect(
-      findNavigatorRoute(graph, catalog, CURRENT_POSITION_ENDPOINT_ID, "s2", {
+      findNavigatorRoute(graph, CURRENT_POSITION_ENDPOINT_ID, "s2", {
         mode: "driving",
         currentPosition: null,
+        routeEndpoints,
       }),
     ).toBeNull();
 
     const walkPlan = findNavigatorRoute(
       graph,
-      catalog,
       CURRENT_POSITION_ENDPOINT_ID,
       "s2",
-      { mode: "walking", currentPosition: startWorld },
+      { mode: "walking", currentPosition: startWorld, routeEndpoints },
     );
     expect(walkPlan).not.toBeNull();
     expect(walkPlan!.travelMode).toBe("walking");
 
     const transitPlan = findNavigatorRoute(
       graph,
-      catalog,
       CURRENT_POSITION_ENDPOINT_ID,
       "s2",
       {
         mode: "transit",
         currentPosition: startWorld,
+        routeEndpoints,
         transitLayers: selectTransitLayers(layers),
         coordinateTransform: transform,
       },
@@ -597,7 +626,6 @@ describe("vrOverlay helpers", () => {
       },
       oscListening: true,
       canReroute: true,
-      mapPngBase64: "ZHVtbXk=",
     });
 
     expect(panel.nextInstruction).toBe("120 m 先 右折してください");
@@ -608,7 +636,6 @@ describe("vrOverlay helpers", () => {
     expect(panel.headingCalibrated).toBe(true);
     expect(panel.speedKmh).toBe(36);
     expect(panel.oscConnected).toBe(true);
-    expect(panel.mapPngBase64).toBe("ZHVtbXk=");
 
     const waitingPanel = buildNavigatorVrPanelState({
       routePlan: null,

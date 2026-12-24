@@ -1,16 +1,12 @@
 <!-- アプリ共通スリムヘッダー（ブランドロゴテキスト・Tauri 更新通知・Web 限定配布リンク・テーマ切替） -->
 <script lang="ts">
+  import { MACHIRUN_DOWNLOAD_SITE_URL } from "../core/cloudConfig.ts";
   import { IS_TAURI } from "../core/platform.ts";
-  import { MACHIRUN_DOWNLOAD_SITE_URL } from "../core/releaseSemver.ts";
   import {
     applyDesktopUpdate,
     desktopState,
   } from "../states/desktopState.svelte.ts";
-  import {
-    cycleNavigatorTheme,
-    getNavigatorThemeIcon,
-    getNavigatorThemeLabel,
-  } from "../states/navigatorState.svelte.ts";
+  import { uiStore } from "../states/uiStore.svelte.ts";
   import BrandWordmark from "./BrandWordmark.svelte";
 </script>
 
@@ -61,11 +57,11 @@
     <button
       type="button"
       class="circle transparent small theme-btn"
-      aria-label={`テーマ切替（現在: ${getNavigatorThemeLabel()}）`}
-      title={`テーマ: ${getNavigatorThemeLabel()}`}
-      onclick={cycleNavigatorTheme}
+      aria-label={`テーマ切替（現在: ${uiStore.themeLabel}）`}
+      title={`テーマ: ${uiStore.themeLabel}`}
+      onclick={() => uiStore.cycleTheme()}
     >
-      <i>{getNavigatorThemeIcon()}</i>
+      <i>{uiStore.themeIcon}</i>
     </button>
   </div>
 </header>

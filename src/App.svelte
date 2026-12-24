@@ -1,28 +1,16 @@
 <!-- アプリ全体のシェル（flow タイトルバー・スリムヘッダー・単一 DOM 上下レスポンシブナビ・全面地図・共通設定ダイアログ） -->
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import AppNavBar from "./components/AppNavBar.svelte";
   import BarHeader from "./components/BarHeader.svelte";
   import BarTitle from "./components/BarTitle.svelte";
   import { resolveGlobalShortcutAction } from "./core/keyboardShortcuts.ts";
-  import type { KeyboardShortcutAction } from "./core/keyboardShortcuts.ts";
   import { IS_TAURI } from "./core/platform.ts";
-  import {
-    desktopState,
-    initializeDesktopServices,
-  } from "./states/desktopState.svelte.ts";
-  import {
-    clearPlaceSearch,
-    closeSettingsDialog,
-    loadCloudMap,
-    navState,
-    openSettingsDialog,
-  } from "./states/navigatorState.svelte.ts";
-  import {
-    initializeVrOverlay,
-    syncVrOverlayPanelNow,
-    vrOverlayState,
-  } from "./states/vrOverlayState.svelte.ts";
+  import { initializeDesktopServices } from "./states/desktopState.svelte.ts";
+  import { loadNavigatorMap } from "./states/routeStore.svelte.ts";
+  import { searchStore } from "./states/searchStore.svelte.ts";
+  import { uiStore } from "./states/uiStore.svelte.ts";
+  import { initializeVrOverlay } from "./states/vrOverlayState.svelte.ts";
   import AppSettingsDialog from "./views/AppSettingsDialog.svelte";
   import MapView from "./views/Map.svelte";
 
@@ -32,55 +20,50 @@
     );
   }
 
-  const shortcutHandlers: Record<KeyboardShortcutAction["type"], () => void> = {
-    "toggle-settings": () => {
-      if (navState.settingsOpen) {
-        closeSettingsDialog();
-      } else {
-        openSettingsDialog("map");
-      }
-    },
-    "focus-search": () => {
-      getPlaceSearchInput()?.focus();
-    },
-    "close-settings": () => {
-      closeSettingsDialog();
-    },
-    "close-detail": () => {
-      navState.selectedHit = null;
-    },
-    "close-drawer": () => {
-      navState.drawerOpen = false;
-    },
-    "clear-search": () => {
-      clearPlaceSearch();
-    },
-    "blur-search": () => {
-      getPlaceSearchInput()?.blur();
-    },
-    none: () => {},
-  };
-
   function handleWindowKeydown(event: KeyboardEvent): void {
     const searchInput = getPlaceSearchInput();
     const action = resolveGlobalShortcutAction(event, {
-      settingsOpen: navState.settingsOpen,
-      selectedHitOpen: navState.selectedHit !== null,
-      drawerOpen: navState.drawerOpen,
-      searchActive:
-        navState.placeSearchQuery.trim().length > 0 ||
-        navState.activeCategoryChipId !== null,
+      settingsOpen: uiStore.settingsOpen,
+      selectedHitOpen: searchStore.selectedHit !== null,
+      drawerOpen: uiStore.drawerOpen,
+      searchActive: searchStore.isActive,
       searchInputFocused:
         searchInput !== null && document.activeElement === searchInput,
     });
     if (action.type === "none") return;
     event.preventDefault();
-    shortcutHandlers[action.type]();
+    switch (action.type) {
+      case "toggle-settings":
+        if (uiStore.settingsOpen) uiStore.closeSettingsDialog();
+        else uiStore.openSettingsDialog("map");
+        break;
+      case "focus-search":
+        searchInput?.focus();
+        break;
+      case "close-settings":
+        uiStore.closeSettingsDialog();
+        break;
+      case "close-detail":
+        searchStore.selectedHit = null;
+        break;
+      case "close-drawer":
+        uiStore.drawerOpen = false;
+        break;
+      case "clear-search":
+        searchStore.clear();
+        break;
+      case "blur-search":
+        searchInput?.blur();
+        break;
+    }
   }
 
   onMount(() => {
     window.addEventListener("keydown", handleWindowKeydown);
-    void loadCloudMap();
+    void loadNavigatorMap({
+      activeCategoryChipId: searchStore.activeChipId,
+    });
+
     if (IS_TAURI) {
       const cleanupDesktop = initializeDesktopServices();
       const cleanupVr = initializeVrOverlay();
@@ -90,33 +73,10 @@
         cleanupDesktop();
       };
     }
+
     return () => {
       window.removeEventListener("keydown", handleWindowKeydown);
     };
-  });
-
-  $effect(() => {
-    if (!IS_TAURI) return;
-    void navState.layers;
-    void navState.mapCenter;
-    void navState.coordinateTransform;
-    void navState.routePlan;
-    void navState.routeProgress;
-    void navState.routeGoalId;
-    void navState.travelMode;
-    void navState.orientationMode;
-    void navState.currentPosition;
-    void desktopState.oscListening;
-    void vrOverlayState.config.placement;
-    void vrOverlayState.status.running;
-    void vrOverlayState.status.steamvrConnected;
-    void vrOverlayState.status.visible;
-    void vrOverlayState.status.isActivePeer;
-    void vrOverlayState.status.peers.length;
-    void vrOverlayState.previewVisible;
-    untrack(() => {
-      syncVrOverlayPanelNow();
-    });
   });
 </script>
 

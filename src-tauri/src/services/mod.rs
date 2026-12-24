@@ -1,8 +1,6 @@
 //! 機能ごとの実処理サービス群。
 
 pub(crate) mod osc;
-mod osc_protocol;
-mod osc_relay;
 pub(crate) mod updater;
 pub(crate) mod vr_overlay;
 

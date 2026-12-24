@@ -1,262 +1,90 @@
-/** オプトイン式 E2EE 移動ログ収集・送信ライフサイクルサービス（既定 Fail-Closed） */
+/** OSC 受信購読（単調非減少 ms 時刻優先）およびテレメトリ送信結果フィードバック補助 */
 
 import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
-import { TelemetryCollector } from "@ankred/toolkit-machirun/telemetry";
 import type {
   PositionSample,
   PositionSnapshot,
-  TelemetryPublicKeyConfig,
 } from "@ankred/toolkit-machirun";
-import { IS_TAURI } from "./platform.ts";
+import type { TelemetryFlushResult } from "@ankred/toolkit-machirun/cloud";
 import type { OscPoseEvent } from "./types.ts";
-
-/** `CloudTelemetrySender` の内部定期タイマーを抑止し、外部ライフサイクルで制御するための上限間隔（ms） */
-export const TELEMETRY_INTERNAL_FLUSH_DISABLED_MS = 2_147_483_647;
-
-/** 手動フラッシュ結果から表示メッセージを決定するための入力状態 */
-export interface TelemetryFlushFeedbackInput {
-  /** `flush()` が 1 件以上の未送信バッチ送信を完了したか */
-  readonly sent: boolean;
-  /** 現在の送信有効状態（`telemetrySender.enabled`） */
-  readonly enabled: boolean;
-  /** 現在の未送信バッファ件数（`telemetrySender.bufferedCount`） */
-  readonly bufferedCount: number;
-  /** 既に保持している直近のエラーメッセージ（空文字なら未発生） */
-  readonly errorMessage: string;
-}
 
 /** 手動フラッシュ結果として UI に表示する通知／エラー文言 */
 export interface TelemetryFlushFeedback {
-  /** 正常案内メッセージ（不要時は空文字） */
   readonly notice: string;
-  /** エラーメッセージ（不要時は空文字） */
   readonly error: string;
-}
-
-/** `CloudTelemetrySender` と互換の最小送信器インタフェース */
-export interface TelemetryFlushTarget {
-  /** 現在の送信有効状態 */
-  readonly enabled: boolean;
-  /** 現在の未送信バッファ件数 */
-  readonly bufferedCount: number;
-  /** 未送信バッチの送信処理 */
-  flush(): Promise<boolean>;
-}
-
-/** テレメトリ定期送信・終了時ベストエフォート送信ライフサイクルのオプション */
-export interface TelemetryLifecycleOptions {
-  /** 対象送信器 */
-  readonly sender: TelemetryFlushTarget;
-  /** 定期フラッシュ間隔（ミリ秒） */
-  readonly flushIntervalMs: number;
-  /** バッファ件数同期チェック間隔（ミリ秒） */
-  readonly bufferSyncIntervalMs: number;
-  /** バッファ件数更新通知先 */
-  readonly onBufferedCountChange: (count: number) => void;
-  /** `flush()` 成功時にエラー状態をクリアするコールバック */
-  readonly onFlushSucceeded: () => void;
-  /** `beforeunload` を購読するウィンドウ互換オブジェクト（省略時はグローバル `window`） */
-  readonly windowTarget?: Pick<
-    Window,
-    "addEventListener" | "removeEventListener"
-  > | null;
-}
-
-/** `createTelemetryLifecycleController` が返す制御ハンドル */
-export interface TelemetryLifecycleController {
-  /** 定期送信・件数同期・`beforeunload` 購読を開始し、停止・終了時送信用の関数を返す */
-  start(): () => void;
-  /** 進行中フラッシュを共有しながら単発送信を実行し、成功時にエラークリアを通知する */
-  flush(): Promise<boolean>;
-  /** 現在フラッシュ処理が進行中か */
-  isFlushing(): boolean;
 }
 
 /** OSC 受信イベントから平滑化済みスナップショットをテレメトリへ渡す購読オプション */
 export interface OscPoseSubscriptionOptions {
-  /** OSC イベント購読関数（`subscribeOscPose` 等） */
   readonly subscribe: (
     onPose: (event: OscPoseEvent) => void,
   ) => Promise<() => void>;
-  /** 位置サンプルを平滑化・方位補正してスナップショットを返す処理 */
   readonly pushSample: (sample: PositionSample) => PositionSnapshot;
-  /** 補正済みスナップショットをテレメトリへ記録する処理 */
   readonly recordSnapshot: (snapshot: PositionSnapshot) => boolean;
-  /** 記録採用時に最新バッファ件数を反映するコールバック */
-  readonly onRecorded: () => void;
-  /** 登録解除後に呼ばれた判定関数（`true` の場合は受信処理と登録を即時破棄） */
+  readonly onRecorded?: () => void;
   readonly isDisposed: () => boolean;
-  /** 購読登録が有効なまま解決したときに解除関数を受け取るコールバック */
   readonly onUnlistenReady: (unlisten: () => void) => void;
-  /** 現在時刻取得関数（テスト用、省略時は `Date.now`） */
   readonly nowMs?: () => number;
 }
 
 /**
- * 公開鍵設定 JSON 文字列を検証・解析する
- */
-export function parseTelemetryPublicKeyJson(
-  rawJson: string,
-): TelemetryPublicKeyConfig | null {
-  const trimmed = rawJson.trim();
-  if (!trimmed) return null;
-  try {
-    const parsed = JSON.parse(trimmed) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return null;
-    }
-    const obj = parsed as Record<string, unknown>;
-    if (
-      typeof obj.keyId === "string" &&
-      obj.keyId.trim().length > 0 &&
-      typeof obj.publicKeyBase64Url === "string" &&
-      /^[A-Za-z0-9_-]+$/.test(obj.publicKeyBase64Url)
-    ) {
-      return {
-        keyId: obj.keyId.trim(),
-        publicKeyBase64Url: obj.publicKeyBase64Url,
-      };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 既定 `optedIn = false`（Fail-Closed）で移動ログ収集器を生成する
- */
-export function createFailClosedTelemetryCollector(): TelemetryCollector {
-  return new TelemetryCollector({
-    optedIn: false,
-    minDistanceM: 5,
-    bucketDurationMs: 60_000,
-    maxBufferSize: 500,
-  });
-}
-
-/**
- * 同意済みかつデスクトップ環境の場合のみサンプルを記録する
- */
-export function recordTelemetryIfAllowed(
-  collector: TelemetryCollector,
-  sample: PositionSample,
-): boolean {
-  if (!IS_TAURI || !collector.optedIn) {
-    return false;
-  }
-  return collector.recordSample(sample);
-}
-
-/**
- * 手動テレメトリ送信の結果・状態から誤解のない案内メッセージを解決する
+ * 構造化 `TelemetryFlushResult` から誤解のない UI メッセージを解決する
  */
 export function resolveTelemetryFlushFeedback(
-  input: TelemetryFlushFeedbackInput,
+  result: TelemetryFlushResult,
+  lastErrorMessage: string = "",
 ): TelemetryFlushFeedback {
-  if (input.sent) {
-    return {
-      notice: "匿名移動ログを送信しました。",
-      error: "",
-    };
+  switch (result.status) {
+    case "sent":
+      return { notice: "匿名移動ログを送信しました。", error: "" };
+    case "disabled":
+      return {
+        notice: "",
+        error: "先に匿名移動ログの送信を有効にしてください。",
+      };
+    case "empty":
+      return { notice: "送信待ちの移動ログはありません。", error: "" };
+    case "busy":
+      return { notice: "現在、別の送信処理を実行中です。", error: "" };
+    case "server-disabled":
+      return {
+        notice:
+          "現在、サーバー側で移動ログの受け付けを停止しています（データは保持しています）。",
+        error: "",
+      };
+    case "rejected":
+      return {
+        notice: "",
+        error:
+          "形式不正またはサイズ超過のバッチを隔離破棄しました。次のログから送信を継続します。",
+      };
+    case "disposed":
+      return { notice: "", error: "" };
+    case "invalid-config":
+    case "error": {
+      const detail =
+        result.error instanceof Error
+          ? `移動ログの送信に失敗しました: ${result.error.message}`
+          : lastErrorMessage.trim() || "移動ログの送信に失敗しました。";
+      return { notice: "", error: detail };
+    }
   }
-  if (input.errorMessage.trim().length > 0) {
-    return {
-      notice: "",
-      error: input.errorMessage,
-    };
-  }
-  if (!input.enabled) {
-    return {
-      notice: "",
-      error: "先に匿名移動ログの送信を有効にしてください。",
-    };
-  }
-  if (input.bufferedCount === 0) {
-    return {
-      notice: "送信待ちの移動ログはありません。",
-      error: "",
-    };
-  }
-  return {
-    notice:
-      "現在、サーバー側で移動ログの受け付けを停止しています（データは保持しています）。",
-    error: "",
-  };
 }
 
-/**
- * テレメトリ定期送信・エラー自動クリア・終了時ベストエフォート送信を制御するコントローラを生成する
- *
- * 終了／アンマウント時はタイマー停止と `beforeunload` 解除を行い、
- * 有効かつ未送信データが残っている場合のみベストエフォートで `flush()` を起動する
- * （`setEnabled(false)` による無条件バッファ破棄はここでは行わない）。
- */
-export function createTelemetryLifecycleController(
-  options: TelemetryLifecycleOptions,
-): TelemetryLifecycleController {
-  let activeFlush: Promise<boolean> | null = null;
-
-  const flush = (): Promise<boolean> => {
-    if (activeFlush !== null) {
-      return activeFlush;
-    }
-    const task = options.sender
-      .flush()
-      .then((sent) => {
-        options.onBufferedCountChange(options.sender.bufferedCount);
-        if (sent) {
-          options.onFlushSucceeded();
-        }
-        return sent;
-      })
-      .finally(() => {
-        activeFlush = null;
-      });
-    activeFlush = task;
-    return task;
-  };
-
-  const flushBestEffort = (): void => {
-    if (options.sender.enabled && options.sender.bufferedCount > 0) {
-      void flush();
-    }
-  };
-
-  const start = (): (() => void) => {
-    const bufferSyncTimer = setInterval(() => {
-      options.onBufferedCountChange(options.sender.bufferedCount);
-    }, options.bufferSyncIntervalMs);
-
-    const flushTimer = setInterval(() => {
-      flushBestEffort();
-    }, options.flushIntervalMs);
-
-    const win =
-      options.windowTarget !== undefined
-        ? options.windowTarget
-        : typeof window !== "undefined"
-          ? window
-          : null;
-
-    const handleBeforeUnload = (): void => {
-      flushBestEffort();
-    };
-    win?.addEventListener("beforeunload", handleBeforeUnload);
-
-    return () => {
-      clearInterval(bufferSyncTimer);
-      clearInterval(flushTimer);
-      win?.removeEventListener("beforeunload", handleBeforeUnload);
-      flushBestEffort();
-    };
-  };
-
-  return {
-    start,
-    flush,
-    isFlushing: () => activeFlush !== null,
-  };
+/** OSC イベントから単調非減少 ms タイムスタンプを優先解決する */
+export function resolveOscEventTimestampMs(
+  event: OscPoseEvent,
+  nowFn: () => number = Date.now,
+): number {
+  if (
+    typeof event.receivedAtMs === "number" &&
+    Number.isFinite(event.receivedAtMs) &&
+    event.receivedAtMs > 0
+  ) {
+    return event.receivedAtMs;
+  }
+  const parsed = Date.parse(event.receivedAt);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : nowFn();
 }
 
 /**
@@ -269,7 +97,7 @@ export async function attachOscPoseTelemetrySubscription(
   const motionDetector = new CameraPoseMotionDetector();
   const unlisten = await options.subscribe((event) => {
     if (options.isDisposed()) return;
-    const timestampMs = Date.parse(event.receivedAt) || nowFn();
+    const timestampMs = resolveOscEventTimestampMs(event, nowFn);
     const assessment = motionDetector.pushPose({
       timestampMs,
       x: event.pose.x,
@@ -292,7 +120,7 @@ export async function attachOscPoseTelemetrySubscription(
     };
     const snapshot = options.pushSample(sample);
     if (options.recordSnapshot(snapshot)) {
-      options.onRecorded();
+      options.onRecorded?.();
     }
   });
 

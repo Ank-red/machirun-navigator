@@ -7,15 +7,20 @@ import "@fontsource/monaspace-neon";
 import "@ankred/toolkit-ui/styles.css";
 import "./app.css";
 import { mount } from "svelte";
-import { registerSW } from "virtual:pwa-register";
 import App from "./App.svelte";
 import { IS_TAURI } from "./core/platform.ts";
-import { initializeNavigatorTheme } from "./states/navigatorState.svelte.ts";
+import { uiStore } from "./states/uiStore.svelte.ts";
 
-initializeNavigatorTheme();
+uiStore.initTheme();
 
-if (!IS_TAURI && "serviceWorker" in navigator) {
-  registerSW({ immediate: true });
+if (
+  !(typeof __IS_TAURI_BUILD__ === "boolean" && __IS_TAURI_BUILD__) &&
+  !IS_TAURI &&
+  "serviceWorker" in navigator
+) {
+  void import("virtual:pwa-register").then(({ registerSW }) => {
+    registerSW({ immediate: true });
+  });
 }
 
 const app = mount(App, {

@@ -8,7 +8,7 @@
     SEARCH_CATEGORY_SPECS,
   } from "../core/mapSearch.ts";
   import type { SearchCategoryChipId } from "../core/mapSearch.ts";
-  import { formatDistanceM } from "../core/navigationMonitor.ts";
+  import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
 
   let {
     query = $bindable(""),

@@ -4,11 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { MapLayerSource, MapManifestV2 } from "@ankred/toolkit-machirun";
-import { buildSettingsChangelogReleases } from "../src/core/changelog.ts";
 import {
   classifyLayerFileName,
   formatLayerLabel,
-} from "../src/core/layerCatalog.ts";
+} from "../scripts/layerCatalog.ts";
 import { applyInitialBasemapVisibility } from "../src/core/mapSearch.ts";
 import {
   createFallbackCoordinateTransform,
@@ -31,6 +30,7 @@ import {
 import {
   buildNavigationItems,
   buildSettingsCategories,
+  mapChangelogReleases,
   sanitizeWorkspaceTab,
 } from "../src/core/settingsCategories.ts";
 
@@ -127,28 +127,22 @@ describe("単一 DOM ナビゲーション & 設定ダイアログ統合", () =>
   });
 
   test("変更履歴変換が内部コミット（Dev:）を除外しバージョン単位へ整形する", () => {
-    const releases = buildSettingsChangelogReleases([
+    const releases = mapChangelogReleases([
       {
-        hash: "111",
+        version: "1.0.4",
         date: "2026-12-23",
-        subject: "Dev: バージョンを v1.0.4 へ更新",
-        versionTag: "1.0.4",
+        commits: [
+          "Dev: バージョンを v1.0.4 へ更新",
+          "Add: 背景地図の切替に対応",
+        ],
       },
       {
-        hash: "222",
-        date: "2026-12-23",
-        subject: "Add: 背景地図の切替に対応",
-      },
-      {
-        hash: "333",
+        version: "1.0.3",
         date: "2026-12-22",
-        subject: "Fix: 地図更新時の表示位置を保持",
-        versionTag: "1.0.3",
-      },
-      {
-        hash: "444",
-        date: "2026-12-22",
-        subject: "Dev: テストを追加",
+        commits: [
+          { message: "Fix: 地図更新時の表示位置を保持" },
+          { subject: "Dev: テストを追加" },
+        ],
       },
     ]);
     expect(releases).toHaveLength(2);
@@ -508,19 +502,18 @@ describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査",
     expect(logoSvg).toContain("fill:#0078b2;fill-opacity:1");
     expect(logoSvg).not.toContain("#00497d");
 
-    const navState =
-      readFileSync(
-        resolve(REPO_ROOT, "src/states/navigatorState.svelte.ts"),
-        "utf8",
-      ) +
-      "\n" +
-      readFileSync(resolve(REPO_ROOT, "src/states/navigatorTheme.ts"), "utf8");
-    expect(navState).toContain("applyBeerCssThemeColor");
-    expect(navState).toContain('export const DEFAULT_THEME_COLOR = "#0078b2";');
+    const uiStoreSrc = readFileSync(
+      resolve(REPO_ROOT, "src/states/uiStore.svelte.ts"),
+      "utf8",
+    );
+    expect(uiStoreSrc).toContain("applyBeerCssThemeColor");
+    expect(uiStoreSrc).toContain(
+      'export const DEFAULT_THEME_COLOR = "#0078b2";',
+    );
     expect(
-      (navState.match(/applyBeerCssThemeColor\(DEFAULT_THEME_COLOR\)/g) ?? [])
+      (uiStoreSrc.match(/applyBeerCssThemeColor\(DEFAULT_THEME_COLOR\)/g) ?? [])
         .length,
     ).toBe(4);
-    expect(navState).not.toContain("#00497d");
+    expect(uiStoreSrc).not.toContain("#00497d");
   });
 });

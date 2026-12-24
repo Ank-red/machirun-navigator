@@ -42,28 +42,28 @@
     }
   },
   "dependencies": {
-    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#prime",
-    "@ankred/toolkit-ui": "^1.2.0",
+    "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#develop",
+    "@ankred/toolkit-ui": "github:Ank-red/toolkit-ui#develop",
     "@fontsource/monaspace-neon": "^5.3.1",
     "@fontsource-variable/noto-sans-jp": "^5.3.2",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
-    "beercss": "^5.0.3",
+    "beercss": "^5.0.4",
     "material-dynamic-colors": "^1.2.0",
     "svelte": "^5.63.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "^1.4.0",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#develop",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
-    "wrangler": "^4.176.2"
+    "wrangler": "^4.177.0"
   }
 }

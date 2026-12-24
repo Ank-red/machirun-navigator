@@ -2,11 +2,7 @@
 <script lang="ts">
   import { IS_TAURI } from "../core/platform.ts";
   import { buildNavigationItems } from "../core/settingsCategories.ts";
-  import {
-    navState,
-    openSettingsDialog,
-    selectWorkspaceTab,
-  } from "../states/navigatorState.svelte.ts";
+  import { uiStore } from "../states/uiStore.svelte.ts";
 
   const items = buildNavigationItems(IS_TAURI);
 </script>
@@ -15,16 +11,16 @@
   {#each items as item (item.id)}
     {@const isActive =
       item.kind === "dialog"
-        ? navState.settingsOpen
-        : navState.activeTab === item.id &&
-          (item.id === "explore" ? !navState.drawerOpen : navState.drawerOpen)}
+        ? uiStore.settingsOpen
+        : uiStore.activeTab === item.id &&
+          (item.id === "explore" ? !uiStore.drawerOpen : uiStore.drawerOpen)}
     <button
       type="button"
       class={["transparent nav-item", isActive && "is-active"]}
       aria-current={item.kind === "tab" && isActive ? "page" : undefined}
       aria-haspopup={item.kind === "dialog" ? "dialog" : undefined}
       aria-expanded={item.kind === "dialog"
-        ? navState.settingsOpen
+        ? uiStore.settingsOpen
         : item.id !== "explore"
           ? isActive
           : undefined}
@@ -35,9 +31,9 @@
       data-nav-id={item.id}
       onclick={() => {
         if (item.kind === "dialog") {
-          openSettingsDialog("map");
+          uiStore.openSettingsDialog("map");
         } else if (item.id !== "settings") {
-          selectWorkspaceTab(item.id);
+          uiStore.selectWorkspaceTab(item.id);
         }
       }}
     >

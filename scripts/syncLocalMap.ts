@@ -21,7 +21,7 @@ import {
   classifyLayerFileName,
   formatLayerLabel,
   pickLayerColor,
-} from "../src/core/layerCatalog.ts";
+} from "./layerCatalog.ts";
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 

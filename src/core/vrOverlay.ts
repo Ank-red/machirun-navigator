@@ -1,15 +1,10 @@
-/** SteamVR / OpenVR オーバーレイの型定義・状態変換・Tauri IPC 連携アダプタ */
+/** SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ */
 
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import {
   estimateRemainingDurationSec,
   formatDistanceM,
   formatDurationSec,
-} from "./navigationMonitor.ts";
-import { IS_TAURI } from "./platform.ts";
-import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+} from "@ankred/toolkit-machirun/routing";
 import type {
   MapOrientationMode,
   PositionSnapshot,
@@ -17,31 +12,8 @@ import type {
   RouteProgress,
   TravelMode,
 } from "@ankred/toolkit-machirun";
-
-export {
-  bucketMiniMapSpeedMps,
-  buildVrMiniMapContextKey,
-  buildVrMiniMapRenderKey,
-  computeAngularDiffDeg,
-  createVrMiniMapRenderSnapshot,
-  packMiniMapRawFrame,
-  resolveVrMiniMapSize,
-  shouldRenderVrMiniMapForState,
-  shouldRerenderVrMiniMap,
-  VR_MINI_MAP_SIZE_BY_PLACEMENT,
-  VR_MINIMAP_MAX_DIMENSION_PX,
-  VR_MINIMAP_MOVE_THRESHOLD_M,
-  VR_MINIMAP_RAW_HEADER_BYTES,
-  VR_MINIMAP_SPEED_BUCKETS_MPS,
-  VR_MINIMAP_SYNC_INTERVAL_MS,
-  VR_MINIMAP_YAW_THRESHOLD_DEG,
-  VR_WRIST_MINI_MAP_WITH_TABS_HEIGHT_PX,
-} from "./vrMiniMapSync.ts";
-export type {
-  VrMiniMapRenderKeyInput,
-  VrMiniMapRenderSnapshot,
-  VrMiniMapVisibilityGateInput,
-} from "./vrMiniMapSync.ts";
+import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
+import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
 
 /** VR オーバーレイ状態更新イベント名 */
 export const EVENT_VR_OVERLAY_STATUS = "navigator://vr-overlay-status";
@@ -50,8 +22,8 @@ export const EVENT_VR_OVERLAY_STATUS = "navigator://vr-overlay-status";
 export const EVENT_VR_OVERLAY_CONFIG_CHANGED =
   "navigator://vr-overlay-config-changed";
 
-/** VR オーバーレイ操作エラーイベント名 */
-export const EVENT_VR_OVERLAY_ERROR = "navigator://vr-overlay-error";
+const MAX_EXTRA_EXTERNAL_KEYS = 32;
+const MAX_EXTERNAL_KEY_LEN = 128;
 
 /** 手装着プリセットの選択肢定義 */
 export const VR_MOUNT_PRESET_OPTIONS: ReadonlyArray<{
@@ -91,250 +63,172 @@ export const VR_HEAD_LOCKED_PLACEMENT_OPTIONS: ReadonlyArray<{
   },
 ];
 
-/** パネル配置方式（左手首 / 視界固定） */
 export type PanelPlacement = "wrist" | "headLocked";
-
-/** マウントプリセット種別 */
 export type MountPreset =
   "leftInnerWrist" | "leftForearm" | "leftBackHand" | "rightInnerWrist";
-
-/** 視界固定配置プリセットの識別子 */
 export type VrHeadLockedPlacementOptionId = "opposite" | "rightInline" | "left";
-
-/** 共存モード種別 */
 export type CoexistenceMode = "exclusiveTab" | "stackedOffset";
 
 /** 視界固定時の置き方設定 */
 export interface VrHeadLockedConfig {
-  /** 基準となる視界の側（`oppositeSide` 時は情報欄がこの反対側へ配置される） */
   readonly side: "left" | "right";
-  /** 情報欄の配置位置（既定 `"oppositeSide"`） */
   readonly infoPosition: "above" | "below" | "oppositeSide" | "hidden";
-  /** 正面からの水平角度（度、0〜60） */
   readonly horizontalAngleDeg: number;
-  /** 正面からの垂直角度（度、-45〜45） */
   readonly verticalAngleDeg: number;
-  /** 目からパネルまでの距離（メートル、0.3〜3.0） */
   readonly distanceM: number;
-  /** ボタン群の横幅（メートル） */
   readonly buttonsWidthM: number;
-  /** 情報欄の横幅（メートル） */
   readonly infoWidthM: number;
-  /** 非ホバー時ボタン不透明度（0.1〜1.0） */
   readonly idleAlpha: number;
-  /** 情報欄不透明度（0.1〜1.0） */
   readonly infoAlpha: number;
-  /** 操作を許可する手 */
   readonly pointerHand: "either" | "left" | "right";
-  /** 光線最大距離（メートル、0.3〜3.0） */
   readonly rayMaxDistanceM: number;
 }
 
 /** 装着位置微調整オフセット */
 export interface VrCustomOffset {
-  /** ローカル X オフセット（メートル） */
   readonly xM: number;
-  /** ローカル Y オフセット（メートル） */
   readonly yM: number;
-  /** ローカル Z オフセット（メートル） */
   readonly zM: number;
-  /** X 軸回転オフセット（度） */
   readonly pitchDeg: number;
-  /** Y 軸回転オフセット（度） */
   readonly yawDeg: number;
-  /** Z 軸回転オフセット（度） */
   readonly rollDeg: number;
 }
 
 /** 腕時計チラ見ジェスチャー設定 */
 export interface VrWatchGestureConfig {
-  /** ジェスチャー表示連動の有効フラグ */
   readonly enabled: boolean;
-  /** 表示開始の法線角度上限（度） */
   readonly showNormalAngleDeg: number;
-  /** 非表示化の法線角度しきい値（度） */
   readonly hideNormalAngleDeg: number;
-  /** 表示開始の視線角度上限（度） */
   readonly showGazeAngleDeg: number;
-  /** 非表示化の視線角度しきい値（度） */
   readonly hideGazeAngleDeg: number;
-  /** 有効最小距離（メートル） */
   readonly minDistanceM: number;
-  /** 有効最大距離（メートル） */
   readonly maxDistanceM: number;
 }
 
 /** 光線ポインタ操作判定設定 */
 export interface VrTouchConfig {
-  /** 光線最大距離（メートル） */
   readonly rayMaxDistanceM: number;
-  /** 連続押下防止時間（ミリ秒） */
   readonly debounceMs: number;
-  /** 振動パルス時間（マイクロ秒） */
   readonly hapticPulseUs: number;
-  /** 光線起点オフセット（メートル、X/Y/Z） */
   readonly pointerOffsetM: [number, number, number];
 }
 
-/** VR オーバーレイ動作設定 */
+/** IPC 境界向けのパス非含有 VR オーバーレイ UI 設定（`toolkit_vr::OverlayUiConfig` 準拠） */
 export interface VrOverlayConfig {
-  /** 手首パネル横幅（メートル） */
   readonly widthM: number;
-  /** パネル不透明度（0.1〜1.0） */
   readonly alpha: number;
-  /** 描画優先度 */
   readonly sortOrder: number;
-  /** 手首装着プリセット */
   readonly mountPreset: MountPreset;
-  /** 同一手ピアの共存方式 */
   readonly coexistenceMode: CoexistenceMode;
-  /** 装着位置微調整 */
   readonly customOffset: VrCustomOffset;
-  /** 腕時計チラ見ジェスチャー設定 */
   readonly watchGesture: VrWatchGestureConfig;
-  /** 光線ポインタ設定 */
   readonly touch: VrTouchConfig;
-  /** 任意フォントパス */
-  readonly fontPath: string | null;
-  /** 任意 OpenVR DLL パス */
-  readonly openvrDllPath: string | null;
-  /** ピア調停ディレクトリ上書き */
-  readonly peerDir: string | null;
-  /** 追加の外部競合検知キー一覧 */
   readonly extraExternalKeys: string[];
-  /** 外部競合時の自動退避有効フラグ */
   readonly autoEvadeExternal: boolean;
-  /** 外部競合時の描画優先度加算値 */
   readonly evadeSortOrderBoost: number;
-  /** 診断モード有効フラグ */
   readonly diagnosticsEnabled: boolean;
-  /** 診断ログ出力先パス */
-  readonly diagnosticsLogPath: string | null;
-  /** パネル配置方式（既定 `"wrist"`） */
   readonly placement: PanelPlacement;
-  /** 視界固定配置設定 */
   readonly headLocked: VrHeadLockedConfig;
+  readonly maxUploadHz?: number | null;
 }
 
 /** 同一手の対応ピア情報 */
 export interface VrOverlayPeerInfo {
-  /** アプリ識別子 */
   readonly appId: string;
-  /** 正式表示名 */
   readonly displayName: string;
-  /** タブ用短縮名 */
   readonly shortLabel: string;
-  /** アクセント色（`#RRGGBB`） */
   readonly accentHex: string;
-  /** 装着対象の手 */
   readonly hand: "left" | "right";
-  /** 装着プリセット */
   readonly mountPreset: MountPreset;
-  /** プロセス ID */
   readonly pid: number;
-  /** 最終更新時刻（UNIX ミリ秒） */
   readonly updatedAtMs: number;
 }
 
 /** VR オーバーレイの現在ランタイム状態 */
 export interface VrOverlayStatus {
-  /** 稼働／待機中フラグ */
   readonly running: boolean;
-  /** SteamVR 接続済みフラグ */
   readonly steamvrConnected: boolean;
-  /** バックエンド表示名 */
   readonly backendName: string;
-  /** 実表示中フラグ */
   readonly visible: boolean;
-  /** アクティブピアであるか */
   readonly isActivePeer: boolean;
-  /** アクティブピア ID */
   readonly activePeerId: string | null;
-  /** 検出ピア一覧 */
   readonly peers: VrOverlayPeerInfo[];
-  /** 検出外部競合一覧 */
   readonly externalConflicts: string[];
-  /** ホバー中ボタン ID */
   readonly hoveredButtonId: string | null;
-  /** 設定上の装着プリセット */
   readonly mountPreset: MountPreset;
-  /** 退避適用後の実効装着プリセット */
   readonly effectiveMountPreset?: MountPreset;
-  /** 自動退避適用中フラグ */
   readonly autoEvaded?: boolean;
-  /** 現在の共存方式 */
   readonly coexistenceMode: CoexistenceMode;
-  /** 診断サマリ文字列 */
   readonly diagnosticsSummary?: string | null;
-  /** 直近エラー／待機案内文 */
   readonly lastError: string | null;
 }
 
-/** Rust 側 VR パネル描画へ同期するナビ表示状態 */
+/** Rust 側 VR パネル描画へ同期するナビ表示状態（Raw RGBA 一本化） */
 export interface NavigatorVrPanelState {
-  /** 次案内の指示文（タイトル） */
   readonly nextInstruction: string;
-  /** 目的地または路線名の補足 */
   readonly destinationLabel: string;
-  /** 残り距離の表示文字列（例: `"1.2 km"`） */
   readonly remainingDistanceText: string;
-  /** 予想所要時間の表示文字列（例: `"約 3 分"`） */
   readonly etaText: string;
-  /** 移動モード */
   readonly travelMode: TravelMode;
-  /** 地図回転モード */
   readonly orientationMode: MapOrientationMode;
-  /** 進行方位角（度、0〜360） */
   readonly headingDeg: number | null;
-  /** 方位自動補正確立済みフラグ */
   readonly headingCalibrated: boolean;
-  /** 現在速度（km/h） */
   readonly speedKmh: number | null;
-  /** OSC 受信待機・接続中フラグ */
   readonly oscConnected: boolean;
-  /** 経路案内中フラグ */
   readonly hasRoute: boolean;
-  /** 再検索可能フラグ */
   readonly canReroute: boolean;
-  /** ルート逸脱中フラグ */
   readonly isOffRoute: boolean;
-  /** 目的地到着済みフラグ */
   readonly isArrived: boolean;
-  /** ミニマップ PNG Base64 文字列（Data URL 接頭辞なし、省略可） */
-  readonly mapPngBase64?: string | null;
-  /** 地図画像上部に重ねる短いキャプション（省略可） */
   readonly mapCaption?: string | null;
 }
 
 /** VR パネル状態構築の入力 */
 export interface NavigatorVrPanelInput {
-  /** 案内中の経路計画 */
   readonly routePlan: RoutePlan | null;
-  /** 最新の経路進行状況 */
   readonly routeProgress: RouteProgress | null;
-  /** 目的地表示ラベル */
   readonly destinationLabel: string;
-  /** 現在の移動モード */
   readonly travelMode: TravelMode;
-  /** 現在の地図回転モード */
   readonly orientationMode: MapOrientationMode;
-  /** 最新の現在地スナップショット */
   readonly currentPosition: PositionSnapshot | null;
-  /** OSC 受信待機・接続中フラグ */
   readonly oscListening: boolean;
-  /** 再検索可能フラグ */
   readonly canReroute: boolean;
-  /** 埋め込みミニマップ PNG Base64（省略可） */
-  readonly mapPngBase64?: string | null;
-  /** 地図上部キャプション（省略可） */
   readonly mapCaption?: string | null;
+}
+
+function clampFinite(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+function clampInt(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function clampMountPreset(value: unknown, fallback: MountPreset): MountPreset {
+  if (
+    value === "leftInnerWrist" ||
+    value === "leftForearm" ||
+    value === "leftBackHand" ||
+    value === "rightInnerWrist"
+  ) {
+    return value;
+  }
+  return fallback;
 }
 
 /**
  * 既定の VR オーバーレイ動作設定を生成する
- *
- * 視界固定時は Driver の右側操作群と分離するため、既定値を
- * `side: "right", infoPosition: "oppositeSide"`（左視界側）とする。
  */
 export function defaultVrOverlayConfig(): VrOverlayConfig {
   return {
@@ -366,14 +260,10 @@ export function defaultVrOverlayConfig(): VrOverlayConfig {
       hapticPulseUs: 1800,
       pointerOffsetM: [0, 0, -0.055],
     },
-    fontPath: null,
-    openvrDllPath: null,
-    peerDir: null,
     extraExternalKeys: [],
     autoEvadeExternal: true,
     evadeSortOrderBoost: 200,
     diagnosticsEnabled: false,
-    diagnosticsLogPath: null,
     placement: "wrist",
     headLocked: {
       side: "right",
@@ -388,46 +278,192 @@ export function defaultVrOverlayConfig(): VrOverlayConfig {
       pointerHand: "either",
       rayMaxDistanceM: 2.5,
     },
+    maxUploadHz: null,
   };
 }
 
 /**
- * 部分設定へ既定値を補完した正規化済み VR オーバーレイ設定を返す
+ * 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す
  */
 export function normalizeVrOverlayConfig(
   raw: Partial<VrOverlayConfig> | null | undefined,
 ): VrOverlayConfig {
-  const defaults = defaultVrOverlayConfig();
-  if (!raw || typeof raw !== "object") return defaults;
+  const d = defaultVrOverlayConfig();
+  if (!raw || typeof raw !== "object") return d;
+
+  const co = raw.customOffset;
+  const wg = raw.watchGesture;
+  const tc = raw.touch;
+  const hl = raw.headLocked;
+
+  const minDist = clampFinite(
+    wg?.minDistanceM,
+    d.watchGesture.minDistanceM,
+    0.05,
+    2.0,
+  );
+  const maxDist = clampFinite(
+    wg?.maxDistanceM,
+    d.watchGesture.maxDistanceM,
+    minDist + 0.05,
+    3.0,
+  );
+  const showNormal = clampFinite(
+    wg?.showNormalAngleDeg,
+    d.watchGesture.showNormalAngleDeg,
+    5,
+    90,
+  );
+  const hideNormal = clampFinite(
+    wg?.hideNormalAngleDeg,
+    d.watchGesture.hideNormalAngleDeg,
+    showNormal,
+    120,
+  );
+  const showGaze = clampFinite(
+    wg?.showGazeAngleDeg,
+    d.watchGesture.showGazeAngleDeg,
+    5,
+    90,
+  );
+  const hideGaze = clampFinite(
+    wg?.hideGazeAngleDeg,
+    d.watchGesture.hideGazeAngleDeg,
+    showGaze,
+    120,
+  );
+
+  const offsetRaw = tc?.pointerOffsetM;
+  const pointerOffsetM: [number, number, number] = [
+    clampFinite(offsetRaw?.[0], d.touch.pointerOffsetM[0], -0.5, 0.5),
+    clampFinite(offsetRaw?.[1], d.touch.pointerOffsetM[1], -0.5, 0.5),
+    clampFinite(offsetRaw?.[2], d.touch.pointerOffsetM[2], -0.5, 0.5),
+  ];
+
+  const extraExternalKeys = Array.isArray(raw.extraExternalKeys)
+    ? raw.extraExternalKeys
+        .filter((k): k is string => typeof k === "string")
+        .map((k) => k.trim())
+        .filter((k) => k.length > 0 && k.length <= MAX_EXTERNAL_KEY_LEN)
+        .slice(0, MAX_EXTRA_EXTERNAL_KEYS)
+    : [];
+
   return {
-    ...defaults,
-    ...raw,
+    widthM: clampFinite(raw.widthM, d.widthM, 0.03, 1.0),
+    alpha: clampFinite(raw.alpha, d.alpha, 0.1, 1.0),
+    sortOrder: clampInt(raw.sortOrder, d.sortOrder, 0, 10_000),
+    mountPreset: clampMountPreset(raw.mountPreset, d.mountPreset),
+    coexistenceMode:
+      raw.coexistenceMode === "stackedOffset"
+        ? "stackedOffset"
+        : "exclusiveTab",
     customOffset: {
-      ...defaults.customOffset,
-      ...(raw.customOffset ?? {}),
+      xM: clampFinite(co?.xM, d.customOffset.xM, -0.5, 0.5),
+      yM: clampFinite(co?.yM, d.customOffset.yM, -0.5, 0.5),
+      zM: clampFinite(co?.zM, d.customOffset.zM, -0.5, 0.5),
+      pitchDeg: clampFinite(co?.pitchDeg, d.customOffset.pitchDeg, -180, 180),
+      yawDeg: clampFinite(co?.yawDeg, d.customOffset.yawDeg, -180, 180),
+      rollDeg: clampFinite(co?.rollDeg, d.customOffset.rollDeg, -180, 180),
     },
     watchGesture: {
-      ...defaults.watchGesture,
-      ...(raw.watchGesture ?? {}),
+      enabled:
+        typeof wg?.enabled === "boolean" ? wg.enabled : d.watchGesture.enabled,
+      showNormalAngleDeg: showNormal,
+      hideNormalAngleDeg: hideNormal,
+      showGazeAngleDeg: showGaze,
+      hideGazeAngleDeg: hideGaze,
+      minDistanceM: minDist,
+      maxDistanceM: maxDist,
     },
     touch: {
-      ...defaults.touch,
-      ...(raw.touch ?? {}),
+      rayMaxDistanceM: clampFinite(
+        tc?.rayMaxDistanceM,
+        d.touch.rayMaxDistanceM,
+        0.1,
+        3.0,
+      ),
+      debounceMs: clampInt(tc?.debounceMs, d.touch.debounceMs, 0, 5000),
+      hapticPulseUs: clampInt(
+        tc?.hapticPulseUs,
+        d.touch.hapticPulseUs,
+        0,
+        3999,
+      ),
+      pointerOffsetM,
     },
-    extraExternalKeys: Array.isArray(raw.extraExternalKeys)
-      ? raw.extraExternalKeys
-      : defaults.extraExternalKeys,
+    extraExternalKeys,
+    autoEvadeExternal:
+      typeof raw.autoEvadeExternal === "boolean"
+        ? raw.autoEvadeExternal
+        : d.autoEvadeExternal,
+    evadeSortOrderBoost: clampInt(
+      raw.evadeSortOrderBoost,
+      d.evadeSortOrderBoost,
+      0,
+      10_000,
+    ),
+    diagnosticsEnabled:
+      typeof raw.diagnosticsEnabled === "boolean"
+        ? raw.diagnosticsEnabled
+        : d.diagnosticsEnabled,
     placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
     headLocked: {
-      ...defaults.headLocked,
-      ...(raw.headLocked ?? {}),
+      side: hl?.side === "left" ? "left" : "right",
+      infoPosition:
+        hl?.infoPosition === "above" ||
+        hl?.infoPosition === "below" ||
+        hl?.infoPosition === "hidden" ||
+        hl?.infoPosition === "oppositeSide"
+          ? hl.infoPosition
+          : d.headLocked.infoPosition,
+      horizontalAngleDeg: clampFinite(
+        hl?.horizontalAngleDeg,
+        d.headLocked.horizontalAngleDeg,
+        0,
+        60,
+      ),
+      verticalAngleDeg: clampFinite(
+        hl?.verticalAngleDeg,
+        d.headLocked.verticalAngleDeg,
+        -45,
+        45,
+      ),
+      distanceM: clampFinite(hl?.distanceM, d.headLocked.distanceM, 0.3, 3.0),
+      buttonsWidthM: clampFinite(
+        hl?.buttonsWidthM,
+        d.headLocked.buttonsWidthM,
+        0.05,
+        1.0,
+      ),
+      infoWidthM: clampFinite(
+        hl?.infoWidthM,
+        d.headLocked.infoWidthM,
+        0.05,
+        1.0,
+      ),
+      idleAlpha: clampFinite(hl?.idleAlpha, d.headLocked.idleAlpha, 0.1, 1.0),
+      infoAlpha: clampFinite(hl?.infoAlpha, d.headLocked.infoAlpha, 0.1, 1.0),
+      pointerHand:
+        hl?.pointerHand === "left" || hl?.pointerHand === "right"
+          ? hl.pointerHand
+          : "either",
+      rayMaxDistanceM: clampFinite(
+        hl?.rayMaxDistanceM,
+        d.headLocked.rayMaxDistanceM,
+        0.3,
+        3.0,
+      ),
     },
+    maxUploadHz:
+      typeof raw.maxUploadHz === "number" &&
+      Number.isFinite(raw.maxUploadHz) &&
+      raw.maxUploadHz > 0
+        ? clampInt(raw.maxUploadHz, 30, 1, 60)
+        : null,
   };
 }
 
-/**
- * 停止状態の既定ランタイムステータスを生成する
- */
+/** 停止状態の既定ランタイムステータスを生成する */
 export function defaultVrOverlayStatus(
   config: VrOverlayConfig,
 ): VrOverlayStatus {
@@ -450,9 +486,7 @@ export function defaultVrOverlayStatus(
   };
 }
 
-/**
- * 現在のナビ状態から Rust 側 VR パネル同期ペイロードを組み立てる
- */
+/** 現在のナビ状態から Rust 側 VR パネル同期ペイロードを組み立てる */
 export function buildNavigatorVrPanelState(
   input: NavigatorVrPanelInput,
 ): NavigatorVrPanelState {
@@ -509,8 +543,10 @@ export function buildNavigatorVrPanelState(
     canReroute: input.canReroute,
     isOffRoute: Boolean(progress?.isOffRoute),
     isArrived: Boolean(progress?.isArrived),
-    mapPngBase64: input.mapPngBase64 ?? null,
-    mapCaption: input.mapCaption ?? null,
+    mapCaption:
+      progress?.isOffRoute && input.mapCaption?.trim() === "ルート逸脱中"
+        ? null
+        : (input.mapCaption ?? null),
   };
 }
 
@@ -537,26 +573,25 @@ export function nextTravelMode(current: TravelMode): TravelMode {
   return TRAVEL_MODE_ORDER[nextIdx] ?? "driving";
 }
 
-/** VR パネル配置方式の日本語ラベルを返す */
-export function placementLabel(placement: PanelPlacement): string {
-  return placement === "headLocked" ? "視界に固定" : "左手首";
-}
-
-/** VR オーバーレイを開始する（非 Tauri では拒否） */
+/** VR オーバーレイを開始する */
 export async function startVrOverlay(
   config: VrOverlayConfig,
 ): Promise<VrOverlayStatus> {
-  if (!IS_TAURI) {
-    throw new Error("VR オーバーレイはデスクトップアプリ版でのみ利用できます");
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    throw new Error(TAURI_ONLY_ERROR_MESSAGE);
   }
+  if (!IS_TAURI) throw new Error(TAURI_ONLY_ERROR_MESSAGE);
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<VrOverlayStatus>("start_vr_overlay", { config });
 }
 
-/** VR オーバーレイを停止する（非 Tauri では拒否） */
+/** VR オーバーレイを停止する */
 export async function stopVrOverlay(): Promise<VrOverlayStatus> {
-  if (!IS_TAURI) {
-    throw new Error("VR オーバーレイはデスクトップアプリ版でのみ利用できます");
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    throw new Error(TAURI_ONLY_ERROR_MESSAGE);
   }
+  if (!IS_TAURI) throw new Error(TAURI_ONLY_ERROR_MESSAGE);
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<VrOverlayStatus>("stop_vr_overlay");
 }
 
@@ -564,7 +599,11 @@ export async function stopVrOverlay(): Promise<VrOverlayStatus> {
 export async function updateVrOverlayConfig(
   config: VrOverlayConfig,
 ): Promise<VrOverlayStatus> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return defaultVrOverlayStatus(config);
+  }
   if (!IS_TAURI) return defaultVrOverlayStatus(config);
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<VrOverlayStatus>("update_vr_overlay_config", { config });
 }
 
@@ -572,7 +611,13 @@ export async function updateVrOverlayConfig(
 export async function getVrOverlayStatus(
   fallbackConfig: VrOverlayConfig = defaultVrOverlayConfig(),
 ): Promise<VrOverlayStatus> {
-  if (!IS_TAURI) return defaultVrOverlayStatus(fallbackConfig);
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return defaultVrOverlayStatus(fallbackConfig);
+  }
+  if (!IS_TAURI) {
+    return defaultVrOverlayStatus(fallbackConfig);
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<VrOverlayStatus>("get_vr_overlay_status");
 }
 
@@ -580,15 +625,19 @@ export async function getVrOverlayStatus(
 export async function syncVrOverlayPanel(
   panel: NavigatorVrPanelState,
 ): Promise<void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) return;
   if (!IS_TAURI) return;
+  const { invoke } = await import("@tauri-apps/api/core");
   await invoke<void>("sync_vr_overlay_panel", { panel });
 }
 
-/** Raw RGBA ミニマップフレーム（先頭 8 バイト寸法ヘッダ + RGBA8888）を Rust 側へ送信する */
+/** Raw RGBA ミニマップフレームを Rust 側へ送信する */
 export async function updateVrOverlayMiniMapRaw(
   payload: Uint8Array,
 ): Promise<void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) return;
   if (!IS_TAURI) return;
+  const { invoke } = await import("@tauri-apps/api/core");
   await invoke<void>("update_vr_overlay_minimap_raw", payload);
 }
 
@@ -596,7 +645,11 @@ export async function updateVrOverlayMiniMapRaw(
 export async function renderVrOverlayPreview(
   config?: VrOverlayConfig,
 ): Promise<string> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return "";
+  }
   if (!IS_TAURI) return "";
+  const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string>("render_vr_overlay_preview", {
     config: config ?? null,
   });
@@ -604,15 +657,21 @@ export async function renderVrOverlayPreview(
 
 /** 同一手の別対応アプリへアクティブタブを切り替える */
 export async function switchVrOverlayPeer(targetAppId: string): Promise<void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) return;
   if (!IS_TAURI) return;
+  const { invoke } = await import("@tauri-apps/api/core");
   await invoke<void>("switch_vr_overlay_peer", { targetAppId });
 }
 
 /** VR オーバーレイ状態更新イベントを購読する */
 export async function listenVrOverlayStatus(
   handler: (status: VrOverlayStatus) => void,
-): Promise<UnlistenFn> {
+): Promise<() => void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return () => {};
+  }
   if (!IS_TAURI) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
   return listen<VrOverlayStatus>(EVENT_VR_OVERLAY_STATUS, (event) => {
     handler(event.payload);
   });
@@ -621,19 +680,13 @@ export async function listenVrOverlayStatus(
 /** VR 側タッチ操作による設定変更イベントを購読する */
 export async function listenVrOverlayConfigChanged(
   handler: (config: VrOverlayConfig) => void,
-): Promise<UnlistenFn> {
+): Promise<() => void> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return () => {};
+  }
   if (!IS_TAURI) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
   return listen<VrOverlayConfig>(EVENT_VR_OVERLAY_CONFIG_CHANGED, (event) => {
-    handler(event.payload);
-  });
-}
-
-/** VR オーバーレイエラーイベントを購読する */
-export async function listenVrOverlayError(
-  handler: (message: string) => void,
-): Promise<UnlistenFn> {
-  if (!IS_TAURI) return () => {};
-  return listen<string>(EVENT_VR_OVERLAY_ERROR, (event) => {
     handler(event.payload);
   });
 }

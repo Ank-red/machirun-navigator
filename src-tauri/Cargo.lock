@@ -642,7 +642,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2058,7 +2058,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "log",
- "rosc",
  "serde",
  "serde_json",
  "tauri",
@@ -4089,15 +4088,17 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 [[package]]
 name = "toolkit-vr"
 version = "2.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7fbb03a2964d1ac4f495ea4b45c3ddb07076840415163316590fbeadda1a7e32"
+source = "git+https://github.com/Ank-red/toolkit-vr.git?branch=develop#0427609b36b45a02df9cd1a5fce7265d0881f194"
 dependencies = [
  "fontdue",
+ "getrandom 0.2.17",
  "libloading 0.8.9",
  "png 0.17.16",
+ "rosc",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
  "wuff",
 ]
 

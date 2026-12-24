@@ -1,17 +1,19 @@
 /** Vite ビルド設定（デスクトップアプリ／サブパス対応 Web PWA 共通） */
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
-import { createAppDefines, extractAppMeta } from "@ankred/toolkit-dev/vite";
+import {
+  createAppDefines,
+  extractAppMeta,
+  readmeAssetsPlugin,
+} from "@ankred/toolkit-dev/vite";
+import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import type { Plugin } from "vite";
 import packageJson from "./package.json" with { type: "json" };
-import { beerCssFontSanitizerPlugin } from "./scripts/viteBeerCssFonts.ts";
-import {
-  patchReadmeDefines,
-  readmeAssetsPlugin,
-} from "./scripts/viteReadmeAssets.ts";
+
+const DEFAULT_MAP_CATALOG_URL = "https://maps.machirun.ank.red/catalog.json";
 
 /** 環境変数 `VITE_BASE_PATH` を先頭・末尾スラッシュ付きの配信ベースパスへ正規化する */
 function normalizeBasePath(raw: string | undefined): string {
@@ -26,44 +28,69 @@ function escapeRegExp(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** 本番ビルド出力 `dist/` から未公開ローカル地図コピーを除外するプラグイン */
-function excludeLocalMapPlugin(rootDir: string): Plugin {
+/** 地図カタログ URL からオリジンを解決する */
+function resolveMapOrigin(rawCatalogUrl: string | undefined): string {
+  const candidate = rawCatalogUrl?.trim() || DEFAULT_MAP_CATALOG_URL;
+  try {
+    return new URL(candidate).origin;
+  } catch {
+    return new URL(DEFAULT_MAP_CATALOG_URL).origin;
+  }
+}
+
+/** 本番ビルド出力ディレクトリから未公開ローカル地図コピーを除外するプラグイン */
+function excludeLocalMapPlugin(): Plugin {
+  let resolvedOutDir = resolve(import.meta.dirname, "dist");
   return {
     name: "exclude-local-map-from-dist",
     apply: "build",
+    configResolved(config) {
+      resolvedOutDir = resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
-      const target = resolve(rootDir, "dist", "local-map");
-      rmSync(target, { recursive: true, force: true });
+      rmSync(resolve(resolvedOutDir, "local-map"), {
+        recursive: true,
+        force: true,
+      });
     },
   };
 }
 
 export default defineConfig(() => {
   const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
+  const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
+  const mapOrigin = resolveMapOrigin(process.env.VITE_MAP_CATALOG_URL);
+  const escapedMapOrigin = escapeRegExp(mapOrigin);
   const appMeta = extractAppMeta(packageJson, {
     APP_TITLE: packageJson.appTitle || "Machirun Navigator",
   });
 
   return {
     base: basePath,
-    define: patchReadmeDefines(
-      createAppDefines({
+    define: {
+      ...createAppDefines({
         packageJson,
         cwd: import.meta.dirname,
         includeReadme: true,
+        readmeImageBaseUrl: `${basePath}README/img/`,
+        rewriteReadmeRelativeLinks: true,
         includeChangelog: true,
-        changelogFormat: "flat",
+        changelogFormat: "releases",
         overrides: {
           APP_TITLE: appMeta.APP_TITLE,
         },
       }),
-      appMeta.APP_REPOSITORY_URL,
-    ),
+      __IS_TAURI_BUILD__: JSON.stringify(isTauriBuild),
+    },
     plugins: [
       beerCssFontSanitizerPlugin(),
-      readmeAssetsPlugin(import.meta.dirname),
+      readmeAssetsPlugin({
+        rootDir: import.meta.dirname,
+        urlPrefix: `${basePath}README/img/`,
+      }),
       svelte(),
       VitePWA({
+        disable: isTauriBuild,
         registerType: "autoUpdate",
         injectRegister: false,
         manifest: {
@@ -105,11 +132,16 @@ export default defineConfig(() => {
                   new RegExp(`^${escapeRegExp(basePath)}`),
                 ],
               }),
-          navigateFallbackDenylist: [/^\/download(?:\/|$)/],
+          navigateFallbackDenylist: [
+            new RegExp(
+              `^${escapeRegExp(basePath)}(?:download|README)(?:\\/|$)`,
+            ),
+          ],
           globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
           globIgnores: [
             "local-map/**",
             "download/**",
+            "README/**",
             "**/noto-sans-jp-*.woff2",
           ],
           runtimeCaching: [
@@ -128,15 +160,11 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/v1\//,
+              urlPattern: new RegExp(`^${escapedMapOrigin}\\/v1\\/`),
               handler: "NetworkOnly",
             },
             {
-              urlPattern: /^https:\/\/maps\.machirun\.ank\.red\/.*[?&]_cb=/,
-              handler: "NetworkOnly",
-            },
-            {
-              urlPattern: /^https:\/\/maps\.machirun\.ank\.red\//,
+              urlPattern: new RegExp(`^${escapedMapOrigin}\\/`),
               handler: "NetworkFirst",
               options: {
                 cacheName: "machirun-cloud-maps",
@@ -154,7 +182,7 @@ export default defineConfig(() => {
           ],
         },
       }),
-      excludeLocalMapPlugin(import.meta.dirname),
+      excludeLocalMapPlugin(),
     ],
     clearScreen: false,
     server: {

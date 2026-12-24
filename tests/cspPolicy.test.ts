@@ -8,7 +8,7 @@ import {
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
 } from "../src/core/cloudConfig.ts";
-import { ALLOWED_RELEASE_DOWNLOAD_HOSTS } from "../src/core/releaseSemver.ts";
+import { ALLOWED_RELEASE_DOWNLOAD_HOSTS } from "@ankred/toolkit-ui/updater";
 
 const TAURI_CONFIG_PATH = resolve(
   import.meta.dir,
@@ -99,6 +99,7 @@ describe("Tauri CSP セキュリティ検証", () => {
     expect(scriptSrc).toContain("'self'");
     expect(scriptSrc).not.toContain("'unsafe-inline'");
     expect(scriptSrc).not.toContain("'unsafe-eval'");
+    expect(scriptSrc).not.toContain("'wasm-unsafe-eval'");
 
     expect(directives.get("font-src")).toEqual(["'self'", "data:"]);
     expect(directives.get("object-src")).toEqual(["'none'"]);

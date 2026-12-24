@@ -38,9 +38,9 @@
 - **未許諾測量データの Git 管理厳禁**: `/layers/` および `/public/local-map/` 配下の GeoJSON・タイル画像等は絶対に Git 管理下へ入れてはならない（`tests/gitSafety.test.ts` で追跡・ステージ漏れゼロを保証）。
 - **`@ankred/toolkit-dev` のランタイム非依存**: ビルド設定（`@ankred/toolkit-dev/vite`）・型（`env`）・開発 CLI のみ利用し、ブラウザ実行コードからランタイム import しない。
 - **Tauri CSP ワイルドカード禁止**: `src-tauri/tauri.conf.json` の CSP に `*` / `https:` / `http:` の単独ワイルドカードを含めず、実利用する公式オリジンおよびローカル・Tauri 内部スキームのみに限定する（`tests/cspPolicy.test.ts` で自動検証）。
-- **テレメトリ送信の SSRF 防止・オプトイン原則**: 移動ログ収集はオプトイン限定とし、Drop Box 送信（`src-tauri/src/services/telemetry.rs`）は `https` 必須・リダイレクト無効・非パブリック IP 拒否・検証済みアドレスへの接続固定を維持する。
-- **ループバック限定 OSC とローカル地図境界**: OSC 受信はループバックアドレス限定とする。`src-tauri/src/services/local_map.rs` はパストラバーサル・シンボリックリンク・許可外拡張子・サイズ上限超過を拒否する。
-- **Web 版とデスクトップ版の分離**: `src/core/platform.ts` の `IS_TAURI` により、Web ブラウザ版ではデスクトップ専用機能・UI を非表示にする。
+- **テレメトリ送信のオプトイン原則・E2EE 暗号化必須**: 移動ログ収集はオプトイン限定（既定 `false` / Fail-Closed）とし、`@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender`（`requireEncryption: true`・3D ワールド境界フィルタ・世代番号中断）経由で送信する。
+- **ループバック限定 OSC と安全 IPC 境界**: OSC 受信・Leader/Follower 共有リレーは `toolkit-vr`（`osc-relay` feature）を用い、ループバックアドレス限定とする。SteamVR オーバーレイは `toolkit-vr` の `OverlayUiConfig`（ローカルパス項目非含有）と受動接続（`start_passive`）を用い、強制起動を行わない。
+- **Web 版とデスクトップ版の分離**: `src/core/platform.ts` の `IS_TAURI_BUILD`（ビルド時定数）および `IS_TAURI`（実行時判定）により、Web PWA ビルドから `@tauri-apps/*` ランタイムコードを分離し、Tauri ビルドでは `VitePWA` を無効化する。
 - **Public (`GPL-3.0-only`) 境界厳守**: Private リポジトリへ依存してはならない。公開 Markdown 内に `../ankred-handler-one/` への Markdown リンク記法を書かず、非リンクのインラインコード表記とする。
 
 ## 4. 検証ゲート

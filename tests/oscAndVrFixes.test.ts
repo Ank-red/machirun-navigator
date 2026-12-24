@@ -13,11 +13,11 @@ import {
   validateOscPort,
 } from "../src/core/oscBridge.ts";
 import {
-  buildNavigatorVrPanelState,
   buildVrMiniMapRenderKey,
   resolveVrMiniMapSize,
-} from "../src/core/vrOverlay.ts";
-import type { VrMiniMapRenderKeyInput } from "../src/core/vrOverlay.ts";
+} from "@ankred/toolkit-machirun/vr-minimap";
+import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
+import { buildNavigatorVrPanelState } from "../src/core/vrOverlay.ts";
 
 describe("validateOscPort", () => {
   test("1〜65535 の整数および数字文字列を許可し数値化して返す", () => {
