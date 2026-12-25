@@ -224,6 +224,13 @@ pub async fn check_update_with_endpoint(
     }
 }
 
+/// バックグラウンド停止後の更新インストール失敗メッセージを整形する
+fn format_install_failure_error(err: impl std::fmt::Display) -> String {
+    format!(
+        "アップデートの適用に失敗しました（VR オーバーレイまたは OSC 共有受信を利用していた場合は再開してください）: {err}"
+    )
+}
+
 /// 指定エンドポイントの更新を照合・ダウンロード完了後にバックグラウンド停止し適用する
 pub async fn install_update_with_endpoint(
     app: AppHandle,
@@ -327,7 +334,7 @@ pub async fn install_update_with_endpoint(
 
     update
         .install(bytes)
-        .map_err(|e| format!("アップデートの適用に失敗しました: {e}"))?;
+        .map_err(format_install_failure_error)?;
 
     Ok(UpdateInstallResult {
         should_relaunch: should_relaunch_after_install(),
@@ -416,5 +423,13 @@ mod tests {
         assert!(InstallLockGuard::acquire().is_err());
         drop(guard);
         assert!(InstallLockGuard::acquire().is_ok());
+    }
+
+    #[test]
+    fn formats_install_failure_with_resume_guidance() {
+        let msg = super::format_install_failure_error("installer exited with code 1");
+        assert!(msg.contains("アップデートの適用に失敗しました"));
+        assert!(msg.contains("再開してください"));
+        assert!(msg.contains("installer exited with code 1"));
     }
 }
