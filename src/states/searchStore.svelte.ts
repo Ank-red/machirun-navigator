@@ -17,7 +17,7 @@ import { mapStore } from "./mapStore.svelte.ts";
 import { routeStore } from "./routeStore.svelte.ts";
 
 /** 横断施設検索・チップ絞り込み・地物詳細選択を一元管理する Store */
-export class SearchStore {
+class SearchStore {
   query = $state("");
   activeChipId = $state<SearchCategoryChipId | null>(null);
   selectedHit = $state.raw<MapFeatureHit | null>(null);

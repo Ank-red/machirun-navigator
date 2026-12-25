@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! VR オーバーレイのパネル構築・Raw RGBA 検証・IPC パス非受入・未変更スキップ判定の単体テスト。
 
 use super::*;

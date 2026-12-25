@@ -1,15 +1,6 @@
 /** デスクトップアプリ専用ソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用・Tauri 動的分離） */
 
-import {
-  ALLOWED_RELEASE_DOWNLOAD_HOSTS,
-  classifyVersionUpgrade,
-  compareReleaseSemver,
-  createUpdateController,
-  formatByteSize,
-  parseSemverTag,
-  selectUpdateEndpointsFromReleases,
-  validateReleaseDownloadUrl,
-} from "@ankred/toolkit-ui/updater";
+import { createUpdateController } from "@ankred/toolkit-ui/updater";
 import type {
   UpdateBackendCheckResult,
   UpdateCheckOutcome,
@@ -26,16 +17,6 @@ import type {
   UpdateProgressEvent,
   UpdateScope,
 } from "./types.ts";
-
-export {
-  ALLOWED_RELEASE_DOWNLOAD_HOSTS,
-  classifyVersionUpgrade,
-  compareReleaseSemver,
-  formatByteSize,
-  parseSemverTag,
-  selectUpdateEndpointsFromReleases,
-  validateReleaseDownloadUrl,
-};
 
 const CHANNEL_STORAGE_KEY = "machirun_navigator_update_channel";
 
@@ -56,7 +37,7 @@ function isDesktopSupported(): boolean {
  *
  * `@tauri-apps/*` は `IS_TAURI_BUILD && IS_TAURI` ガード後の動的 `import()` のみで読み込む。
  */
-export const updaterController: UpdateController = createUpdateController({
+const updaterController: UpdateController = createUpdateController({
   appVersion: __APP_VERSION__,
   channelStorageKey: CHANNEL_STORAGE_KEY,
   releasesApiUrl: GITHUB_RELEASES_API,

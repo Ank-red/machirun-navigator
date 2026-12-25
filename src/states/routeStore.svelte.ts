@@ -104,7 +104,7 @@ function computeRouteGeoBounds(
 }
 
 /** 経路候補・現在地・探索・進行評価・再探索を一元管理する Store */
-export class RouteStore {
+class RouteStore {
   bundleEndpoints = $state.raw<ReadonlyArray<RouteEndpointOption>>([]);
   pinnedHits = $state.raw<ReadonlyArray<PinnedRouteHit>>([]);
   travelMode = $state<TravelMode>("driving");

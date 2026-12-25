@@ -14,7 +14,7 @@ import type {
 } from "../core/settingsCategories.ts";
 
 /** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
-export const DEFAULT_THEME_COLOR = "#0078b2";
+const DEFAULT_THEME_COLOR = "#0078b2";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
@@ -28,7 +28,7 @@ export type NavigatorThemeMode = typeof themeController.mode;
 export type NavigatorThemeResolved = typeof themeController.resolved;
 
 /** UI レイアウト・設定ダイアログ・テーマのリアクティブ Store */
-export class UiStore {
+class UiStore {
   activeTab = $state<WorkspaceTabId>("explore");
   drawerOpen = $state(false);
   settingsOpen = $state(false);

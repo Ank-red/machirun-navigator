@@ -16,11 +16,10 @@ import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
 import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
 
 /** VR オーバーレイ状態更新イベント名 */
-export const EVENT_VR_OVERLAY_STATUS = "navigator://vr-overlay-status";
+const EVENT_VR_OVERLAY_STATUS = "navigator://vr-overlay-status";
 
 /** VR 側タッチ操作による設定変更イベント名 */
-export const EVENT_VR_OVERLAY_CONFIG_CHANGED =
-  "navigator://vr-overlay-config-changed";
+const EVENT_VR_OVERLAY_CONFIG_CHANGED = "navigator://vr-overlay-config-changed";
 
 const MAX_EXTRA_EXTERNAL_KEYS = 32;
 const MAX_EXTERNAL_KEY_LEN = 128;

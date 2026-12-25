@@ -73,7 +73,7 @@ export interface LoadedCloudMapOutcome {
 }
 
 /** 地図表示・レイヤー・境界・カメラ・道路グラフを一元管理する Store */
-export class MapStore {
+class MapStore {
   loading = $state(false);
   errorMessage = $state("");
   noticeMessage = $state("");

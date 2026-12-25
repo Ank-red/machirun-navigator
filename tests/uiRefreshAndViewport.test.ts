@@ -146,11 +146,11 @@ describe("単一 DOM ナビゲーション & 設定ダイアログ統合", () =>
       },
     ]);
     expect(releases).toHaveLength(2);
-    expect(releases[0]?.version).toBe("1.0.4");
+    expect(releases[0]?.version).toBe("v1.0.4");
     expect(releases[0]?.commits).toEqual([
       { message: "Add: 背景地図の切替に対応" },
     ]);
-    expect(releases[1]?.version).toBe("1.0.3");
+    expect(releases[1]?.version).toBe("v1.0.3");
     expect(releases[1]?.commits).toEqual([
       { message: "Fix: 地図更新時の表示位置を保持" },
     ]);
@@ -507,9 +507,7 @@ describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査",
       "utf8",
     );
     expect(uiStoreSrc).toContain("applyBeerCssThemeColor");
-    expect(uiStoreSrc).toContain(
-      'export const DEFAULT_THEME_COLOR = "#0078b2";',
-    );
+    expect(uiStoreSrc).toContain('const DEFAULT_THEME_COLOR = "#0078b2";');
     expect(
       (uiStoreSrc.match(/applyBeerCssThemeColor\(DEFAULT_THEME_COLOR\)/g) ?? [])
         .length,

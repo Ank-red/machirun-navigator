@@ -42,10 +42,10 @@ export interface SearchCategoryChipSpec {
 }
 
 /** 検索結果リストの既定表示上限件数 */
-export const DEFAULT_SEARCH_RESULT_LIMIT = 40;
+const DEFAULT_SEARCH_RESULT_LIMIT = 40;
 
 /** 地図ピン強調表示の既定上限件数 */
-export const DEFAULT_HIGHLIGHT_LIMIT = 100;
+const DEFAULT_HIGHLIGHT_LIMIT = 100;
 
 /** 検索参照座標の量子化グリッド間隔（メートル） */
 export const SEARCH_REFERENCE_GRID_M = 25;
@@ -203,7 +203,7 @@ export function resolveQuantizedSearchReference(
  * @param layer 判定対象レイヤー
  * @returns 町林市の建物・道路レイヤーであれば `true`
  */
-export function isNamedBasemapLayer(layer: MapLayerSource): boolean {
+function isNamedBasemapLayer(layer: MapLayerSource): boolean {
   return BASEMAP_LAYER_PATTERNS.some(
     (pattern) => pattern.test(layer.entry.id) || pattern.test(layer.entry.name),
   );

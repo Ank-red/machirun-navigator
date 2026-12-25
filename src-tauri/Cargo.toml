@@ -33,4 +33,14 @@ tokio = { version = "1", features = [
   "macros",
 ] }
 base64 = "0.22"
-toolkit-vr = { git = "https://github.com/Ank-red/toolkit-vr.git", branch = "prime", features = ["osc-relay"] }
+toolkit-vr = { version = "2.2.1", features = ["osc-relay"] }
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"

@@ -14,13 +14,13 @@ import type {
 } from "./types.ts";
 
 /** OSC 座標受信イベント名（Rust 側から送出） */
-export const EVENT_OSC_POSE = "navigator://osc-pose";
+const EVENT_OSC_POSE = "navigator://osc-pose";
 
 /** OSC リレー状態変更イベント名（Rust 側から送出） */
-export const EVENT_OSC_STATUS = "navigator://osc-status";
+const EVENT_OSC_STATUS = "navigator://osc-status";
 
 /** OSC 接続設定（ホスト・ポート・自動開始）を永続化する localStorage キー */
-export const OSC_CONFIG_STORAGE_KEY = "machirun_navigator_osc_config";
+const OSC_CONFIG_STORAGE_KEY = "machirun_navigator_osc_config";
 
 /** 既定の OSC ループバックホスト */
 export const DEFAULT_OSC_HOST = "127.0.0.1";
@@ -29,10 +29,10 @@ export const DEFAULT_OSC_HOST = "127.0.0.1";
 export const DEFAULT_OSC_PORT = 9001;
 
 /** OSC 受信ポート番号の許容最小値 */
-export const MIN_OSC_PORT = 1;
+const MIN_OSC_PORT = 1;
 
 /** OSC 受信ポート番号の許容最大値 */
-export const MAX_OSC_PORT = 65535;
+const MAX_OSC_PORT = 65535;
 
 const INVALID_PORT_ERROR =
   "OSC 受信ポートには 1〜65535 の整数を指定してください。";
@@ -61,7 +61,7 @@ const DEFAULT_STORED_OSC_CONFIG: StoredOscConfig = {
 };
 
 /** OSC 受信ホストを検証・正規化する（ループバックアドレスのみ許可） */
-export function normalizeLoopbackHost(rawHost: unknown): string | null {
+function normalizeLoopbackHost(rawHost: unknown): string | null {
   if (typeof rawHost !== "string") return null;
   const trimmed = rawHost.trim();
   if (trimmed === "127.0.0.1" || trimmed.toLowerCase() === "localhost") {

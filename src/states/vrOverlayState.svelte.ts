@@ -210,7 +210,7 @@ export function setVrPreviewVisible(visible: boolean): void {
 }
 
 /** 現在のナビ状態とミニマップ Raw RGBA を最新 1 件合流ストリーマ経由で同期する */
-export function syncVrOverlayPanelNow(
+function syncVrOverlayPanelNow(
   options: { readonly forceMiniMap?: boolean } = {},
 ): void {
   if (!IS_TAURI_BUILD || !IS_TAURI) return;
@@ -271,7 +271,7 @@ export async function toggleVrOverlayRunning(): Promise<void> {
 }
 
 /** 設定パッチを単一経路で保存・反映する（処理中の操作は捨てずにマージ保留） */
-export async function patchVrOverlayConfig(
+async function patchVrOverlayConfig(
   patch: Partial<VrOverlayConfig>,
   rerenderMiniMap: boolean = false,
 ): Promise<void> {
