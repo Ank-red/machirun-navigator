@@ -1,8 +1,5 @@
-/** クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ Store（Svelte 5 Runes クラス） */
+/** クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ状態管理（Svelte 5 Runes クラス） */
 
-import { fetchCloudMapBundle } from "@ankred/toolkit-machirun/cloud";
-import { computeGeoBoundsFromFeatures } from "@ankred/toolkit-machirun/geo";
-import { basemapToBackgroundConfig } from "@ankred/toolkit-machirun/layers";
 import type {
   GeoBounds,
   GeoPoint,
@@ -16,12 +13,15 @@ import type {
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 import type { CloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+import { fetchCloudMapBundle } from "@ankred/toolkit-machirun/cloud";
+import { computeGeoBoundsFromFeatures } from "@ankred/toolkit-machirun/geo";
+import { basemapToBackgroundConfig } from "@ankred/toolkit-machirun/layers";
 import { CLOUD_MAP_CATALOG_URL } from "../core/cloudConfig.ts";
+import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
 } from "../core/mapSearch.ts";
-import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
   createFallbackCoordinateTransform,
   DEFAULT_GEO_BOUNDS,
@@ -57,7 +57,7 @@ function formatMapLoadError(err: unknown): string {
   return "地図データを読み込めませんでした。通信状態を確認のうえ、再試行してください。";
 }
 
-/** `MapStore.loadCloudMap` のオプション */
+/** `MapState.loadCloudMap` のオプション */
 export interface LoadCloudMapOptions {
   readonly bustCache?: boolean;
   readonly preserveViewport?: boolean;
@@ -66,14 +66,14 @@ export interface LoadCloudMapOptions {
   readonly catalogUrl?: string;
 }
 
-/** `MapStore.loadCloudMap` 成功時に呼び出し元へ返す反映情報 */
+/** `MapState.loadCloudMap` 成功時に呼び出し元へ返す反映情報 */
 export interface LoadedCloudMapOutcome {
   readonly bundle: CloudMapBundle;
   readonly isReload: boolean;
 }
 
-/** 地図表示・レイヤー・境界・カメラ・道路グラフを一元管理する Store */
-class MapStore {
+/** 地図表示・レイヤー・境界・カメラ・道路グラフを一元管理する状態クラス */
+class MapState {
   loading = $state(false);
   errorMessage = $state("");
   noticeMessage = $state("");
@@ -150,7 +150,6 @@ class MapStore {
       });
       if (requestId !== this.#requestSeq) return null;
 
-      // 例外が起き得る全変換をローカル変数で完了してから状態へ一括反映する
       const baseLayers = applyInitialBasemapVisibility(bundle.layers);
       const chipApplied = applyCategoryChipLayerVisibility(
         baseLayers,
@@ -299,4 +298,5 @@ class MapStore {
   }
 }
 
-export const mapStore = new MapStore();
+/** アプリ全体で共有する地図状態シングルトン */
+export const mapState = new MapState();

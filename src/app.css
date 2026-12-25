@@ -1,6 +1,14 @@
 :root {
   --font: "Noto Sans JP Variable", "Noto Color Emoji", sans-serif;
   --font-mono: "Monaspace Neon", monospace;
+  --ank-z-base: 1;
+  --ank-z-canvas-controls: 10;
+  --ank-z-hud: 20;
+  --ank-z-floating: 30;
+  --ank-z-drawer: 40;
+  --ank-z-header: 50;
+  --ank-z-dialog: 100;
+  --ank-z-toast: 200;
 }
 
 html,

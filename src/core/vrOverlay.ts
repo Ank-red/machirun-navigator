@@ -285,6 +285,99 @@ export function defaultVrOverlayConfig(): VrOverlayConfig {
   };
 }
 
+function normalizeWatchGestureConfig(
+  wg: Partial<VrWatchGestureConfig> | undefined,
+  d: VrWatchGestureConfig,
+): VrWatchGestureConfig {
+  const minDist = clampFinite(wg?.minDistanceM, d.minDistanceM, 0.05, 2.0);
+  const maxDist = clampFinite(
+    wg?.maxDistanceM,
+    d.maxDistanceM,
+    minDist + 0.05,
+    3.0,
+  );
+  const showNormal = clampFinite(
+    wg?.showNormalAngleDeg,
+    d.showNormalAngleDeg,
+    5,
+    90,
+  );
+  const hideNormal = clampFinite(
+    wg?.hideNormalAngleDeg,
+    d.hideNormalAngleDeg,
+    showNormal,
+    120,
+  );
+  const showGaze = clampFinite(wg?.showGazeAngleDeg, d.showGazeAngleDeg, 5, 90);
+  const hideGaze = clampFinite(
+    wg?.hideGazeAngleDeg,
+    d.hideGazeAngleDeg,
+    showGaze,
+    120,
+  );
+  return {
+    enabled: typeof wg?.enabled === "boolean" ? wg.enabled : d.enabled,
+    showNormalAngleDeg: showNormal,
+    hideNormalAngleDeg: hideNormal,
+    showGazeAngleDeg: showGaze,
+    hideGazeAngleDeg: hideGaze,
+    minDistanceM: minDist,
+    maxDistanceM: maxDist,
+  };
+}
+
+function normalizeHeadLockedConfig(
+  hl: Partial<VrHeadLockedConfig> | undefined,
+  d: VrHeadLockedConfig,
+): VrHeadLockedConfig {
+  return {
+    side: hl?.side === "left" ? "left" : "right",
+    infoPosition:
+      hl?.infoPosition === "above" ||
+      hl?.infoPosition === "below" ||
+      hl?.infoPosition === "hidden" ||
+      hl?.infoPosition === "oppositeSide"
+        ? hl.infoPosition
+        : d.infoPosition,
+    horizontalAngleDeg: clampFinite(
+      hl?.horizontalAngleDeg,
+      d.horizontalAngleDeg,
+      0,
+      60,
+    ),
+    verticalAngleDeg: clampFinite(
+      hl?.verticalAngleDeg,
+      d.verticalAngleDeg,
+      -45,
+      45,
+    ),
+    distanceM: clampFinite(hl?.distanceM, d.distanceM, 0.3, 3.0),
+    buttonsWidthM: clampFinite(hl?.buttonsWidthM, d.buttonsWidthM, 0.05, 1.0),
+    infoWidthM: clampFinite(hl?.infoWidthM, d.infoWidthM, 0.05, 1.0),
+    idleAlpha: clampFinite(hl?.idleAlpha, d.idleAlpha, 0.1, 1.0),
+    infoAlpha: clampFinite(hl?.infoAlpha, d.infoAlpha, 0.1, 1.0),
+    pointerHand:
+      hl?.pointerHand === "left" || hl?.pointerHand === "right"
+        ? hl.pointerHand
+        : "either",
+    rayMaxDistanceM: clampFinite(
+      hl?.rayMaxDistanceM,
+      d.rayMaxDistanceM,
+      0.3,
+      3.0,
+    ),
+  };
+}
+
+function normalizeExtraExternalKeys(rawKeys: unknown): string[] {
+  if (!Array.isArray(rawKeys)) return [];
+  return rawKeys
+    .filter((k): k is string => typeof k === "string")
+    .map((k) => k.trim())
+    .filter((k) => k.length > 0 && k.length <= MAX_EXTERNAL_KEY_LEN)
+    .slice(0, MAX_EXTRA_EXTERNAL_KEYS);
+}
+
 /**
  * 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す
  */
@@ -295,61 +388,13 @@ export function normalizeVrOverlayConfig(
   if (!raw || typeof raw !== "object") return d;
 
   const co = raw.customOffset;
-  const wg = raw.watchGesture;
   const tc = raw.touch;
-  const hl = raw.headLocked;
-
-  const minDist = clampFinite(
-    wg?.minDistanceM,
-    d.watchGesture.minDistanceM,
-    0.05,
-    2.0,
-  );
-  const maxDist = clampFinite(
-    wg?.maxDistanceM,
-    d.watchGesture.maxDistanceM,
-    minDist + 0.05,
-    3.0,
-  );
-  const showNormal = clampFinite(
-    wg?.showNormalAngleDeg,
-    d.watchGesture.showNormalAngleDeg,
-    5,
-    90,
-  );
-  const hideNormal = clampFinite(
-    wg?.hideNormalAngleDeg,
-    d.watchGesture.hideNormalAngleDeg,
-    showNormal,
-    120,
-  );
-  const showGaze = clampFinite(
-    wg?.showGazeAngleDeg,
-    d.watchGesture.showGazeAngleDeg,
-    5,
-    90,
-  );
-  const hideGaze = clampFinite(
-    wg?.hideGazeAngleDeg,
-    d.watchGesture.hideGazeAngleDeg,
-    showGaze,
-    120,
-  );
-
   const offsetRaw = tc?.pointerOffsetM;
   const pointerOffsetM: [number, number, number] = [
     clampFinite(offsetRaw?.[0], d.touch.pointerOffsetM[0], -0.5, 0.5),
     clampFinite(offsetRaw?.[1], d.touch.pointerOffsetM[1], -0.5, 0.5),
     clampFinite(offsetRaw?.[2], d.touch.pointerOffsetM[2], -0.5, 0.5),
   ];
-
-  const extraExternalKeys = Array.isArray(raw.extraExternalKeys)
-    ? raw.extraExternalKeys
-        .filter((k): k is string => typeof k === "string")
-        .map((k) => k.trim())
-        .filter((k) => k.length > 0 && k.length <= MAX_EXTERNAL_KEY_LEN)
-        .slice(0, MAX_EXTRA_EXTERNAL_KEYS)
-    : [];
 
   return {
     widthM: clampFinite(raw.widthM, d.widthM, 0.03, 1.0),
@@ -368,16 +413,7 @@ export function normalizeVrOverlayConfig(
       yawDeg: clampFinite(co?.yawDeg, d.customOffset.yawDeg, -180, 180),
       rollDeg: clampFinite(co?.rollDeg, d.customOffset.rollDeg, -180, 180),
     },
-    watchGesture: {
-      enabled:
-        typeof wg?.enabled === "boolean" ? wg.enabled : d.watchGesture.enabled,
-      showNormalAngleDeg: showNormal,
-      hideNormalAngleDeg: hideNormal,
-      showGazeAngleDeg: showGaze,
-      hideGazeAngleDeg: hideGaze,
-      minDistanceM: minDist,
-      maxDistanceM: maxDist,
-    },
+    watchGesture: normalizeWatchGestureConfig(raw.watchGesture, d.watchGesture),
     touch: {
       rayMaxDistanceM: clampFinite(
         tc?.rayMaxDistanceM,
@@ -394,7 +430,7 @@ export function normalizeVrOverlayConfig(
       ),
       pointerOffsetM,
     },
-    extraExternalKeys,
+    extraExternalKeys: normalizeExtraExternalKeys(raw.extraExternalKeys),
     autoEvadeExternal:
       typeof raw.autoEvadeExternal === "boolean"
         ? raw.autoEvadeExternal
@@ -410,53 +446,7 @@ export function normalizeVrOverlayConfig(
         ? raw.diagnosticsEnabled
         : d.diagnosticsEnabled,
     placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
-    headLocked: {
-      side: hl?.side === "left" ? "left" : "right",
-      infoPosition:
-        hl?.infoPosition === "above" ||
-        hl?.infoPosition === "below" ||
-        hl?.infoPosition === "hidden" ||
-        hl?.infoPosition === "oppositeSide"
-          ? hl.infoPosition
-          : d.headLocked.infoPosition,
-      horizontalAngleDeg: clampFinite(
-        hl?.horizontalAngleDeg,
-        d.headLocked.horizontalAngleDeg,
-        0,
-        60,
-      ),
-      verticalAngleDeg: clampFinite(
-        hl?.verticalAngleDeg,
-        d.headLocked.verticalAngleDeg,
-        -45,
-        45,
-      ),
-      distanceM: clampFinite(hl?.distanceM, d.headLocked.distanceM, 0.3, 3.0),
-      buttonsWidthM: clampFinite(
-        hl?.buttonsWidthM,
-        d.headLocked.buttonsWidthM,
-        0.05,
-        1.0,
-      ),
-      infoWidthM: clampFinite(
-        hl?.infoWidthM,
-        d.headLocked.infoWidthM,
-        0.05,
-        1.0,
-      ),
-      idleAlpha: clampFinite(hl?.idleAlpha, d.headLocked.idleAlpha, 0.1, 1.0),
-      infoAlpha: clampFinite(hl?.infoAlpha, d.headLocked.infoAlpha, 0.1, 1.0),
-      pointerHand:
-        hl?.pointerHand === "left" || hl?.pointerHand === "right"
-          ? hl.pointerHand
-          : "either",
-      rayMaxDistanceM: clampFinite(
-        hl?.rayMaxDistanceM,
-        d.headLocked.rayMaxDistanceM,
-        0.3,
-        3.0,
-      ),
-    },
+    headLocked: normalizeHeadLockedConfig(raw.headLocked, d.headLocked),
     maxUploadHz:
       typeof raw.maxUploadHz === "number" &&
       Number.isFinite(raw.maxUploadHz) &&
@@ -499,13 +489,15 @@ export function buildNavigatorVrPanelState(
     ? (plan.steps[progress?.nextStepIndex ?? 0] ?? plan.steps[0] ?? null)
     : null;
 
-  const nextInstruction = buildNextTurnLabel(
+  const nextInstruction = buildNextTurnLabel({
     plan,
     progress,
-    nextStep?.instruction ?? null,
-    progress ? progress.distanceToNextStepM : (nextStep?.distanceM ?? null),
-    input.oscListening,
-  );
+    instruction: nextStep?.instruction ?? null,
+    distanceToStepM: progress
+      ? progress.distanceToNextStepM
+      : (nextStep?.distanceM ?? null),
+    oscListening: input.oscListening,
+  });
 
   const transitLine = nextStep?.transitLineName?.trim();
   const destinationLabel = transitLine
@@ -694,13 +686,14 @@ export async function listenVrOverlayConfigChanged(
   });
 }
 
-function buildNextTurnLabel(
-  plan: RoutePlan | null,
-  progress: RouteProgress | null,
-  instruction: string | null,
-  distanceToStepM: number | null,
-  oscListening: boolean,
-): string {
+function buildNextTurnLabel(params: {
+  plan: RoutePlan | null;
+  progress: RouteProgress | null;
+  instruction: string | null;
+  distanceToStepM: number | null;
+  oscListening: boolean;
+}): string {
+  const { plan, progress, instruction, distanceToStepM, oscListening } = params;
   if (!plan) {
     return oscListening ? "現在地マップ" : "VRChat 位置待機中";
   }

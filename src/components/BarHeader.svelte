@@ -6,7 +6,7 @@
     applyDesktopUpdate,
     desktopState,
   } from "../states/desktopState.svelte.ts";
-  import { uiStore } from "../states/uiStore.svelte.ts";
+  import { uiState } from "../states/uiState.svelte.ts";
   import BrandWordmark from "./BrandWordmark.svelte";
 </script>
 
@@ -57,11 +57,11 @@
     <button
       type="button"
       class="circle transparent small theme-btn"
-      aria-label={`テーマ切替（現在: ${uiStore.themeLabel}）`}
-      title={`テーマ: ${uiStore.themeLabel}`}
-      onclick={() => uiStore.cycleTheme()}
+      aria-label={`テーマ切替（現在: ${uiState.themeLabel}）`}
+      title={`テーマ: ${uiState.themeLabel}`}
+      onclick={() => uiState.cycleTheme()}
     >
-      <i>{uiStore.themeIcon}</i>
+      <i>{uiState.themeIcon}</i>
     </button>
   </div>
 </header>
@@ -69,7 +69,7 @@
 <style>
   .app-header {
     position: relative;
-    z-index: 20;
+    z-index: var(--ank-z-header, 50);
     flex-shrink: 0;
     padding-inline: 0.75rem;
     border-block-end: 1px solid var(--outline-variant);

@@ -9,9 +9,9 @@ import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import { IS_TAURI } from "./core/platform.ts";
-import { uiStore } from "./states/uiStore.svelte.ts";
+import { uiState } from "./states/uiState.svelte.ts";
 
-uiStore.initTheme();
+uiState.initTheme();
 
 if (
   !(typeof __IS_TAURI_BUILD__ === "boolean" && __IS_TAURI_BUILD__) &&

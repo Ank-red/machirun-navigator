@@ -1,9 +1,7 @@
 /** 単一 DOM ナビゲーションタブおよび共通設定ダイアログのカテゴリ定義モジュール */
 
-import {
-  buildAboutChangelogReleases,
-  type RawChangelogRelease,
-} from "@ankred/toolkit-ui/changelog";
+import type { RawChangelogRelease } from "@ankred/toolkit-ui/changelog";
+import { buildAboutChangelogReleases } from "@ankred/toolkit-ui/changelog";
 import type {
   SettingsCategoryItem,
   SettingsChangelogRelease,

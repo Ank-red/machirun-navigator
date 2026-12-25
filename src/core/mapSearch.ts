@@ -270,23 +270,38 @@ export function applyCategoryChipLayerVisibility(
   });
 }
 
+/** 横断検索実行時の距離基準点および件数上限オプション */
+export interface NavigatorPlaceSearchOptions {
+  readonly referencePoint?: GeoPosition;
+  readonly limit?: number;
+}
+
+function isPlaceSearchOptions(
+  val: GeoPosition | NavigatorPlaceSearchOptions | undefined,
+): val is NavigatorPlaceSearchOptions {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    !("lon" in val) &&
+    !("lat" in val)
+  );
+}
+
 /**
  * 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する
- *
- * @param layers 検索対象レイヤー一覧
- * @param query 入力検索文字列
- * @param activeChipId アクティブなカテゴリチップ ID（省略可）
- * @param referencePoint 距離順ソートの基準地理座標（省略可）
- * @param limit 返却件数上限（既定 `DEFAULT_SEARCH_RESULT_LIMIT`）
- * @returns スコア・距離順の検索結果配列
  */
 export function runNavigatorPlaceSearch(
   layers: readonly MapLayerSource[],
   query: string,
   activeChipId: SearchCategoryChipId | null,
-  referencePoint?: GeoPosition,
-  limit: number = DEFAULT_SEARCH_RESULT_LIMIT,
+  referenceOrOptions?: GeoPosition | NavigatorPlaceSearchOptions,
 ): MapSearchResult[] {
+  const referencePoint = isPlaceSearchOptions(referenceOrOptions)
+    ? referenceOrOptions.referencePoint
+    : referenceOrOptions;
+  const limit = isPlaceSearchOptions(referenceOrOptions)
+    ? (referenceOrOptions.limit ?? DEFAULT_SEARCH_RESULT_LIMIT)
+    : DEFAULT_SEARCH_RESULT_LIMIT;
   const trimmed = query.trim();
   const spec = activeChipId ? SEARCH_CATEGORY_SPECS[activeChipId] : null;
   if (trimmed.length === 0 && !spec) {

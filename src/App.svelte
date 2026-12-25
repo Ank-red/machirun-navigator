@@ -7,9 +7,9 @@
   import { resolveGlobalShortcutAction } from "./core/keyboardShortcuts.ts";
   import { IS_TAURI } from "./core/platform.ts";
   import { initializeDesktopServices } from "./states/desktopState.svelte.ts";
-  import { loadNavigatorMap } from "./states/routeStore.svelte.ts";
-  import { searchStore } from "./states/searchStore.svelte.ts";
-  import { uiStore } from "./states/uiStore.svelte.ts";
+  import { loadNavigatorMap } from "./states/routeState.svelte.ts";
+  import { searchState } from "./states/searchState.svelte.ts";
+  import { uiState } from "./states/uiState.svelte.ts";
   import { initializeVrOverlay } from "./states/vrOverlayState.svelte.ts";
   import AppSettingsDialog from "./views/AppSettingsDialog.svelte";
   import MapView from "./views/Map.svelte";
@@ -23,10 +23,10 @@
   function handleWindowKeydown(event: KeyboardEvent): void {
     const searchInput = getPlaceSearchInput();
     const action = resolveGlobalShortcutAction(event, {
-      settingsOpen: uiStore.settingsOpen,
-      selectedHitOpen: searchStore.selectedHit !== null,
-      drawerOpen: uiStore.drawerOpen,
-      searchActive: searchStore.isActive,
+      settingsOpen: uiState.settingsOpen,
+      selectedHitOpen: searchState.selectedHit !== null,
+      drawerOpen: uiState.drawerOpen,
+      searchActive: searchState.isActive,
       searchInputFocused:
         searchInput !== null && document.activeElement === searchInput,
     });
@@ -34,23 +34,23 @@
     event.preventDefault();
     switch (action.type) {
       case "toggle-settings":
-        if (uiStore.settingsOpen) uiStore.closeSettingsDialog();
-        else uiStore.openSettingsDialog("map");
+        if (uiState.settingsOpen) uiState.closeSettingsDialog();
+        else uiState.openSettingsDialog("map");
         break;
       case "focus-search":
         searchInput?.focus();
         break;
       case "close-settings":
-        uiStore.closeSettingsDialog();
+        uiState.closeSettingsDialog();
         break;
       case "close-detail":
-        searchStore.selectedHit = null;
+        searchState.selectedHit = null;
         break;
       case "close-drawer":
-        uiStore.drawerOpen = false;
+        uiState.drawerOpen = false;
         break;
       case "clear-search":
-        searchStore.clear();
+        searchState.clear();
         break;
       case "blur-search":
         searchInput?.blur();
@@ -61,7 +61,7 @@
   onMount(() => {
     window.addEventListener("keydown", handleWindowKeydown);
     void loadNavigatorMap({
-      activeCategoryChipId: searchStore.activeChipId,
+      activeCategoryChipId: searchState.activeChipId,
     });
 
     if (IS_TAURI) {

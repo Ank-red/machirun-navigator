@@ -7,14 +7,14 @@ import {
   ThemeController,
 } from "@ankred/toolkit-ui/theme";
 import { IS_TAURI } from "../core/platform.ts";
-import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
 import type {
   SettingsCategoryId,
   WorkspaceTabId,
 } from "../core/settingsCategories.ts";
+import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
 
 /** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
-const DEFAULT_THEME_COLOR = "#0078b2";
+const NAVIGATOR_THEME_COLOR = "#0078b2";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
@@ -27,8 +27,8 @@ export type NavigatorThemeMode = typeof themeController.mode;
 /** システム設定解決後の実適用テーマ（`light` / `dark`） */
 export type NavigatorThemeResolved = typeof themeController.resolved;
 
-/** UI レイアウト・設定ダイアログ・テーマのリアクティブ Store */
-class UiStore {
+/** UI レイアウト・設定ダイアログ・テーマのリアクティブ状態クラス */
+class UiState {
   activeTab = $state<WorkspaceTabId>("explore");
   drawerOpen = $state(false);
   settingsOpen = $state(false);
@@ -42,11 +42,11 @@ class UiStore {
   /** テーマを復元し、システム配色変更へ追従する */
   initTheme(): void {
     const mode = themeController.restore();
-    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
     this.themeMode = mode;
     this.themeResolved = themeController.resolved;
     themeController.observeSystemTheme((nextMode, nextResolved) => {
-      applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+      applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
       this.themeMode = nextMode;
       this.themeResolved = nextResolved;
     });
@@ -55,7 +55,7 @@ class UiStore {
   /** テーマモードを循環切替する */
   cycleTheme(): void {
     const next = themeController.cycle();
-    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
     this.themeMode = next.mode;
     this.themeResolved = next.resolved;
   }
@@ -63,7 +63,7 @@ class UiStore {
   /** テーマモードを明示指定して切り替える */
   setThemeMode(mode: NavigatorThemeMode): void {
     themeController.setMode(mode);
-    applyBeerCssThemeColor(DEFAULT_THEME_COLOR);
+    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
     this.themeMode = themeController.mode;
     this.themeResolved = themeController.resolved;
   }
@@ -100,4 +100,5 @@ class UiStore {
   }
 }
 
-export const uiStore = new UiStore();
+/** アプリ全体で共有する UI 状態シングルトン */
+export const uiState = new UiState();

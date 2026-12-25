@@ -230,7 +230,7 @@ describe("fetchCloudMapBundle bustCache contract", () => {
     calls: Array<{ url: string; cache: RequestCache | undefined }>,
   ): typeof fetch {
     return (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+      const url = input instanceof Request ? input.url : input.toString();
       calls.push({ url, cache: init?.cache });
       const base = url.split("?")[0];
       if (base === catalogUrl) {

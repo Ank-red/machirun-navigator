@@ -2,7 +2,7 @@
 <script lang="ts">
   import { IS_TAURI } from "../core/platform.ts";
   import { buildNavigationItems } from "../core/settingsCategories.ts";
-  import { uiStore } from "../states/uiStore.svelte.ts";
+  import { uiState } from "../states/uiState.svelte.ts";
 
   const items = buildNavigationItems(IS_TAURI);
 </script>
@@ -11,16 +11,16 @@
   {#each items as item (item.id)}
     {@const isActive =
       item.kind === "dialog"
-        ? uiStore.settingsOpen
-        : uiStore.activeTab === item.id &&
-          (item.id === "explore" ? !uiStore.drawerOpen : uiStore.drawerOpen)}
+        ? uiState.settingsOpen
+        : uiState.activeTab === item.id &&
+          (item.id === "explore" ? !uiState.drawerOpen : uiState.drawerOpen)}
     <button
       type="button"
       class={["transparent nav-item", isActive && "is-active"]}
       aria-current={item.kind === "tab" && isActive ? "page" : undefined}
       aria-haspopup={item.kind === "dialog" ? "dialog" : undefined}
       aria-expanded={item.kind === "dialog"
-        ? uiStore.settingsOpen
+        ? uiState.settingsOpen
         : item.id !== "explore"
           ? isActive
           : undefined}
@@ -31,9 +31,9 @@
       data-nav-id={item.id}
       onclick={() => {
         if (item.kind === "dialog") {
-          uiStore.openSettingsDialog("map");
+          uiState.openSettingsDialog("map");
         } else if (item.id !== "settings") {
-          uiStore.selectWorkspaceTab(item.id);
+          uiState.selectWorkspaceTab(item.id);
         }
       }}
     >
@@ -55,7 +55,7 @@
     padding: 0.3rem 0.75rem;
     margin: 0;
     border-block-end: 1px solid var(--outline-variant);
-    z-index: 18;
+    z-index: var(--ank-z-drawer, 40);
     min-inline-size: 0;
     overflow-x: auto;
   }

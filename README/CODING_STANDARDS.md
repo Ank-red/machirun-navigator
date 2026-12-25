@@ -2,10 +2,10 @@
 
 ## 適用する共通規約
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 全プロジェクト共通規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
-- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
-- Rust / Tauri v2 規約: `../ankred-handler-one/standards/stack-rust-tauri.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 全プロジェクト共通規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
+- Svelte 5 / TypeScript / BeerCSS 規約: `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
+- Rust / Tauri v2 規約: `../ankred-handler-one/README/rust-tauri.md`（ローカル並列配置時のみ参照）
 
 ## TypeScript / Svelte 5（固有ルール）
 

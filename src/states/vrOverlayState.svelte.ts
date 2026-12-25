@@ -45,8 +45,8 @@ import type {
   VrOverlayStatus,
 } from "../core/vrOverlay.ts";
 import { desktopState } from "./desktopState.svelte.ts";
-import { mapStore } from "./mapStore.svelte.ts";
-import { routeStore } from "./routeStore.svelte.ts";
+import { mapState } from "./mapState.svelte.ts";
+import { routeState } from "./routeState.svelte.ts";
 
 const VR_CONFIG_STORAGE_KEY = "machirun_navigator_vr_overlay_config";
 
@@ -159,18 +159,18 @@ export function initializeVrOverlay(): () => void {
 
   const stopReactiveSync = $effect.root(() => {
     $effect(() => {
-      // 全関連 Store を直接読み取って追跡漏れ（routeStore.endpoints 等）を防ぐ
-      void mapStore.layers;
-      void mapStore.center;
-      void mapStore.coordinateTransform;
-      void mapStore.orientationMode;
-      void routeStore.endpoints;
-      void routeStore.plan;
-      void routeStore.progress;
-      void routeStore.goalId;
-      void routeStore.destinationLabel;
-      void routeStore.travelMode;
-      void routeStore.currentPosition;
+      // 全関連 Store を直接読み取って追跡漏れ（routeState.endpoints 等）を防ぐ
+      void mapState.layers;
+      void mapState.center;
+      void mapState.coordinateTransform;
+      void mapState.orientationMode;
+      void routeState.endpoints;
+      void routeState.plan;
+      void routeState.progress;
+      void routeState.goalId;
+      void routeState.destinationLabel;
+      void routeState.travelMode;
+      void routeState.currentPosition;
       void desktopState.oscListening;
       void vrOverlayState.config.placement;
       void vrOverlayState.status.running;
@@ -222,14 +222,14 @@ function syncVrOverlayPanelNow(
     : null;
 
   const panel = buildNavigatorVrPanelState({
-    routePlan: routeStore.plan,
-    routeProgress: routeStore.progress,
-    destinationLabel: routeStore.destinationLabel,
-    travelMode: routeStore.travelMode,
-    orientationMode: mapStore.orientationMode,
-    currentPosition: routeStore.currentPosition,
+    routePlan: routeState.plan,
+    routeProgress: routeState.progress,
+    destinationLabel: routeState.destinationLabel,
+    travelMode: routeState.travelMode,
+    orientationMode: mapState.orientationMode,
+    currentPosition: routeState.currentPosition,
     oscListening: desktopState.oscListening,
-    canReroute: Boolean(routeStore.goalId),
+    canReroute: Boolean(routeState.goalId),
   });
 
   const serialized = JSON.stringify(panel);
@@ -279,14 +279,14 @@ async function patchVrOverlayConfig(
   if (vrOverlayState.isBusy) {
     pendingConfigPatch = {
       patch: {
-        ...(pendingConfigPatch?.patch ?? {}),
+        ...pendingConfigPatch?.patch,
         ...patch,
         ...(patch.headLocked || pendingConfigPatch?.patch.headLocked
           ? {
               headLocked: {
                 ...vrOverlayState.config.headLocked,
-                ...(pendingConfigPatch?.patch.headLocked ?? {}),
-                ...(patch.headLocked ?? {}),
+                ...pendingConfigPatch?.patch.headLocked,
+                ...patch.headLocked,
               },
             }
           : {}),
@@ -426,21 +426,21 @@ function renderMiniMapRawIfNeeded(
   placement: PanelPlacement,
   forceMiniMap: boolean,
 ): Uint8Array | null {
-  const layers = mapStore.layers;
+  const layers = mapState.layers;
   if (layers.length === 0) {
     miniMapScheduler.reset();
     return null;
   }
 
-  const transform = mapStore.coordinateTransform;
-  const routePlan = routeStore.plan;
-  const routeProgress = routeStore.progress;
-  const currentPosition = routeStore.currentPosition;
+  const transform = mapState.coordinateTransform;
+  const routePlan = routeState.plan;
+  const routeProgress = routeState.progress;
+  const currentPosition = routeState.currentPosition;
   const size = resolveVrMiniMapSize(
     placement,
     vrOverlayState.status.peers.length,
   );
-  const orientationMode = mapStore.orientationMode;
+  const orientationMode = mapState.orientationMode;
 
   return miniMapScheduler.renderPackedFrameIfNeeded(
     {
@@ -452,12 +452,12 @@ function renderMiniMapRawIfNeeded(
       routePlan,
       routeProgress,
       currentPosition,
-      mapCenter: mapStore.center,
+      mapCenter: mapState.center,
     },
     () => {
       const centerWorld = currentPosition
         ? { x: currentPosition.x, y: currentPosition.y, z: currentPosition.z }
-        : geoToWorld(mapStore.center, transform);
+        : geoToWorld(mapState.center, transform);
       const viewport = computeAutoZoomMiniMapViewport({
         position: {
           x: centerWorld.x,
@@ -473,7 +473,7 @@ function renderMiniMapRawIfNeeded(
         coordinateTransform: transform,
         routePlan,
         routeProgress,
-        roadGraph: mapStore.roadGraph,
+        roadGraph: mapState.roadGraph,
         previousZoom: lastMiniMapZoom,
         headingUp: orientationMode === "heading-up",
       });

@@ -9,26 +9,26 @@
   } from "@ankred/toolkit-machirun/svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import { CURRENT_POSITION_ENDPOINT_ID } from "../core/routingAdapter.ts";
-  import { mapStore } from "../states/mapStore.svelte.ts";
-  import { loadNavigatorMap, routeStore } from "../states/routeStore.svelte.ts";
-  import { searchStore } from "../states/searchStore.svelte.ts";
-  import { uiStore } from "../states/uiStore.svelte.ts";
+  import { mapState } from "../states/mapState.svelte.ts";
+  import { loadNavigatorMap, routeState } from "../states/routeState.svelte.ts";
+  import { searchState } from "../states/searchState.svelte.ts";
+  import { uiState } from "../states/uiState.svelte.ts";
   import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
   import MapNavHudBanner from "./MapNavHudBanner.svelte";
   import MapSearchPanel from "./MapSearchPanel.svelte";
 
   type MapCanvasHandle = {
     readonly fitToBounds: (
-      bounds: typeof mapStore.maxBounds,
+      bounds: typeof mapState.maxBounds,
       paddingPx?: number,
     ) => void;
   };
 
   let mapCanvasRef = $state<MapCanvasHandle | undefined>(undefined);
 
-  const hasCurrentPosition = $derived(routeStore.currentPosition !== null);
+  const hasCurrentPosition = $derived(routeState.currentPosition !== null);
   const activeDrawerTitle = $derived.by(() => {
-    switch (uiStore.activeTab) {
+    switch (uiState.activeTab) {
       case "route":
         return "経路案内";
       case "layers":
@@ -43,10 +43,10 @@
   // 初回ロード完了時のみ fitToBounds を 1 回だけ適用し、更新ボタン押下時は視点を保持する
   $effect(() => {
     const canvas = mapCanvasRef;
-    void mapStore.layers;
+    void mapState.layers;
     if (!canvas) return;
     untrack(() => {
-      const pendingBounds = mapStore.consumeInitialFitBounds();
+      const pendingBounds = mapState.consumeInitialFitBounds();
       if (pendingBounds) {
         canvas.fitToBounds(pendingBounds, 28);
       }
@@ -57,7 +57,7 @@
     void loadNavigatorMap({
       bustCache: true,
       preserveViewport: true,
-      activeCategoryChipId: searchStore.activeChipId,
+      activeCategoryChipId: searchState.activeChipId,
     });
   }
 </script>
@@ -65,49 +65,49 @@
 <section class="map-stage surface-container-low">
   <MapCanvas
     bind:this={mapCanvasRef}
-    layers={mapStore.layers}
-    background={mapStore.background}
-    basemaps={mapStore.basemaps}
-    activeBasemapId={mapStore.activeBasemapId}
-    onBasemapChange={(id) => mapStore.setActiveBasemapId(id)}
+    layers={mapState.layers}
+    background={mapState.background}
+    basemaps={mapState.basemaps}
+    activeBasemapId={mapState.activeBasemapId}
+    onBasemapChange={(id) => mapState.setActiveBasemapId(id)}
     showBasemapSwitcher={true}
-    coordinateTransform={mapStore.coordinateTransform}
-    bind:center={mapStore.center}
-    bind:zoom={mapStore.zoom}
-    bind:bearingDeg={mapStore.bearingDeg}
-    bind:orientationMode={mapStore.orientationMode}
-    bind:followPosition={mapStore.followPosition}
-    maxBounds={mapStore.maxBounds}
-    selectedFeature={searchStore.selectedHit?.feature ?? null}
-    highlightedFeatures={searchStore.highlighted}
+    coordinateTransform={mapState.coordinateTransform}
+    bind:center={mapState.center}
+    bind:zoom={mapState.zoom}
+    bind:bearingDeg={mapState.bearingDeg}
+    bind:orientationMode={mapState.orientationMode}
+    bind:followPosition={mapState.followPosition}
+    maxBounds={mapState.maxBounds}
+    selectedFeature={searchState.selectedHit?.feature ?? null}
+    highlightedFeatures={searchState.highlighted}
     allowHiddenPoiSelect={true}
     showNavigationControls={true}
-    routePlan={routeStore.plan}
-    position={routeStore.currentPosition}
-    onSelectFeature={(hit) => (searchStore.selectedHit = hit)}
+    routePlan={routeState.plan}
+    position={routeState.currentPosition}
+    onSelectFeature={(hit) => (searchState.selectedHit = hit)}
     ariaLabel="町林市インタラクティブ地図"
   />
 
   <div class="map-overlay-top">
     <div class="search-column">
       <MapSearchPanel
-        bind:query={searchStore.query}
-        activeChipId={searchStore.activeChipId}
-        results={searchStore.results}
-        onToggleChip={(chipId) => searchStore.toggleCategoryChip(chipId)}
-        onClearSearch={() => searchStore.clear()}
-        onSelectResult={(result) => searchStore.focusResult(result)}
+        bind:query={searchState.query}
+        activeChipId={searchState.activeChipId}
+        results={searchState.results}
+        onToggleChip={(chipId) => searchState.toggleCategoryChip(chipId)}
+        onClearSearch={() => searchState.clear()}
+        onSelectResult={(result) => searchState.focusResult(result)}
       />
 
-      {#if mapStore.errorMessage}
+      {#if mapState.errorMessage}
         <div
           class="error-container padding round small-text elevate overlay-banner"
         >
-          <span>{mapStore.errorMessage}</span>
+          <span>{mapState.errorMessage}</span>
           <button
             type="button"
             class="small border"
-            disabled={mapStore.loading}
+            disabled={mapState.loading}
             onclick={reloadLatestMap}
           >
             <i>refresh</i>
@@ -116,23 +116,23 @@
         </div>
       {/if}
 
-      {#if mapStore.noticeMessage}
+      {#if mapState.noticeMessage}
         <div
           class="surface-container-high padding round small-text elevate overlay-banner"
         >
-          <span>{mapStore.noticeMessage}</span>
+          <span>{mapState.noticeMessage}</span>
           <button
             type="button"
             class="circle transparent tiny"
             aria-label="通知を閉じる"
-            onclick={() => (mapStore.noticeMessage = "")}
+            onclick={() => (mapState.noticeMessage = "")}
           >
             <i>close</i>
           </button>
         </div>
       {/if}
 
-      {#if uiStore.drawerOpen && uiStore.activeTab !== "explore"}
+      {#if uiState.drawerOpen && uiState.activeTab !== "explore"}
         <aside
           class="floating-drawer surface-container-high elevate"
           aria-label={activeDrawerTitle}
@@ -143,48 +143,48 @@
               type="button"
               class="circle transparent small"
               aria-label="パネルを閉じる"
-              onclick={() => (uiStore.drawerOpen = false)}
+              onclick={() => (uiState.drawerOpen = false)}
             >
               <i>close</i>
             </button>
           </header>
 
           <div class="drawer-body">
-            {#if uiStore.activeTab === "route"}
+            {#if uiState.activeTab === "route"}
               <MapRoutePanel
-                nodes={routeStore.endpoints}
-                bind:startId={routeStore.startId}
-                bind:goalId={routeStore.goalId}
-                travelMode={routeStore.travelMode}
+                nodes={routeState.endpoints}
+                bind:startId={routeState.startId}
+                bind:goalId={routeState.goalId}
+                travelMode={routeState.travelMode}
                 {hasCurrentPosition}
                 currentPositionId={CURRENT_POSITION_ENDPOINT_ID}
-                routePlan={routeStore.plan}
-                progress={routeStore.progress}
-                onFindRoute={(start, goal) => routeStore.search(start, goal)}
-                onClearRoute={() => routeStore.clear()}
-                onSelectStep={(step) => routeStore.focusStep(step)}
-                onChangeTravelMode={(mode) => routeStore.setTravelMode(mode)}
+                routePlan={routeState.plan}
+                progress={routeState.progress}
+                onFindRoute={(start, goal) => routeState.search(start, goal)}
+                onClearRoute={() => routeState.clear()}
+                onSelectStep={(step) => routeState.focusStep(step)}
+                onChangeTravelMode={(mode) => routeState.setTravelMode(mode)}
               />
               <p class="small-text muted no-margin">
                 地図上の建物・施設・駅・バス停を選んで出発地・目的地に設定できます。
               </p>
-            {:else if uiStore.activeTab === "layers"}
-              {#if mapStore.basemaps.length > 0}
+            {:else if uiState.activeTab === "layers"}
+              {#if mapState.basemaps.length > 0}
                 <div class="basemap-section">
                   <div class="small-text muted">背景地図</div>
                   <div class="basemap-chips" role="group" aria-label="背景地図">
-                    {#each mapStore.basemaps as entry (entry.id)}
+                    {#each mapState.basemaps as entry (entry.id)}
                       <button
                         type="button"
                         class={[
                           "chip small no-margin",
-                          mapStore.activeBasemapId === entry.id
+                          mapState.activeBasemapId === entry.id
                             ? "primary"
                             : "border",
                         ]}
-                        aria-pressed={mapStore.activeBasemapId === entry.id}
+                        aria-pressed={mapState.activeBasemapId === entry.id}
                         title={entry.attribution ?? entry.label}
-                        onclick={() => mapStore.setActiveBasemapId(entry.id)}
+                        onclick={() => mapState.setActiveBasemapId(entry.id)}
                       >
                         {entry.label}
                       </button>
@@ -193,12 +193,12 @@
                 </div>
               {/if}
               <MapLayerPanel
-                layers={mapStore.layers}
-                background={mapStore.background}
+                layers={mapState.layers}
+                background={mapState.background}
                 onToggleLayer={(id, visible) =>
-                  mapStore.setLayerVisible(id, visible)}
+                  mapState.setLayerVisible(id, visible)}
               />
-            {:else if uiStore.activeTab === "desktop" && IS_TAURI}
+            {:else if uiState.activeTab === "desktop" && IS_TAURI}
               <DesktopSettingsCard section="all" />
             {/if}
           </div>
@@ -213,7 +213,7 @@
           class="small surface-container-high elevate action-btn"
           aria-label="最新の地図に更新"
           title="最新の地図に更新（現在の視点を保持）"
-          disabled={mapStore.loading}
+          disabled={mapState.loading}
           onclick={reloadLatestMap}
         >
           <i>refresh</i>
@@ -224,49 +224,49 @@
           class="small surface-container-high elevate action-btn"
           aria-label="全体を表示"
           title="全体を表示"
-          onclick={() => mapStore.fitAllVisibleLayers()}
+          onclick={() => mapState.fitAllVisibleLayers()}
         >
           <i>fit_screen</i>
           <span class="l">全体を表示</span>
         </button>
       </div>
 
-      {#if routeStore.plan}
+      {#if routeState.plan}
         <MapNavHudBanner
-          routePlan={routeStore.plan}
-          progress={routeStore.progress}
-          travelMode={routeStore.travelMode}
-          orientationMode={mapStore.orientationMode}
-          rerouteNotice={routeStore.rerouteNotice}
+          routePlan={routeState.plan}
+          progress={routeState.progress}
+          travelMode={routeState.travelMode}
+          orientationMode={mapState.orientationMode}
+          rerouteNotice={routeState.rerouteNotice}
           onToggleOrientation={() =>
-            mapStore.toggleOrientationMode(routeStore.currentPosition)}
-          onStopRoute={() => routeStore.clear()}
+            mapState.toggleOrientationMode(routeState.currentPosition)}
+          onStopRoute={() => routeState.clear()}
         />
       {/if}
     </div>
   </div>
 
-  {#if searchStore.selectedHit}
+  {#if searchState.selectedHit}
     <div class="detail-overlay">
       <MapFeatureSheet
-        hit={searchStore.selectedHit}
+        hit={searchState.selectedHit}
         showTechnicalMeta={false}
-        onClose={() => (searchStore.selectedHit = null)}
+        onClose={() => (searchState.selectedHit = null)}
         onSetRouteStart={(hit) => {
-          routeStore.assignFromHit(hit, "start");
-          uiStore.activeTab = "route";
-          uiStore.drawerOpen = true;
+          routeState.assignFromHit(hit, "start");
+          uiState.activeTab = "route";
+          uiState.drawerOpen = true;
         }}
         onSetRouteGoal={(hit) => {
-          routeStore.assignFromHit(hit, "goal");
-          uiStore.activeTab = "route";
-          uiStore.drawerOpen = true;
+          routeState.assignFromHit(hit, "goal");
+          uiState.activeTab = "route";
+          uiState.drawerOpen = true;
         }}
       />
     </div>
   {/if}
 
-  {#if mapStore.loading}
+  {#if mapState.loading}
     <div class="status-chip surface-container-high elevate">
       <progress class="circle small"></progress>
       <span>地図を読込中…</span>
@@ -294,13 +294,13 @@
     inset-block-start: auto;
     inset-block-end: 0.9rem;
     inset-inline-end: 0.75rem;
-    z-index: 4;
+    z-index: var(--ank-z-canvas-controls, 10);
   }
 
   .map-stage > :global(.ank-map-canvas-host .ank-map-basemap-switcher) {
     inset-block-end: 2.75rem;
     inset-inline-start: 0.75rem;
-    z-index: 4;
+    z-index: var(--ank-z-canvas-controls, 10);
   }
 
   .map-overlay-top {
@@ -312,7 +312,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.75rem;
-    z-index: 6;
+    z-index: var(--ank-z-hud, 20);
     pointer-events: none;
   }
 
@@ -418,7 +418,7 @@
     max-inline-size: min(360px, calc(100% - 4.75rem));
     max-block-size: 46%;
     overflow-y: auto;
-    z-index: 7;
+    z-index: var(--ank-z-floating, 30);
   }
 
   .status-chip {
@@ -433,7 +433,7 @@
     border-radius: 9999px;
     border: 1px solid var(--outline-variant);
     font-size: 0.82rem;
-    z-index: 7;
+    z-index: var(--ank-z-floating, 30);
   }
 
   .muted {
