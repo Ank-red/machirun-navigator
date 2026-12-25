@@ -63,10 +63,14 @@ export const VR_HEAD_LOCKED_PLACEMENT_OPTIONS: ReadonlyArray<{
   },
 ];
 
+/** VR パネルの配置方式（手首装着 / 視界固定 HUD） */
 export type PanelPlacement = "wrist" | "headLocked";
+/** 手首装着時のマウント位置プリセット識別子 */
 export type MountPreset =
   "leftInnerWrist" | "leftForearm" | "leftBackHand" | "rightInnerWrist";
+/** 視界固定配置プリセットの選択肢識別子 */
 export type VrHeadLockedPlacementOptionId = "opposite" | "rightInline" | "left";
+/** 同一装着位置での複数アプリ共存表示モード */
 export type CoexistenceMode = "exclusiveTab" | "stackedOffset";
 
 /** 視界固定時の置き方設定 */

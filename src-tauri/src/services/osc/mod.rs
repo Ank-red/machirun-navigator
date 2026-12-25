@@ -37,6 +37,7 @@ pub struct OscState {
 }
 
 impl OscState {
+    /// 空の共有 OSC 状態を生成する
     pub fn new() -> Self {
         Self {
             service: Mutex::new(OscService::new()),
@@ -44,10 +45,12 @@ impl OscState {
         }
     }
 
+    /// リレーワーカーと共有する最新座標状態ハンドルを返す
     pub fn shared_pose_state(&self) -> SharedPoseState {
         self.shared.clone()
     }
 
+    /// 現在の受信・リレー状態スナップショットを取得する
     pub fn status(&self) -> OscStatus {
         let latest_pose = self.shared.latest_pose.lock().ok().and_then(|g| *g);
         let last_received_at_ms = self.shared.last_received_at_ms.lock().ok().and_then(|g| *g);
@@ -66,10 +69,12 @@ impl OscState {
         }
     }
 
+    /// 稼働中のリレーハンドルを取り出して状態を停止へ戻す
     pub fn take_running(&self) -> Option<OscRelayHandle> {
         self.service.lock().ok()?.take_running()
     }
 
+    /// 新たに起動したリレーハンドルと初期ロールを登録する
     pub fn set_running(
         &self,
         config: OscConfig,
@@ -81,12 +86,14 @@ impl OscState {
         }
     }
 
+    /// 稼働中のリレーロール（Leader / Follower 等）を更新する
     pub fn set_relay_role(&self, role: OscRelayRole) {
         if let Ok(mut service) = self.service.lock() {
             service.set_relay_role(role);
         }
     }
 
+    /// ポート競合状態を記録する
     pub fn set_conflict(&self, config: &OscConfig) {
         if let Ok(mut service) = self.service.lock() {
             service.set_conflict(config.clone());
@@ -100,10 +107,12 @@ impl Default for OscState {
     }
 }
 
+/// プロセス全体で共有する `OscState` シングルトンを返す
 pub fn global_osc_state() -> Arc<OscState> {
     Arc::clone(GLOBAL_OSC.get_or_init(|| Arc::new(OscState::new())))
 }
 
+/// アプリ終了時（同期コンテキスト）に停止シグナルを送出する
 pub fn stop_global_osc_on_shutdown() {
     if let Some(state) = GLOBAL_OSC.get()
         && let Some(handle) = state.take_running()
@@ -135,15 +144,14 @@ pub fn to_pose_event(packet: OscPosePacket) -> OscPoseEvent {
     }
 }
 
-/// VRChat からの OSC 座標受信および設定・リレー状態を管理するサービス
-pub struct OscService {
+struct OscService {
     config: OscConfig,
     relay_role: OscRelayRole,
     running: Option<OscRelayHandle>,
 }
 
 impl OscService {
-    pub fn new() -> Self {
+    fn new() -> Self {
         Self {
             config: OscConfig::default(),
             relay_role: OscRelayRole::Stopped,
@@ -151,32 +159,32 @@ impl OscService {
         }
     }
 
-    pub fn is_listening(&self) -> bool {
+    fn is_listening(&self) -> bool {
         self.running.as_ref().is_some_and(|r| !r.is_finished())
     }
 
-    pub fn take_running(&mut self) -> Option<OscRelayHandle> {
+    fn take_running(&mut self) -> Option<OscRelayHandle> {
         self.relay_role = OscRelayRole::Stopped;
         self.running.take()
     }
 
-    pub fn set_running(&mut self, config: OscConfig, handle: OscRelayHandle, role: OscRelayRole) {
+    fn set_running(&mut self, config: OscConfig, handle: OscRelayHandle, role: OscRelayRole) {
         self.config = config;
         self.relay_role = role;
         self.running = Some(handle);
     }
 
-    pub fn set_relay_role(&mut self, role: OscRelayRole) {
+    fn set_relay_role(&mut self, role: OscRelayRole) {
         self.relay_role = role;
     }
 
-    pub fn set_conflict(&mut self, config: OscConfig) {
+    fn set_conflict(&mut self, config: OscConfig) {
         self.config = config;
         self.relay_role = OscRelayRole::Conflict;
         self.running = None;
     }
 
-    pub fn status(
+    fn status(
         &self,
         latest_pose: Option<toolkit_vr::osc_relay::Pose>,
         last_received_at: Option<DateTime<Utc>>,
@@ -199,12 +207,6 @@ impl OscService {
             last_received_at,
             last_received_at_ms,
         }
-    }
-}
-
-impl Default for OscService {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -238,5 +240,4 @@ pub fn convert_spawn_error(err: OscRelayError) -> (AppError, bool) {
 }
 
 #[cfg(test)]
-#[path = "osc_tests.rs"]
 mod tests;

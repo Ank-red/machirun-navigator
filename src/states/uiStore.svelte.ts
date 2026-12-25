@@ -22,7 +22,9 @@ const themeController = new ThemeController({
   allowSystem: true,
 });
 
+/** ナビゲーターのテーマ選択モード（`light` / `dark` / `system`） */
 export type NavigatorThemeMode = typeof themeController.mode;
+/** システム設定解決後の実適用テーマ（`light` / `dark`） */
 export type NavigatorThemeResolved = typeof themeController.resolved;
 
 /** UI レイアウト・設定ダイアログ・テーマのリアクティブ Store */
