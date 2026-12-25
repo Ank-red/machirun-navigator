@@ -122,6 +122,7 @@ flowchart LR
 | `interface`           | `VrOverlayStatus`               | `src/core/vrOverlay.ts`                      | VR オーバーレイの現在ランタイム状態                                                    |
 | `interface`           | `NavigatorVrPanelState`         | `src/core/vrOverlay.ts`                      | Rust 側 VR パネル描画へ同期するナビ表示状態（Raw RGBA 一本化）                         |
 | `interface`           | `NavigatorVrPanelInput`         | `src/core/vrOverlay.ts`                      | VR パネル状態構築の入力                                                                |
+| `class`               | `InfoState`                     | `src/states/infoState.svelte.ts`             | 情報タブの状態管理クラス                                                               |
 | `interface`           | `LoadCloudMapOptions`           | `src/states/mapState.svelte.ts`              | `MapState.loadCloudMap` のオプション                                                   |
 | `interface`           | `LoadedCloudMapOutcome`         | `src/states/mapState.svelte.ts`              | `MapState.loadCloudMap` 成功時に呼び出し元へ返す反映情報                               |
 | `type`                | `NavigatorThemeMode`            | `src/states/uiState.svelte.ts`               | ナビゲーターのテーマ選択モード（`light` / `dark` / `system`）                          |
