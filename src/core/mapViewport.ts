@@ -47,10 +47,10 @@ export function buildTelemetryValidBounds(
 }
 
 /** マニフェストに bounds が無い場合の町林市デフォルト半幅（メートル、3000m×3000m） */
-export const DEFAULT_WORLD_HALF_SPAN_M = 1500;
+const DEFAULT_WORLD_HALF_SPAN_M = 1500;
 
 /** パン制限の外側余白比率（`MapCanvas` 既定値と一致） */
-export const DEFAULT_BOUNDS_PADDING_RATIO = 0.15;
+const DEFAULT_BOUNDS_PADDING_RATIO = 0.15;
 
 /** 地図カメラ状態（中心・倍率・回転角） */
 export interface MapCameraState {
@@ -104,7 +104,7 @@ const MAX_MERCATOR_LAT = 85.0511287798066;
  * @param deg 入力角度（度）
  * @returns 正規化済み角度（度）
  */
-export function wrapHeadingDeg(deg: number): number {
+function wrapHeadingDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;
 }
 
@@ -114,7 +114,7 @@ export function wrapHeadingDeg(deg: number): number {
  * @param bounds 判定対象の地理境界
  * @returns 有効であれば `true`
  */
-export function isUsableGeoBounds(
+function isUsableGeoBounds(
   bounds: GeoBounds | undefined | null,
 ): bounds is GeoBounds {
   if (!bounds) return false;
@@ -489,24 +489,4 @@ export function computeOrientationToggle(
         ? wrapHeadingDeg(yaw)
         : currentBearingDeg,
   };
-}
-
-/**
- * ワールド境界座標へ地理座標を変換し、境界内か判定する（テスト補助・診断用）
- */
-export function isPointWithinGeoBounds(
-  point: GeoPoint,
-  bounds: GeoBounds,
-  transform?: WorldCoordinateTransform,
-): boolean {
-  if (transform) {
-    const w = geoToWorld(point, transform);
-    if (!Number.isFinite(w.x) || !Number.isFinite(w.z)) return false;
-  }
-  return (
-    point.lon >= bounds.minLon &&
-    point.lon <= bounds.maxLon &&
-    point.lat >= bounds.minLat &&
-    point.lat <= bounds.maxLat
-  );
 }

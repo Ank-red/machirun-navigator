@@ -1,11 +1,5 @@
-/** マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ Store */
+/** マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ状態管理 */
 
-import { resolveFeatureRouteAnchor } from "@ankred/toolkit-machirun/cloud";
-import { worldToGeo } from "@ankred/toolkit-machirun/geo";
-import {
-  AutoRerouteMonitor,
-  evaluateRouteProgress,
-} from "@ankred/toolkit-machirun/routing";
 import type {
   GeoBounds,
   MapFeatureHit,
@@ -18,6 +12,13 @@ import type {
   TravelMode,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import { resolveFeatureRouteAnchor } from "@ankred/toolkit-machirun/cloud";
+import { worldToGeo } from "@ankred/toolkit-machirun/geo";
+import {
+  AutoRerouteMonitor,
+  evaluateRouteProgress,
+} from "@ankred/toolkit-machirun/routing";
+import { clampCenterToBounds } from "../core/mapViewport.ts";
 import {
   buildPinnedEndpointId,
   CURRENT_POSITION_ENDPOINT_ID,
@@ -25,9 +26,8 @@ import {
   selectTransitLayers,
   TRAVEL_MODE_ORDER,
 } from "../core/routingAdapter.ts";
-import { clampCenterToBounds } from "../core/mapViewport.ts";
-import { mapStore } from "./mapStore.svelte.ts";
-import type { LoadCloudMapOptions } from "./mapStore.svelte.ts";
+import type { LoadCloudMapOptions } from "./mapState.svelte.ts";
+import { mapState } from "./mapState.svelte.ts";
 
 /** ユーザー追加ピン留め端点（再読込時の再投影用に元ヒットを保持） */
 interface PinnedRouteHit {
@@ -103,8 +103,8 @@ function computeRouteGeoBounds(
   return { minLon, minLat, maxLon, maxLat };
 }
 
-/** 経路候補・現在地・探索・進行評価・再探索を一元管理する Store */
-export class RouteStore {
+/** 経路候補・現在地・探索・進行評価・再探索を一元管理する状態クラス */
+class RouteState {
   bundleEndpoints = $state.raw<ReadonlyArray<RouteEndpointOption>>([]);
   pinnedHits = $state.raw<ReadonlyArray<PinnedRouteHit>>([]);
   travelMode = $state<TravelMode>("driving");
@@ -161,7 +161,6 @@ export class RouteStore {
       return;
     }
 
-    // 再読込時はユーザー追加地点を新しい道路グラフ・座標変換へ再投影して保持する
     const reprojected: PinnedRouteHit[] = [];
     for (const item of this.pinnedHits) {
       const anchor = resolveFeatureRouteAnchor(
@@ -205,12 +204,12 @@ export class RouteStore {
   assignFromHit(hit: MapFeatureHit, role: "start" | "goal"): boolean {
     const built = buildRouteEndpointFromHit(
       hit,
-      mapStore.roadGraph,
-      mapStore.coordinateTransform,
+      mapState.roadGraph,
+      mapState.coordinateTransform,
       this.endpoints,
     );
     if (!built) {
-      mapStore.noticeMessage =
+      mapState.noticeMessage =
         "この地点の近くに案内できる道路が見つかりませんでした。";
       return false;
     }
@@ -225,7 +224,7 @@ export class RouteStore {
       ];
     }
 
-    mapStore.noticeMessage = "";
+    mapState.noticeMessage = "";
     if (role === "start") {
       this.startId = built.endpoint.id;
     } else {
@@ -262,17 +261,17 @@ export class RouteStore {
       }
       this.plan = null;
       this.progress = null;
-      mapStore.noticeMessage = "出発地と目的地には別の地点を選択してください。";
+      mapState.noticeMessage = "出発地と目的地には別の地点を選択してください。";
       return;
     }
 
     const isStartCurrent = startId === CURRENT_POSITION_ENDPOINT_ID;
     const transitLayers =
       this.travelMode === "transit"
-        ? selectTransitLayers(mapStore.layers)
+        ? selectTransitLayers(mapState.layers)
         : undefined;
 
-    const nextPlan = findNavigatorRoute(mapStore.roadGraph, startId, goalId, {
+    const nextPlan = findNavigatorRoute(mapState.roadGraph, startId, goalId, {
       mode: this.travelMode,
       routeEndpoints: this.endpoints,
       allowTransitWalkFallback: false,
@@ -290,20 +289,19 @@ export class RouteStore {
           }
         : null,
       ...(transitLayers ? { transitLayers } : {}),
-      coordinateTransform: mapStore.coordinateTransform,
+      coordinateTransform: mapState.coordinateTransform,
     });
 
     if (!nextPlan) {
       if (isAutoReroute) {
-        // 自動再探索失敗時は既存プラン・進捗を保持し通知のみ行う
         this.rerouteNotice =
           "自動再検索に失敗しました。現在の経路を維持しています。";
         return;
       }
       this.plan = null;
       this.progress = null;
-      mapStore.noticeMessage =
-        mapStore.roadGraph.edges.length === 0
+      mapState.noticeMessage =
+        mapState.roadGraph.edges.length === 0
           ? "経路案内用の道路データが読み込まれていません。"
           : this.travelMode === "transit"
             ? "指定された 2 地点間の交通機関経路が見つかりませんでした。徒歩または自動車をお試しください。"
@@ -313,7 +311,7 @@ export class RouteStore {
 
     this.plan = nextPlan;
     this.progress = null;
-    mapStore.noticeMessage = "";
+    mapState.noticeMessage = "";
     this.rerouteNotice = isAutoReroute
       ? "ルートから外れたため再検索しました。"
       : "";
@@ -322,11 +320,11 @@ export class RouteStore {
       this.#rerouteMonitor.reset();
       const fitBounds = computeRouteGeoBounds(
         nextPlan,
-        mapStore.coordinateTransform,
+        mapState.coordinateTransform,
       );
       if (fitBounds) {
-        mapStore.followPosition = false;
-        mapStore.fitCameraToBounds(fitBounds, -0.3);
+        mapState.followPosition = false;
+        mapState.fitCameraToBounds(fitBounds, -0.3);
       }
     }
 
@@ -344,13 +342,13 @@ export class RouteStore {
 
   /** 案内ステップ位置へ地図中心を移動する */
   focusStep(step: RouteGuidanceStep): void {
-    mapStore.followPosition = false;
-    const geo = worldToGeo(step.point, mapStore.coordinateTransform);
-    mapStore.center = clampCenterToBounds(
+    mapState.followPosition = false;
+    const geo = worldToGeo(step.point, mapState.coordinateTransform);
+    mapState.center = clampCenterToBounds(
       { lon: geo.lon, lat: geo.lat },
-      mapStore.maxBounds,
+      mapState.maxBounds,
     );
-    mapStore.zoom = Math.max(mapStore.zoom, 16);
+    mapState.zoom = Math.max(mapState.zoom, 16);
   }
 
   /** 現在地スナップショットを更新し、既定出発地割当・進行評価・自動再探索を実行する */
@@ -397,7 +395,8 @@ export class RouteStore {
   }
 }
 
-export const routeStore = new RouteStore();
+/** アプリ全体で共有する経路探索状態シングルトン */
+export const routeState = new RouteState();
 
 /** 地図読込と経路候補・ピン留め地点の再投影をアトミックに連携実行する */
 export async function loadNavigatorMap(
@@ -405,12 +404,12 @@ export async function loadNavigatorMap(
     readonly activeCategoryChipId?: LoadCloudMapOptions["activeCategoryChipId"];
   } = {},
 ): Promise<boolean> {
-  const outcome = await mapStore.loadCloudMap(options);
+  const outcome = await mapState.loadCloudMap(options);
   if (!outcome) return false;
-  routeStore.reconcileAfterMapLoad(
+  routeState.reconcileAfterMapLoad(
     outcome.bundle.routeEndpoints,
-    mapStore.roadGraph,
-    mapStore.coordinateTransform,
+    mapState.roadGraph,
+    mapState.coordinateTransform,
     outcome.isReload,
   );
   return true;

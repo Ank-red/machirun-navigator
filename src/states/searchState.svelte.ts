@@ -1,23 +1,23 @@
-/** 検索クエリ・カテゴリチップ・25m 量子化参照・地物詳細選択のリアクティブ Store */
+/** 検索クエリ・カテゴリチップ・25m 量子化参照・地物詳細選択のリアクティブ状態管理 */
 
-import { untrack } from "svelte";
 import type {
   GeoPosition,
   MapFeatureHit,
   MapSearchResult,
 } from "@ankred/toolkit-machirun";
+import { untrack } from "svelte";
+import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
   resolveQuantizedSearchReference,
   runNavigatorPlaceSearch,
   selectHighlightedSearchResults,
 } from "../core/mapSearch.ts";
-import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import { clampCenterToBounds } from "../core/mapViewport.ts";
-import { mapStore } from "./mapStore.svelte.ts";
-import { routeStore } from "./routeStore.svelte.ts";
+import { mapState } from "./mapState.svelte.ts";
+import { routeState } from "./routeState.svelte.ts";
 
-/** 横断施設検索・チップ絞り込み・地物詳細選択を一元管理する Store */
-export class SearchStore {
+/** 横断施設検索・チップ絞り込み・地物詳細選択を一元管理する状態クラス */
+class SearchState {
   query = $state("");
   activeChipId = $state<SearchCategoryChipId | null>(null);
   selectedHit = $state.raw<MapFeatureHit | null>(null);
@@ -25,9 +25,9 @@ export class SearchStore {
   /** 25m グリッドセル識別キー（同一セル内では下流検索の再評価を抑止） */
   readonly #referenceKey = $derived(
     resolveQuantizedSearchReference(
-      routeStore.currentPosition,
-      mapStore.center,
-      mapStore.coordinateTransform,
+      routeState.currentPosition,
+      mapState.center,
+      mapState.coordinateTransform,
     ).key,
   );
 
@@ -37,9 +37,9 @@ export class SearchStore {
     return untrack(
       () =>
         resolveQuantizedSearchReference(
-          routeStore.currentPosition,
-          mapStore.center,
-          mapStore.coordinateTransform,
+          routeState.currentPosition,
+          mapState.center,
+          mapState.coordinateTransform,
         ).point,
     );
   });
@@ -47,7 +47,7 @@ export class SearchStore {
   /** 現在の検索条件に対する全レイヤー横断結果 */
   readonly results = $derived<MapSearchResult[]>(
     runNavigatorPlaceSearch(
-      mapStore.layers,
+      mapState.layers,
       this.query,
       this.activeChipId,
       this.referencePoint,
@@ -68,31 +68,32 @@ export class SearchStore {
   toggleCategoryChip(chipId: SearchCategoryChipId): void {
     const nextId = this.activeChipId === chipId ? null : chipId;
     this.activeChipId = nextId;
-    mapStore.applyChipLayerVisibility(nextId);
+    mapState.applyChipLayerVisibility(nextId);
   }
 
   /** 検索文字列・カテゴリチップをクリアし、連動レイヤーを初期状態へ戻す */
   clear(): void {
     this.query = "";
     this.activeChipId = null;
-    mapStore.applyChipLayerVisibility(null);
+    mapState.applyChipLayerVisibility(null);
   }
 
   /** 検索結果へズームして詳細シートを開く */
   focusResult(result: MapSearchResult): void {
-    mapStore.followPosition = false;
+    mapState.followPosition = false;
     this.selectedHit = {
       layerId: result.layerId,
       feature: result.feature,
       distancePx: 0,
       geometryType: result.feature.geometry.type,
     };
-    mapStore.center = clampCenterToBounds(
+    mapState.center = clampCenterToBounds(
       { lon: result.center[0], lat: result.center[1] },
-      mapStore.maxBounds,
+      mapState.maxBounds,
     );
-    mapStore.zoom = Math.max(mapStore.zoom, 16.5);
+    mapState.zoom = Math.max(mapState.zoom, 16.5);
   }
 }
 
-export const searchStore = new SearchStore();
+/** アプリ全体で共有する施設検索状態シングルトン */
+export const searchState = new SearchState();

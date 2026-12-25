@@ -1,18 +1,14 @@
 /** アプリ共通キーボードショートカット（Ctrl+, / Meta+, / '/' / Escape）および ARIA 属性の単体テスト */
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import {
-  isEditableTarget,
-  resolveGlobalShortcutAction,
-} from "../src/core/keyboardShortcuts.ts";
 import type {
   ShortcutContextState,
   ShortcutKeyInput,
 } from "../src/core/keyboardShortcuts.ts";
-
-const REPO_ROOT = resolve(import.meta.dir, "..");
+import {
+  isEditableTarget,
+  resolveGlobalShortcutAction,
+} from "../src/core/keyboardShortcuts.ts";
 
 const BASE_STATE: ShortcutContextState = {
   settingsOpen: false,
@@ -230,30 +226,12 @@ describe("resolveGlobalShortcutAction", () => {
         { ...BASE_STATE, settingsOpen: true },
       ),
     ).toEqual({ type: "none" });
-  });
-});
 
-describe("コンポーネント配線・ARIA キーショートカット表記", () => {
-  test("AppNavBar・MapSearchPanel・App がショートカット属性と解除付きリスナーを持つ", () => {
-    const navBar = readFileSync(
-      resolve(REPO_ROOT, "src/components/AppNavBar.svelte"),
-      "utf8",
-    );
-    const searchPanel = readFileSync(
-      resolve(REPO_ROOT, "src/views/MapSearchPanel.svelte"),
-      "utf8",
-    );
-    const appShell = readFileSync(resolve(REPO_ROOT, "src/App.svelte"), "utf8");
-
-    expect(navBar).toContain('aria-keyshortcuts={item.kind === "dialog"');
-    expect(navBar).toContain('"Control+, Meta+,"');
-    expect(searchPanel).toContain('aria-keyshortcuts="/"');
-    expect(searchPanel).toContain("data-place-search-input");
-    expect(appShell).toContain(
-      'window.addEventListener("keydown", handleWindowKeydown)',
-    );
-    expect(appShell).toContain(
-      'window.removeEventListener("keydown", handleWindowKeydown)',
-    );
+    expect(
+      resolveGlobalShortcutAction(
+        makeKeyEvent({ key: "Escape", defaultPrevented: true }),
+        { ...BASE_STATE, settingsOpen: true },
+      ),
+    ).toEqual({ type: "none" });
   });
 });

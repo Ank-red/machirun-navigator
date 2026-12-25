@@ -79,7 +79,6 @@ impl Default for NavigatorVrPanelState {
     }
 }
 
-#[path = "vr_overlay_panel.rs"]
 mod panel;
 pub use panel::*;
 
@@ -404,5 +403,4 @@ pub fn switch_vr_overlay_peer(target_app_id: String) -> Result<(), String> {
 }
 
 #[cfg(test)]
-#[path = "vr_overlay_tests.rs"]
 mod tests;

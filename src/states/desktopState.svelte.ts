@@ -40,8 +40,8 @@ import type {
   UpdateScope,
 } from "../core/types.ts";
 import { checkAllUpdates, downloadAndInstallUpdate } from "../core/updater.ts";
-import { mapStore } from "./mapStore.svelte.ts";
-import { routeStore } from "./routeStore.svelte.ts";
+import { mapState } from "./mapState.svelte.ts";
+import { routeState } from "./routeState.svelte.ts";
 
 const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
 const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
@@ -111,7 +111,7 @@ function bindPositionTracker(
   positionTracker = new PositionTracker({ coordinateTransform });
   unsubTracker = positionTracker.subscribe((snapshot) => {
     desktopState.latestPosition = snapshot;
-    routeStore.applyCurrentPositionSnapshot(snapshot);
+    routeState.applyCurrentPositionSnapshot(snapshot);
   }, false);
 }
 
@@ -161,10 +161,10 @@ export function initializeDesktopServices(): () => void {
 
   const stopReactiveSync = $effect.root(() => {
     $effect(() => {
-      bindPositionTracker(mapStore.coordinateTransform);
+      bindPositionTracker(mapState.coordinateTransform);
     });
     $effect(() => {
-      telemetrySender.setValidBounds(mapStore.validBounds3D);
+      telemetrySender.setValidBounds(mapState.validBounds3D);
     });
   });
 
@@ -261,7 +261,7 @@ export async function handleStopOsc(): Promise<void> {
     if (!desktopState.oscListening) {
       resetOscTrackingState(positionTracker, () => {
         desktopState.latestPosition = null;
-        routeStore.applyCurrentPositionSnapshot(null);
+        routeState.applyCurrentPositionSnapshot(null);
       });
     }
   } catch (err) {

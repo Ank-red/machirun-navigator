@@ -1,43 +1,19 @@
 /** 単一 DOM ナビゲーションタブおよび共通設定ダイアログのカテゴリ定義モジュール */
 
+import type { RawChangelogRelease } from "@ankred/toolkit-ui/changelog";
+import { buildAboutChangelogReleases } from "@ankred/toolkit-ui/changelog";
 import type {
   SettingsCategoryItem,
   SettingsChangelogRelease,
 } from "@ankred/toolkit-ui/svelte";
 
-/** `__APP_CHANGELOG__` 生リリース入力の最小互換型 */
-export interface RawChangelogRelease {
-  readonly version?: string;
-  readonly date?: string;
-  readonly commits?: ReadonlyArray<
-    string | { readonly message?: string; readonly subject?: string }
-  >;
-}
+export type { RawChangelogRelease };
 
-/** `__APP_CHANGELOG__`（`releases` 形式）から `Dev:` を除いた表示用履歴配列へ整形する */
+/** `__APP_CHANGELOG__`（`releases` 形式）から内部コミットを除いた表示用履歴配列へ整形する */
 export function mapChangelogReleases(
   rawReleases: readonly RawChangelogRelease[],
 ): SettingsChangelogRelease[] {
-  const result: SettingsChangelogRelease[] = [];
-  for (const rel of rawReleases) {
-    const version = (rel.version ?? "").trim();
-    if (!version) continue;
-    const commits: { message: string }[] = [];
-    for (const item of rel.commits ?? []) {
-      const message = (
-        typeof item === "string" ? item : (item.message ?? item.subject ?? "")
-      ).trim();
-      if (!message || /^Dev\s*:/i.test(message)) continue;
-      commits.push({ message });
-    }
-    if (commits.length === 0) continue;
-    result.push({
-      version,
-      ...(rel.date ? { date: rel.date } : {}),
-      commits,
-    });
-  }
-  return result;
+  return buildAboutChangelogReleases(rawReleases);
 }
 
 /** マップ画面の機能切替タブ識別子 */

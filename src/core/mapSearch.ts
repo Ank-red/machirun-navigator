@@ -42,10 +42,10 @@ export interface SearchCategoryChipSpec {
 }
 
 /** 検索結果リストの既定表示上限件数 */
-export const DEFAULT_SEARCH_RESULT_LIMIT = 40;
+const DEFAULT_SEARCH_RESULT_LIMIT = 40;
 
 /** 地図ピン強調表示の既定上限件数 */
-export const DEFAULT_HIGHLIGHT_LIMIT = 100;
+const DEFAULT_HIGHLIGHT_LIMIT = 100;
 
 /** 検索参照座標の量子化グリッド間隔（メートル） */
 export const SEARCH_REFERENCE_GRID_M = 25;
@@ -203,7 +203,7 @@ export function resolveQuantizedSearchReference(
  * @param layer 判定対象レイヤー
  * @returns 町林市の建物・道路レイヤーであれば `true`
  */
-export function isNamedBasemapLayer(layer: MapLayerSource): boolean {
+function isNamedBasemapLayer(layer: MapLayerSource): boolean {
   return BASEMAP_LAYER_PATTERNS.some(
     (pattern) => pattern.test(layer.entry.id) || pattern.test(layer.entry.name),
   );
@@ -270,23 +270,38 @@ export function applyCategoryChipLayerVisibility(
   });
 }
 
+/** 横断検索実行時の距離基準点および件数上限オプション */
+export interface NavigatorPlaceSearchOptions {
+  readonly referencePoint?: GeoPosition;
+  readonly limit?: number;
+}
+
+function isPlaceSearchOptions(
+  val: GeoPosition | NavigatorPlaceSearchOptions | undefined,
+): val is NavigatorPlaceSearchOptions {
+  return (
+    typeof val === "object" &&
+    val !== null &&
+    !("lon" in val) &&
+    !("lat" in val)
+  );
+}
+
 /**
  * 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する
- *
- * @param layers 検索対象レイヤー一覧
- * @param query 入力検索文字列
- * @param activeChipId アクティブなカテゴリチップ ID（省略可）
- * @param referencePoint 距離順ソートの基準地理座標（省略可）
- * @param limit 返却件数上限（既定 `DEFAULT_SEARCH_RESULT_LIMIT`）
- * @returns スコア・距離順の検索結果配列
  */
 export function runNavigatorPlaceSearch(
   layers: readonly MapLayerSource[],
   query: string,
   activeChipId: SearchCategoryChipId | null,
-  referencePoint?: GeoPosition,
-  limit: number = DEFAULT_SEARCH_RESULT_LIMIT,
+  referenceOrOptions?: GeoPosition | NavigatorPlaceSearchOptions,
 ): MapSearchResult[] {
+  const referencePoint = isPlaceSearchOptions(referenceOrOptions)
+    ? referenceOrOptions.referencePoint
+    : referenceOrOptions;
+  const limit = isPlaceSearchOptions(referenceOrOptions)
+    ? (referenceOrOptions.limit ?? DEFAULT_SEARCH_RESULT_LIMIT)
+    : DEFAULT_SEARCH_RESULT_LIMIT;
   const trimmed = query.trim();
   const spec = activeChipId ? SEARCH_CATEGORY_SPECS[activeChipId] : null;
   if (trimmed.length === 0 && !spec) {

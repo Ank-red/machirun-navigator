@@ -15,7 +15,7 @@ use tauri::WindowEvent;
 /// Tauri アプリケーションを初期化して実行するエントリーポイント
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -50,5 +50,7 @@ pub fn run() {
             commands::vr_overlay::switch_vr_overlay_peer
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        eprintln!("Tauri アプリケーションの実行に失敗しました: {err}");
+    }
 }

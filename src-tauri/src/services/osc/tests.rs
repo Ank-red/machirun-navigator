@@ -1,3 +1,4 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 //! Navigator OSC 接続アダプタ（`toolkit-vr::osc_relay` 委譲・単調非減少 ms 変換・競合分類）の単体テスト。
 
 use super::*;

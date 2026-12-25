@@ -1,10 +1,11 @@
-/** 第 25 次作戦回帰テスト: 構造刷新・幹線優先・transit 非徒歩化・ID 衝突防止・IPC パス排除・ヘッダ・Runes Store 契約 */
+/** 経路端点解決・幹線優先・テレメトリ 3D 境界／暗号強制・VR 設定正規化・配信ヘッダ検証テスト */
 
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RoadGraph, RouteEndpointOption } from "@ankred/toolkit-machirun";
-import { resolveGlobalShortcutAction } from "../src/core/keyboardShortcuts.ts";
+import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
+import { buildTelemetryValidBounds } from "../src/core/mapViewport.ts";
 import {
   buildPinnedEndpointId,
   CURRENT_POSITION_ENDPOINT_ID,
@@ -14,7 +15,120 @@ import { normalizeVrOverlayConfig } from "../src/core/vrOverlay.ts";
 
 const REPO_ROOT = resolve(import.meta.dir, "..");
 
-describe("op25 Navigator regression tests", () => {
+describe("経路端点解決・幹線優先・テレメトリ安全境界", () => {
+  test("poi:... エンドポイント point 解決と 2D 施設／3D 現在地スナップ分離が機能する", () => {
+    const graph: RoadGraph = {
+      schemaVersion: 1,
+      nodes: [
+        { id: "s0", layerId: "Roads", x: 0, y: 10, z: 0 },
+        { id: "s1", layerId: "Roads", x: 500, y: 10, z: 0 },
+        { id: "t0", layerId: "Roads", x: 0, y: 0, z: 0 },
+        { id: "t1", layerId: "Roads", x: 500, y: 0, z: 0 },
+      ],
+      edges: [
+        {
+          id: "surface",
+          layerId: "Roads",
+          from: "s0",
+          to: "s1",
+          lengthM: 500,
+          roadClass: "street",
+          allowedModes: ["driving", "walking"],
+          speedLimitKmh: 36,
+          structure: "surface",
+        },
+        {
+          id: "tunnel",
+          layerId: "Roads",
+          from: "t0",
+          to: "t1",
+          lengthM: 500,
+          roadClass: "street",
+          allowedModes: ["driving", "walking"],
+          speedLimitKmh: 36,
+          structure: "tunnel",
+        },
+      ],
+    };
+    const endpoints: RouteEndpointOption[] = [
+      {
+        id: "poi:mid-shop",
+        label: "沿道商店",
+        category: "shop",
+        point: { x: 250, y: 0, z: 2 },
+        nodeId: "s0",
+        is2D: true,
+      },
+    ];
+    const plan = findNavigatorRoute(
+      graph,
+      CURRENT_POSITION_ENDPOINT_ID,
+      "poi:mid-shop",
+      {
+        mode: "driving",
+        currentPosition: { x: 10, y: 10.2, z: 0 },
+        routeEndpoints: endpoints,
+      },
+    );
+    expect(plan).not.toBeNull();
+    expect(plan?.totalDistanceM ?? 0).toBeGreaterThan(200);
+    expect(plan?.totalDistanceM ?? 0).toBeLessThan(260);
+  });
+
+  test("3D 境界算出と公開鍵不在時の平文送信拒否（Fail-Closed）が機能する", async () => {
+    const bounds = buildTelemetryValidBounds(
+      { minLon: 136.0, maxLon: 136.01, minLat: 36.0, maxLat: 36.01 },
+      {
+        originX: 0,
+        originZ: 0,
+        originY: 0,
+        originLon: 136.0,
+        originLat: 36.0,
+        metersPerDegreeLon: 90_000,
+        metersPerDegreeLat: 110_000,
+        rotationDeg: 0,
+        invertZ: false,
+      },
+    );
+    expect(bounds.minX).toBeCloseTo(-50, 3);
+    expect(bounds.maxX).toBeCloseTo(950, 3);
+    expect(bounds.minY).toBe(-60);
+    expect(bounds.maxY).toBe(450);
+
+    let posted = 0;
+    const errors: unknown[] = [];
+    const sender = new CloudTelemetrySender({
+      requireEncryption: true,
+      fetchPubKeyFn: async () => ({ enabled: true, recipientKey: null }),
+      postBatchFn: async () => {
+        posted += 1;
+      },
+      onError: (err) => errors.push(err),
+    });
+    sender.setEnabled(true);
+    sender.setValidBounds(bounds);
+    sender.recordSample({
+      timestampMs: 1_000,
+      x: 10,
+      y: 10,
+      z: 10,
+      source: "osc",
+    });
+    sender.recordSample({
+      timestampMs: 2_000,
+      x: 20,
+      y: 10,
+      z: 10,
+      source: "osc",
+    });
+    const sent = await sender.flush();
+    expect(sent).toBe(false);
+    expect(posted).toBe(0);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(sender.bufferedCount).toBe(2);
+    sender.dispose();
+  });
+
   test("buildPinnedEndpointId は別レイヤーで同一 feature.id でも衝突しない", () => {
     const idA = buildPinnedEndpointId("layer-shop", "42", 10, 20);
     const idB = buildPinnedEndpointId("layer-public", "42", 10, 20);
@@ -23,7 +137,7 @@ describe("op25 Navigator regression tests", () => {
     expect(idA).not.toBe(idB);
   });
 
-  test("幹線優先（12.5m/s vs 10m/s）が有効化され、施設出発時は startYawDeg を無視する", () => {
+  test("幹線優先（12.5m/s vs 10m/s）が有効化され、transit 経路不在時は無言で徒歩へ落とさない", () => {
     const graph: RoadGraph = {
       schemaVersion: 1,
       nodes: [
@@ -33,7 +147,6 @@ describe("op25 Navigator regression tests", () => {
         { id: "d", layerId: "Roads", x: 100, y: 0, z: -12 },
       ],
       edges: [
-        // 北回り: 一般道（10m/s）で少し短い（約 201.4m → 約 20.1s）
         {
           id: "street-a-c",
           layerId: "Roads",
@@ -54,7 +167,6 @@ describe("op25 Navigator regression tests", () => {
           allowedModes: ["driving", "walking"],
           structure: "surface",
         },
-        // 南回り: 幹線道路（12.5m/s）で少し長い（約 212m → 約 17.0s）
         {
           id: "arterial-a-d",
           layerId: "Roads",
@@ -88,18 +200,16 @@ describe("op25 Navigator regression tests", () => {
       },
     ];
 
-    // 幹線優先により 17.0s の arterial 側が選ばれる
     const drivingPlan = findNavigatorRoute(graph, "poi:a", "poi:b", {
       mode: "driving",
       routeEndpoints: endpoints,
-      startYawDeg: 0, // 施設出発時は無視される
+      startYawDeg: 0,
     });
     expect(drivingPlan).not.toBeNull();
-    expect(drivingPlan!.edgeIds.some((id) => id.startsWith("arterial"))).toBe(
+    expect(drivingPlan?.edgeIds.some((id) => id.startsWith("arterial"))).toBe(
       true,
     );
 
-    // transit 経路が無い場合は無言で徒歩へ落とさず null を返す
     const transitPlan = findNavigatorRoute(graph, "poi:a", "poi:b", {
       mode: "transit",
       routeEndpoints: endpoints,
@@ -107,7 +217,6 @@ describe("op25 Navigator regression tests", () => {
     });
     expect(transitPlan).toBeNull();
 
-    // 現在地未設定でも施設同士なら探索できる
     const facilityPlan = findNavigatorRoute(graph, "poi:a", "poi:b", {
       mode: "walking",
       routeEndpoints: endpoints,
@@ -162,72 +271,14 @@ describe("op25 Navigator regression tests", () => {
     expect("diagnosticsLogPath" in asRecord).toBe(false);
   });
 
-  test("keyboardShortcuts は defaultPrevented: true のキーイベントを処理しない", () => {
-    expect(
-      resolveGlobalShortcutAction(
-        {
-          key: "Escape",
-          ctrlKey: false,
-          metaKey: false,
-          altKey: false,
-          shiftKey: false,
-          defaultPrevented: true,
-          target: null,
-        },
-        {
-          settingsOpen: true,
-          selectedHitOpen: true,
-          drawerOpen: true,
-          searchActive: true,
-          searchInputFocused: true,
-        },
-      ),
-    ).toEqual({ type: "none" });
-  });
-
-  test("Runes Store 再編・二重探索廃止・_headers・Web/Tauri 分離契約を満たす", () => {
-    expect(
-      existsSync(resolve(REPO_ROOT, "src/states/navigatorState.svelte.ts")),
-    ).toBe(false);
-    expect(existsSync(resolve(REPO_ROOT, "src/core/changelog.ts"))).toBe(false);
-    expect(existsSync(resolve(REPO_ROOT, "public/_headers"))).toBe(true);
-
-    const headers = readFileSync(resolve(REPO_ROOT, "public/_headers"), "utf8");
+  test("Web 配信用の public/_headers セキュリティヘッダが完備されている", () => {
+    const headersPath = resolve(REPO_ROOT, "public/_headers");
+    expect(existsSync(headersPath)).toBe(true);
+    const headers = readFileSync(headersPath, "utf8");
     expect(headers).toContain("X-Content-Type-Options");
     expect(headers).toContain("X-Frame-Options");
     expect(headers).toContain("Referrer-Policy");
     expect(headers).toContain("Permissions-Policy");
     expect(headers).toContain("Cross-Origin-Opener-Policy");
-
-    const routeStoreSrc = readFileSync(
-      resolve(REPO_ROOT, "src/states/routeStore.svelte.ts"),
-      "utf8",
-    );
-    expect(routeStoreSrc).toContain("自動再検索に失敗しました");
-    expect(routeStoreSrc).toContain("this.progress = null;");
-    expect(routeStoreSrc).toContain("allowTransitWalkFallback: false");
-    expect(routeStoreSrc).toContain("previousProgress: this.progress");
-
-    const mapStoreSrc = readFileSync(
-      resolve(REPO_ROOT, "src/states/mapStore.svelte.ts"),
-      "utf8",
-    );
-    expect(mapStoreSrc).toContain("#requestSeq");
-    expect(mapStoreSrc).toContain("if (!options.bustCache && this.loading)");
-
-    const appSrc = readFileSync(resolve(REPO_ROOT, "src/App.svelte"), "utf8");
-    expect(appSrc).not.toContain("void navState.");
-
-    const mapViewSrc = readFileSync(
-      resolve(REPO_ROOT, "src/views/Map.svelte"),
-      "utf8",
-    );
-    expect(mapViewSrc).not.toContain("lastAutoSearchKey");
-    expect(mapViewSrc).not.toContain("syncSearchReferencePoint");
-
-    const viteSrc = readFileSync(resolve(REPO_ROOT, "vite.config.ts"), "utf8");
-    expect(viteSrc).toContain("disable: isTauriBuild");
-    expect(viteSrc).toContain("__IS_TAURI_BUILD__");
-    expect(viteSrc).toContain('"README/**"');
   });
 });

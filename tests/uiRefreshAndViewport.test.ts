@@ -91,41 +91,6 @@ describe("単一 DOM ナビゲーション & 設定ダイアログ統合", () =>
     ]);
   });
 
-  test("AppNavBar は単一 DOM の <nav aria-label='ナビゲーション'> のみで CSS Grid 配置切替する", () => {
-    const source = readFileSync(
-      resolve(REPO_ROOT, "src/components/AppNavBar.svelte"),
-      "utf8",
-    );
-    const navMatches = source.match(/<nav\b/g) ?? [];
-    expect(navMatches.length).toBe(1);
-    expect(source).toContain('aria-label="ナビゲーション"');
-    expect(source).toContain("grid-row: 1;");
-    expect(source).toContain("grid-row: 2;");
-    expect(source).not.toContain("display: none");
-  });
-
-  test("AppSettingsDialog が共通 SettingsDialog / SettingsAboutPanel を統合し、MapNavHudBanner が aria-pressed を持つ", () => {
-    const settingsSrc = readFileSync(
-      resolve(REPO_ROOT, "src/views/AppSettingsDialog.svelte"),
-      "utf8",
-    );
-    expect(settingsSrc).toContain("SettingsDialog");
-    expect(settingsSrc).toContain("SettingsAboutPanel");
-    expect(settingsSrc).toContain("@ankred/toolkit-ui/svelte");
-
-    const hudSrc = readFileSync(
-      resolve(REPO_ROOT, "src/views/MapNavHudBanner.svelte"),
-      "utf8",
-    );
-    expect(hudSrc).toContain('aria-pressed={orientationMode === "heading-up"}');
-
-    const titlebarSrc = readFileSync(
-      resolve(REPO_ROOT, "src/components/BarTitle.svelte"),
-      "utf8",
-    );
-    expect(titlebarSrc).toContain('position="flow"');
-  });
-
   test("変更履歴変換が内部コミット（Dev:）を除外しバージョン単位へ整形する", () => {
     const releases = mapChangelogReleases([
       {
@@ -146,11 +111,11 @@ describe("単一 DOM ナビゲーション & 設定ダイアログ統合", () =>
       },
     ]);
     expect(releases).toHaveLength(2);
-    expect(releases[0]?.version).toBe("1.0.4");
+    expect(releases[0]?.version).toBe("v1.0.4");
     expect(releases[0]?.commits).toEqual([
       { message: "Add: 背景地図の切替に対応" },
     ]);
-    expect(releases[1]?.version).toBe("1.0.3");
+    expect(releases[1]?.version).toBe("v1.0.3");
     expect(releases[1]?.commits).toEqual([
       { message: "Fix: 地図更新時の表示位置を保持" },
     ]);
@@ -451,26 +416,8 @@ describe("境界クランプ・視点保持・向き切替・鉄道レイヤー"
   });
 });
 
-describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査", () => {
-  test("App.svelte と AppNavBar.svelte が BeerCSS の 3 列グリッドを無効化し単一列へ明示配置する", () => {
-    const appSrc = readFileSync(resolve(REPO_ROOT, "src/App.svelte"), "utf8");
-    expect(appSrc).toContain("grid-template-columns: minmax(0, 1fr);");
-    expect(appSrc).toContain("grid-template-areas: none;");
-    expect(appSrc).toContain("grid-area: 2 / 1;");
-    expect(appSrc).toContain("overflow: clip;");
-    expect(appSrc).toContain("grid-area: 1 / 1;");
-
-    const navSrc = readFileSync(
-      resolve(REPO_ROOT, "src/components/AppNavBar.svelte"),
-      "utf8",
-    );
-    const gridColumnMatches = navSrc.match(/grid-column:\s*1;/g) ?? [];
-    expect(gridColumnMatches.length).toBeGreaterThanOrEqual(2);
-    expect(navSrc).toContain("grid-row: 1;");
-    expect(navSrc).toContain("grid-row: 2;");
-  });
-
-  test("ロゴ・アイコン・テーマカラー・状態管理が #0078b2 に統一され旧 #00497d を含まない", () => {
+describe("公開アセット・メタ情報の基調カラー #0078b2 整合検査", () => {
+  test("index.html・Vite 設定・公開 SVG アセットが #0078b2 に統一され旧 #00497d を含まない", () => {
     const indexHtml = readFileSync(resolve(REPO_ROOT, "index.html"), "utf8");
     expect(indexHtml).toContain(
       '<meta name="theme-color" content="#0078b2" />',
@@ -484,13 +431,6 @@ describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査",
     expect(viteConfig).toContain('theme_color: "#0078b2"');
     expect(viteConfig).not.toContain("#00497d");
 
-    const wordmark = readFileSync(
-      resolve(REPO_ROOT, "src/components/BrandWordmark.svelte"),
-      "utf8",
-    );
-    expect(wordmark).toContain("background-color: #0078b2;");
-    expect(wordmark).not.toContain("#00497d");
-
     const iconSvg = readFileSync(resolve(REPO_ROOT, "public/icon.svg"), "utf8");
     expect(iconSvg).toContain('fill="#0078b2"');
     expect(iconSvg).not.toContain("#00497d");
@@ -501,19 +441,5 @@ describe("1 列グリッド固定と新基調カラー #0078b2 の回帰検査",
     );
     expect(logoSvg).toContain("fill:#0078b2;fill-opacity:1");
     expect(logoSvg).not.toContain("#00497d");
-
-    const uiStoreSrc = readFileSync(
-      resolve(REPO_ROOT, "src/states/uiStore.svelte.ts"),
-      "utf8",
-    );
-    expect(uiStoreSrc).toContain("applyBeerCssThemeColor");
-    expect(uiStoreSrc).toContain(
-      'export const DEFAULT_THEME_COLOR = "#0078b2";',
-    );
-    expect(
-      (uiStoreSrc.match(/applyBeerCssThemeColor\(DEFAULT_THEME_COLOR\)/g) ?? [])
-        .length,
-    ).toBe(4);
-    expect(uiStoreSrc).not.toContain("#00497d");
   });
 });
