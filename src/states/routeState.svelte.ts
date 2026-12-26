@@ -103,8 +103,55 @@ function computeRouteGeoBounds(
   return { minLon, minLat, maxLon, maxLat };
 }
 
+function resolveRouteNotFoundNotice(
+  roadGraph: RoadGraph,
+  travelMode: TravelMode,
+): string {
+  if (roadGraph.edges.length === 0) {
+    return "経路案内用の道路データが読み込まれていません。";
+  }
+  if (travelMode === "transit") {
+    return "指定された 2 地点間の交通機関経路が見つかりませんでした。徒歩または自動車をお試しください。";
+  }
+  return "指定された 2 地点間の経路が見つかりませんでした。";
+}
+
+function buildRouteSearchOptions(params: {
+  startId: string;
+  travelMode: TravelMode;
+  endpoints: readonly RouteEndpointOption[];
+  progress: RouteProgress | null;
+  currentPosition: PositionSnapshot | null;
+}) {
+  const { startId, travelMode, endpoints, progress, currentPosition } = params;
+  const isStartCurrent = startId === CURRENT_POSITION_ENDPOINT_ID;
+  const transitLayers =
+    travelMode === "transit" ? selectTransitLayers(mapState.layers) : undefined;
+  return {
+    mode: travelMode,
+    routeEndpoints: endpoints,
+    allowTransitWalkFallback: false,
+    ...(isStartCurrent && progress?.isTunnel !== undefined
+      ? { currentInTunnelHint: progress.isTunnel }
+      : {}),
+    ...(isStartCurrent && currentPosition?.yawDeg !== undefined
+      ? { startYawDeg: currentPosition.yawDeg }
+      : {}),
+    currentPosition: currentPosition
+      ? {
+          x: currentPosition.x,
+          y: currentPosition.y,
+          z: currentPosition.z,
+        }
+      : null,
+    ...(transitLayers ? { transitLayers } : {}),
+    coordinateTransform: mapState.coordinateTransform,
+  };
+}
+
 /** 経路候補・現在地・探索・進行評価・再探索を一元管理する状態クラス */
 class RouteState {
+  private readonly focusMinZoom = 16;
   bundleEndpoints = $state.raw<ReadonlyArray<RouteEndpointOption>>([]);
   pinnedHits = $state.raw<ReadonlyArray<PinnedRouteHit>>([]);
   travelMode = $state<TravelMode>("driving");
@@ -265,32 +312,18 @@ class RouteState {
       return;
     }
 
-    const isStartCurrent = startId === CURRENT_POSITION_ENDPOINT_ID;
-    const transitLayers =
-      this.travelMode === "transit"
-        ? selectTransitLayers(mapState.layers)
-        : undefined;
-
-    const nextPlan = findNavigatorRoute(mapState.roadGraph, startId, goalId, {
-      mode: this.travelMode,
-      routeEndpoints: this.endpoints,
-      allowTransitWalkFallback: false,
-      ...(isStartCurrent && this.progress?.isTunnel !== undefined
-        ? { currentInTunnelHint: this.progress.isTunnel }
-        : {}),
-      ...(isStartCurrent && this.currentPosition?.yawDeg !== undefined
-        ? { startYawDeg: this.currentPosition.yawDeg }
-        : {}),
-      currentPosition: this.currentPosition
-        ? {
-            x: this.currentPosition.x,
-            y: this.currentPosition.y,
-            z: this.currentPosition.z,
-          }
-        : null,
-      ...(transitLayers ? { transitLayers } : {}),
-      coordinateTransform: mapState.coordinateTransform,
-    });
+    const nextPlan = findNavigatorRoute(
+      mapState.roadGraph,
+      startId,
+      goalId,
+      buildRouteSearchOptions({
+        startId,
+        travelMode: this.travelMode,
+        endpoints: this.endpoints,
+        progress: this.progress,
+        currentPosition: this.currentPosition,
+      }),
+    );
 
     if (!nextPlan) {
       if (isAutoReroute) {
@@ -300,12 +333,10 @@ class RouteState {
       }
       this.plan = null;
       this.progress = null;
-      mapState.noticeMessage =
-        mapState.roadGraph.edges.length === 0
-          ? "経路案内用の道路データが読み込まれていません。"
-          : this.travelMode === "transit"
-            ? "指定された 2 地点間の交通機関経路が見つかりませんでした。徒歩または自動車をお試しください。"
-            : "指定された 2 地点間の経路が見つかりませんでした。";
+      mapState.noticeMessage = resolveRouteNotFoundNotice(
+        mapState.roadGraph,
+        this.travelMode,
+      );
       return;
     }
 
@@ -348,7 +379,7 @@ class RouteState {
       { lon: geo.lon, lat: geo.lat },
       mapState.maxBounds,
     );
-    mapState.zoom = Math.max(mapState.zoom, 16);
+    mapState.zoom = Math.max(mapState.zoom, this.focusMinZoom);
   }
 
   /** 現在地スナップショットを更新し、既定出発地割当・進行評価・自動再探索を実行する */

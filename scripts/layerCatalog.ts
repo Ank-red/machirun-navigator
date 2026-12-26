@@ -131,6 +131,19 @@ export function createLegacyLayerMetaResolver(
   };
 }
 
+function resolveEnrichedFeatureId(feature: MapFeature, idx: number): string {
+  if (typeof feature.id === "string" || typeof feature.id === "number") {
+    return String(feature.id);
+  }
+  if (
+    typeof feature.properties.fid === "string" ||
+    typeof feature.properties.fid === "number"
+  ) {
+    return String(feature.properties.fid);
+  }
+  return String(idx + 1);
+}
+
 /**
  * 検証済み GeoJSON 地物群に、共通 UI（`MapCanvas` / `MapFeatureSheet`）向けの
  * `name` / `category` / `id` 属性を非破壊的に補完する
@@ -143,13 +156,7 @@ export function enrichFeatureCollectionProperties(
 ): MapFeatureCollection {
   const features: MapFeature[] = collection.features.map((feature, idx) => {
     const existingName = pickFeatureName(feature.properties);
-    const fid =
-      typeof feature.id === "string" || typeof feature.id === "number"
-        ? String(feature.id)
-        : typeof feature.properties.fid === "string" ||
-            typeof feature.properties.fid === "number"
-          ? String(feature.properties.fid)
-          : String(idx + 1);
+    const fid = resolveEnrichedFeatureId(feature, idx);
     return {
       ...feature,
       id: `${layerId}:${fid}:${idx}`,

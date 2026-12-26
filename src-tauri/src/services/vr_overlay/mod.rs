@@ -1,4 +1,4 @@
-//! Machirun Navigator 向け SteamVR / OpenVR オーバーレイ統合サービス。
+//! Machirun Navigator 向け `SteamVR` / `OpenVR` オーバーレイ統合サービス。
 //!
 //! `toolkit-vr` の `OverlayUiConfig`・受動接続（`start_passive`）・`PanelImage::from_raw_le_frame` を用い、
 //! パス非含有 IPC 境界とロック外ブロッキング実行でデッドロック・UI フリーズ・任意パス注入を防止する。
@@ -21,6 +21,7 @@ pub const EVENT_VR_OVERLAY_STATUS: &str = "navigator://vr-overlay-status";
 pub const EVENT_VR_OVERLAY_CONFIG_CHANGED: &str = "navigator://vr-overlay-config-changed";
 
 /// フロントエンドから同期されるナビゲーション VR パネル表示状態（Raw RGBA 一本化）
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NavigatorVrPanelState {
@@ -240,9 +241,9 @@ fn handle_overlay_event(app: &AppHandle, event: OverlayEvent) {
     }
 }
 
-/// SteamVR オーバーレイを受動接続モードで開始する（SteamVR 未起動時は `toolkit-vr` 側で自動待機）
+/// `SteamVR` オーバーレイを受動接続モードで開始する（`SteamVR` 未起動時は `toolkit-vr` 側で自動待機）
 pub fn start_vr_overlay(
-    app: AppHandle,
+    app: &AppHandle,
     ui_config: OverlayUiConfig,
 ) -> Result<OverlayRuntimeStatus, String> {
     DESIRED_RUNNING.store(true, Ordering::Release);
@@ -279,15 +280,15 @@ pub fn start_vr_overlay(
 
     let (status, superseded) = {
         let mut guard = lock_service()?;
-        if !DESIRED_RUNNING.load(Ordering::Acquire) {
-            (guard.status(), Some(started))
-        } else {
+        if DESIRED_RUNNING.load(Ordering::Acquire) {
             let prev = guard.handle.replace(Arc::clone(&started));
             guard.last_sent_panel_key = Some(initial_key);
             // 起動中に最新設定変更が届いていた場合は即座に再反映する
             let latest_cfg = guard.config.clone();
             let _ = started.update_config(latest_cfg);
             (started.status(), prev)
+        } else {
+            (guard.status(), Some(started))
         }
     };
     stop_handle_outside_lock(superseded);
@@ -297,7 +298,7 @@ pub fn start_vr_overlay(
 }
 
 /// 稼働中または待機中の VR オーバーレイを停止する
-pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String> {
+pub fn stop_vr_overlay(app: &AppHandle) -> Result<OverlayRuntimeStatus, String> {
     DESIRED_RUNNING.store(false, Ordering::Release);
     let prev_handle = {
         let mut guard = lock_service()?;
@@ -327,7 +328,7 @@ pub fn update_vr_overlay_config(
     Ok(status)
 }
 
-/// ナビゲーション状態を VR パネルへ同期する（未変更時は OpenVR 転送をスキップ）
+/// ナビゲーション状態を VR パネルへ同期する（未変更時は `OpenVR` 転送をスキップ）
 pub fn sync_vr_overlay_panel(panel: NavigatorVrPanelState) -> Result<(), String> {
     let mut guard = lock_service()?;
     let _ = guard.apply_panel_state(panel)?;

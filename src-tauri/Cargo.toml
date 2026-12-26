@@ -39,6 +39,8 @@ toolkit-vr = { version = "2.2.1", features = ["osc-relay"] }
 unsafe_code = "deny"
 
 [lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+cognitive_complexity = "warn"
 unwrap_used = "deny"
 expect_used = "deny"
 dbg_macro = "deny"

@@ -49,6 +49,21 @@ export type KeyboardShortcutAction =
   | { readonly type: "blur-search" }
   | { readonly type: "none" };
 
+function hasNoModifiers(event: ShortcutKeyInput): boolean {
+  return !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
+
+function resolveEscapeShortcutAction(
+  state: ShortcutContextState,
+): KeyboardShortcutAction {
+  if (state.settingsOpen) return { type: "close-settings" };
+  if (state.selectedHitOpen) return { type: "close-detail" };
+  if (state.drawerOpen) return { type: "close-drawer" };
+  if (state.searchActive) return { type: "clear-search" };
+  if (state.searchInputFocused) return { type: "blur-search" };
+  return { type: "none" };
+}
+
 /**
  * キーイベントと現在の UI 状態から実行すべきショートカットアクションを純粋に決定する
  *
@@ -74,41 +89,15 @@ export function resolveGlobalShortcutAction(
     return { type: "toggle-settings" };
   }
 
-  if (
-    event.key === "/" &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey
-  ) {
+  if (event.key === "/" && hasNoModifiers(event)) {
     if (state.settingsOpen || isEditableTarget(event.target)) {
       return { type: "none" };
     }
     return { type: "focus-search" };
   }
 
-  if (
-    event.key === "Escape" &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey
-  ) {
-    if (state.settingsOpen) {
-      return { type: "close-settings" };
-    }
-    if (state.selectedHitOpen) {
-      return { type: "close-detail" };
-    }
-    if (state.drawerOpen) {
-      return { type: "close-drawer" };
-    }
-    if (state.searchActive) {
-      return { type: "clear-search" };
-    }
-    if (state.searchInputFocused) {
-      return { type: "blur-search" };
-    }
+  if (event.key === "Escape" && hasNoModifiers(event)) {
+    return resolveEscapeShortcutAction(state);
   }
 
   return { type: "none" };

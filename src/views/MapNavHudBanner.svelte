@@ -62,25 +62,37 @@
   const remainingDurationText = $derived(
     formatDurationSec(estimateRemainingDurationSec(routePlan, progress)),
   );
+  function resolveNextStepDistanceText(
+    currentProgress: RouteProgress | null,
+    step: RoutePlan["steps"][number] | null,
+  ): string {
+    if (currentProgress) {
+      return formatDistanceM(currentProgress.distanceToNextStepM);
+    }
+    if (step) {
+      return formatDistanceM(step.distanceM);
+    }
+    return "--";
+  }
+
+  function resolveManeuverIcon(
+    currentProgress: RouteProgress | null,
+    step: RoutePlan["steps"][number] | null,
+  ): string {
+    if (currentProgress?.isArrived) return "flag";
+    if (step) return MANEUVER_ICONS[step.maneuver];
+    return "navigation";
+  }
+
   const nextStepDistanceText = $derived(
-    progress
-      ? formatDistanceM(progress.distanceToNextStepM)
-      : nextStep
-        ? formatDistanceM(nextStep.distanceM)
-        : "--",
+    resolveNextStepDistanceText(progress, nextStep),
   );
   const headlineText = $derived(
     progress?.isArrived
       ? "目的地に到着しました"
       : (nextStep?.instruction ?? "経路に沿って進行"),
   );
-  const maneuverIcon = $derived(
-    progress?.isArrived
-      ? "flag"
-      : nextStep
-        ? MANEUVER_ICONS[nextStep.maneuver]
-        : "navigation",
-  );
+  const maneuverIcon = $derived(resolveManeuverIcon(progress, nextStep));
 </script>
 
 <div

@@ -52,14 +52,34 @@ let oscAutoStartEnabled = false;
 const initialOscConfig = loadStoredOscConfig();
 oscAutoStartEnabled = initialOscConfig.autoStart;
 
+interface DesktopReactiveState {
+  oscHost: string;
+  oscPort: number;
+  oscListening: boolean;
+  oscRelayRole: OscRelayRole;
+  oscError: string;
+  latestPosition: PositionSnapshot | null;
+  telemetryOptedIn: boolean;
+  telemetryBufferedCount: number;
+  telemetryNotice: string;
+  telemetryError: string;
+  telemetryBusy: boolean;
+  availableUpdate: AvailableUpdateInfo | null;
+  availableMajorUpdate: AvailableUpdateInfo | null;
+  isUpdating: boolean;
+  updateProgress: number;
+  updateProgressEvent: UpdateProgressEvent | null;
+  updateError: string;
+}
+
 /** Tauri デスクトップ専用リアクティブ状態 */
-export const desktopState = $state({
+export const desktopState = $state<DesktopReactiveState>({
   oscHost: initialOscConfig.host,
   oscPort: initialOscConfig.port,
   oscListening: false,
-  oscRelayRole: "stopped" as OscRelayRole,
+  oscRelayRole: "stopped",
   oscError: "",
-  latestPosition: null as PositionSnapshot | null,
+  latestPosition: null,
 
   telemetryOptedIn: false,
   telemetryBufferedCount: 0,
@@ -67,11 +87,11 @@ export const desktopState = $state({
   telemetryError: "",
   telemetryBusy: false,
 
-  availableUpdate: null as AvailableUpdateInfo | null,
-  availableMajorUpdate: null as AvailableUpdateInfo | null,
+  availableUpdate: null,
+  availableMajorUpdate: null,
   isUpdating: false,
   updateProgress: 0,
-  updateProgressEvent: null as UpdateProgressEvent | null,
+  updateProgressEvent: null,
   updateError: "",
 });
 

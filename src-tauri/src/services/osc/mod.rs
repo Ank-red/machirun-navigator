@@ -1,4 +1,4 @@
-//! ローカルループバック限定の VRChat OSC 座標受信アダプタ（`toolkit-vr::osc_relay` 接続層）。
+//! ローカルループバック限定の `VRChat` OSC 座標受信アダプタ（`toolkit-vr::osc_relay` 接続層）。
 
 use crate::error::AppError;
 use crate::models::osc::{OscConfig, OscPoseEvent, OscRelayRole, OscStatus};

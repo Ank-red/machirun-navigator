@@ -42,7 +42,6 @@ import type {
   PanelPlacement,
   VrHeadLockedPlacementOptionId,
   VrOverlayConfig,
-  VrOverlayStatus,
 } from "../core/vrOverlay.ts";
 import { desktopState } from "./desktopState.svelte.ts";
 import { mapState } from "./mapState.svelte.ts";
@@ -54,8 +53,8 @@ const initialConfig = loadSavedVrConfig();
 
 /** VR オーバーレイのリアクティブ状態（非 Tauri では常に停止固定） */
 export const vrOverlayState = $state({
-  config: initialConfig as VrOverlayConfig,
-  status: defaultVrOverlayStatus(initialConfig) as VrOverlayStatus,
+  config: initialConfig,
+  status: defaultVrOverlayStatus(initialConfig),
   previewDataUrl: "",
   previewVisible: false,
   isBusy: false,
@@ -121,9 +120,7 @@ export function initializeVrOverlay(): () => void {
       .catch(() => {});
   };
 
-  void getVrOverlayStatus(
-    $state.snapshot(vrOverlayState.config) as VrOverlayConfig,
-  )
+  void getVrOverlayStatus($state.snapshot(vrOverlayState.config))
     .then((status) => {
       if (disposed) return;
       const wasVisible = isMiniMapRenderActive();
@@ -251,7 +248,7 @@ export async function toggleVrOverlayRunning(): Promise<void> {
   try {
     if (!vrOverlayState.status.running) {
       const cfg = normalizeVrOverlayConfig(
-        $state.snapshot(vrOverlayState.config) as VrOverlayConfig,
+        $state.snapshot(vrOverlayState.config),
       );
       vrOverlayState.config = cfg;
       saveVrConfig(cfg);
@@ -298,7 +295,7 @@ async function patchVrOverlayConfig(
   }
 
   const previousConfig = normalizeVrOverlayConfig(
-    $state.snapshot(vrOverlayState.config) as VrOverlayConfig,
+    $state.snapshot(vrOverlayState.config),
   );
   const nextConfig = normalizeVrOverlayConfig({
     ...previousConfig,
@@ -338,8 +335,7 @@ export async function selectVrOverlayHeadLockedPreset(
   await patchVrOverlayConfig(
     {
       headLocked: {
-        ...($state.snapshot(vrOverlayState.config) as VrOverlayConfig)
-          .headLocked,
+        ...$state.snapshot(vrOverlayState.config).headLocked,
         side: option.side,
         infoPosition: option.infoPosition,
       },
@@ -398,7 +394,7 @@ export async function refreshVrOverlayPreview(
   try {
     const cfg = vrOverlayState.status.running
       ? undefined
-      : ($state.snapshot(vrOverlayState.config) as VrOverlayConfig);
+      : $state.snapshot(vrOverlayState.config);
     vrOverlayState.previewDataUrl = await renderVrOverlayPreview(cfg);
   } catch {
     // プレビュー一時失敗は無視

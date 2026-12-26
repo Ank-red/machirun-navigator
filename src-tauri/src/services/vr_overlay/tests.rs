@@ -42,8 +42,8 @@ fn builds_passive_route_panel_with_raw_minimap_image() {
     assert_eq!(panel.title, "85 m 先 左折");
     assert_eq!(panel.subtitle, "熱凪温泉 ・ 残り 1.2 km（約 3 分）");
     assert_eq!(panel.accent_hex, "#0078b2");
-    assert!(panel.badges.is_empty());
-    assert!(panel.buttons.is_empty());
+    assert_eq!(panel.badges.len(), 0);
+    assert_eq!(panel.buttons.len(), 0);
     let attached = panel.image.as_ref().expect("raw image attached");
     assert_eq!(attached.width, 1);
     assert_eq!(attached.height, 1);

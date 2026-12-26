@@ -5,20 +5,20 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **43**
-- 総行数: **7,092** 行
+- 総行数: **7,205** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
 | レイヤー        | ファイル                                     | 行数 | 要約                                                                                                                       |
 | :-------------- | :------------------------------------------- | ---: | :------------------------------------------------------------------------------------------------------------------------- |
-| `scripts`       | `scripts/layerCatalog.ts`                    |  175 | レガシーレイヤーファイル名の分類・日本語ラベル解決アダプタ（`normalizeMapManifest` 接続用）                                |
+| `scripts`       | `scripts/layerCatalog.ts`                    |  182 | レガシーレイヤーファイル名の分類・日本語ラベル解決アダプタ（`normalizeMapManifest` 接続用）                                |
 | `scripts`       | `scripts/syncLocalMap.ts`                    |  192 | ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2 を生成する補助スクリプト  |
 | `src`           | `src/app.d.ts`                               |   26 | アプリ共通のグローバル型参照定義（Svelte / Vite / @ankred/toolkit-dev env / BeerCSS）                                      |
 | `src/core`      | `src/core/cloudConfig.ts`                    |   22 | クラウド地図カタログ・テレメトリ API・公式案内ページの接続先定数                                                           |
-| `src/core`      | `src/core/keyboardShortcuts.ts`              |  116 | アプリ共通キーボードショートカット（設定開閉・検索フォーカス・段階的閉じ）の判定モジュール                                 |
+| `src/core`      | `src/core/keyboardShortcuts.ts`              |  105 | アプリ共通キーボードショートカット（設定開閉・検索フォーカス・段階的閉じ）の判定モジュール                                 |
 | `src/core`      | `src/core/mapSearch.ts`                      |  414 | ベースマップ初期表示制御および検索駆動カテゴリチップ・横断検索アダプタ                                                     |
 | `src/core`      | `src/core/mapSources.ts`                     |  100 | 町林市の実測量基準定数・座標変換・地理／ワールド境界変換モジュール                                                         |
-| `src/core`      | `src/core/mapViewport.ts`                    |  493 | 地図境界（maxBounds）・背景切替・視点保持・向き切替の純粋ヘルパーモジュール                                                |
+| `src/core`      | `src/core/mapViewport.ts`                    |  499 | 地図境界（maxBounds）・背景切替・視点保持・向き切替の純粋ヘルパーモジュール                                                |
 | `src/core`      | `src/core/oscBridge.ts`                      |  242 | Tauri 専用ループバック限定 OSC 位置受信・設定永続化・リレー状態ブリッジ（Tauri 動的分離）                                  |
 | `src/core`      | `src/core/platform.ts`                       |   28 | 実行環境判定および安全な localStorage 永続化ヘルパー（@ankred/toolkit-ui 再エクスポート）                                  |
 | `src/core`      | `src/core/routingAdapter.ts`                 |  178 | マルチモーダル経路探索アダプタ（幹線優先・交通機関徒歩フォールバック制御）                                                 |
@@ -26,15 +26,15 @@
 | `src/core`      | `src/core/telemetryService.ts`               |  138 | OSC 受信購読（単調非減少 ms 時刻優先）およびテレメトリ送信結果フィードバック補助                                           |
 | `src/core`      | `src/core/types.ts`                          |   83 | アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用）                                   |
 | `src/core`      | `src/core/updater.ts`                        |  150 | デスクトップアプリ専用ソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用・Tauri 動的分離）                      |
-| `src/core`      | `src/core/vrOverlay.ts`                      |  713 | SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ                             |
+| `src/core`      | `src/core/vrOverlay.ts`                      |  758 | SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ                             |
 | `src`           | `src/main.ts`                                |   31 | Machirun Navigator のエントリポイント（BeerCSS・UI 共通スタイル・フォント・テーマ初期化・Web 限定 PWA 登録・App マウント） |
-| `src/states`    | `src/states/desktopState.svelte.ts`          |  335 | デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信・自動アップデート                             |
-| `src/states`    | `src/states/infoState.svelte.ts`             |  202 | ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離）                                               |
-| `src/states`    | `src/states/mapState.svelte.ts`              |  303 | クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ状態管理（Svelte 5 Runes クラス）                              |
-| `src/states`    | `src/states/routeState.svelte.ts`            |  417 | マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ状態管理                                           |
+| `src/states`    | `src/states/desktopState.svelte.ts`          |  355 | デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信・自動アップデート                             |
+| `src/states`    | `src/states/infoState.svelte.ts`             |  204 | ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離）                                               |
+| `src/states`    | `src/states/mapState.svelte.ts`              |  319 | クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ状態管理（Svelte 5 Runes クラス）                              |
+| `src/states`    | `src/states/routeState.svelte.ts`            |  448 | マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ状態管理                                           |
 | `src/states`    | `src/states/searchState.svelte.ts`           |  100 | 検索クエリ・カテゴリチップ・25m 量子化参照・地物詳細選択のリアクティブ状態管理                                             |
 | `src/states`    | `src/states/uiState.svelte.ts`               |  105 | ナビゲーターの UI・テーマ・ダイアログ・ナビゲーション状態管理（Svelte 5 Runes クラス）                                     |
-| `src/states`    | `src/states/vrOverlayState.svelte.ts`        |  528 | Tauri デスクトップ専用：SteamVR オーバーレイ状態管理・最新 1 件合流同期・設定ロールバック                                  |
+| `src/states`    | `src/states/vrOverlayState.svelte.ts`        |  524 | Tauri デスクトップ専用：SteamVR オーバーレイ状態管理・最新 1 件合流同期・設定ロールバック                                  |
 | `src/states`    | `src/states/windowState.svelte.ts`           |   21 | Tauri ボーダーレスウィンドウ操作アダプタの遅延読み込み・共有状態管理                                                       |
 | `src-tauri`     | `src-tauri/build.rs`                         |    5 | Tauri v2 ビルドスクリプト                                                                                                  |
 | `src-tauri/src` | `src-tauri/src/commands/mod.rs`              |    6 | フロントエンドから呼び出す Tauri コマンド窓口群。                                                                          |
@@ -47,10 +47,10 @@
 | `src-tauri/src` | `src-tauri/src/models/mod.rs`                |    4 | フロントエンドとやり取りするデータ構造。                                                                                   |
 | `src-tauri/src` | `src-tauri/src/models/osc.rs`                |   38 | OSC 位置受信の設定・座標・ステータス型定義（基盤型は `toolkit-vr::osc_relay` を再利用）。                                  |
 | `src-tauri/src` | `src-tauri/src/services/mod.rs`              |   18 | 機能ごとの実処理サービス群。                                                                                               |
-| `src-tauri/src` | `src-tauri/src/services/osc/mod.rs`          |  244 | ローカルループバック限定の VRChat OSC 座標受信アダプタ（`toolkit-vr::osc_relay` 接続層）。                                 |
+| `src-tauri/src` | `src-tauri/src/services/osc/mod.rs`          |  244 | ローカルループバック限定の `VRChat` OSC 座標受信アダプタ（`toolkit-vr::osc_relay` 接続層）。                               |
 | `src-tauri/src` | `src-tauri/src/services/osc/tests.rs`        |   88 | Navigator OSC 接続アダプタ（`toolkit-vr::osc_relay` 委譲・単調非減少 ms 変換・競合分類）の単体テスト。                     |
 | `src-tauri/src` | `src-tauri/src/services/updater.rs`          |  161 | ソフトウェア自動更新（`tauri-plugin-updater`）サービス。                                                                   |
-| `src-tauri/src` | `src-tauri/src/services/vr_overlay/mod.rs`   |  407 | Machirun Navigator 向け SteamVR / OpenVR オーバーレイ統合サービス。                                                        |
+| `src-tauri/src` | `src-tauri/src/services/vr_overlay/mod.rs`   |  408 | Machirun Navigator 向け `SteamVR` / `OpenVR` オーバーレイ統合サービス。                                                    |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay/panel.rs` |  176 | VR オーバーレイのパッシブ表示パネル構築および未変更判定キー生成（Raw RGBA 一本化）。                                       |
 | `src-tauri/src` | `src-tauri/src/services/vr_overlay/tests.rs` |  157 | VR オーバーレイのパネル構築・Raw RGBA 検証・IPC パス非受入・未変更スキップ判定の単体テスト。                               |
 | `root`          | `vite.config.ts`                             |  194 | Vite ビルド設定（デスクトップアプリ／サブパス対応 Web PWA 共通）                                                           |
@@ -243,10 +243,10 @@ flowchart LR
 | `pub fn`   | `pub async fn check_update_with_endpoint( app: AppHandle, endpoint: String, ) -> Result<UpdateCheckInfo, String>`                                                                                         | `src-tauri/src/services/updater.rs`          | 指定したエンドポイントで最新アップデートの有無を確認する                                                     |
 | `pub fn`   | `pub async fn install_update_with_endpoint( app: AppHandle, endpoint: String, expected_version: String, ) -> Result<UpdateInstallResult, String>`                                                         | `src-tauri/src/services/updater.rs`          | 指定エンドポイントの更新を照合・ダウンロード完了後にバックグラウンド停止し適用する                           |
 | `pub fn`   | `pub fn stop_internal()`                                                                                                                                                                                  | `src-tauri/src/services/vr_overlay/mod.rs`   | アプリ終了・アップデート前に VR オーバーレイを安全に停止する                                                 |
-| `pub fn`   | `pub fn start_vr_overlay( app: AppHandle, ui_config: OverlayUiConfig, ) -> Result<OverlayRuntimeStatus, String>`                                                                                          | `src-tauri/src/services/vr_overlay/mod.rs`   | SteamVR オーバーレイを受動接続モードで開始する（SteamVR 未起動時は `toolkit-vr` 側で自動待機）               |
-| `pub fn`   | `pub fn stop_vr_overlay(app: AppHandle) -> Result<OverlayRuntimeStatus, String>`                                                                                                                          | `src-tauri/src/services/vr_overlay/mod.rs`   | 稼働中または待機中の VR オーバーレイを停止する                                                               |
+| `pub fn`   | `pub fn start_vr_overlay( app: &AppHandle, ui_config: OverlayUiConfig, ) -> Result<OverlayRuntimeStatus, String>`                                                                                         | `src-tauri/src/services/vr_overlay/mod.rs`   | `SteamVR` オーバーレイを受動接続モードで開始する（`SteamVR` 未起動時は `toolkit-vr` 側で自動待機）           |
+| `pub fn`   | `pub fn stop_vr_overlay(app: &AppHandle) -> Result<OverlayRuntimeStatus, String>`                                                                                                                         | `src-tauri/src/services/vr_overlay/mod.rs`   | 稼働中または待機中の VR オーバーレイを停止する                                                               |
 | `pub fn`   | `pub fn update_vr_overlay_config( ui_config: OverlayUiConfig, ) -> Result<OverlayRuntimeStatus, String>`                                                                                                  | `src-tauri/src/services/vr_overlay/mod.rs`   | VR オーバーレイ設定を更新する（ホスト専用パス項目は保持し稼働中は即時反映）                                  |
-| `pub fn`   | `pub fn sync_vr_overlay_panel(panel: NavigatorVrPanelState) -> Result<(), String>`                                                                                                                        | `src-tauri/src/services/vr_overlay/mod.rs`   | ナビゲーション状態を VR パネルへ同期する（未変更時は OpenVR 転送をスキップ）                                 |
+| `pub fn`   | `pub fn sync_vr_overlay_panel(panel: NavigatorVrPanelState) -> Result<(), String>`                                                                                                                        | `src-tauri/src/services/vr_overlay/mod.rs`   | ナビゲーション状態を VR パネルへ同期する（未変更時は `OpenVR` 転送をスキップ）                               |
 | `pub fn`   | `pub fn update_vr_overlay_minimap_raw(bytes: &[u8]) -> Result<(), String>`                                                                                                                                | `src-tauri/src/services/vr_overlay/mod.rs`   | Raw RGBA ミニマップフレームを検証・キャッシュし、世代番号を更新してパネルへ反映する                          |
 | `pub fn`   | `pub fn get_vr_overlay_status() -> Result<OverlayRuntimeStatus, String>`                                                                                                                                  | `src-tauri/src/services/vr_overlay/mod.rs`   | 現在の VR オーバーレイ稼働状態を返す                                                                         |
 | `pub fn`   | `pub fn render_vr_overlay_preview(config: Option<OverlayUiConfig>) -> Result<String, String>`                                                                                                             | `src-tauri/src/services/vr_overlay/mod.rs`   | VR パネルの現在表示をロック外で PNG Data URL として生成する                                                  |

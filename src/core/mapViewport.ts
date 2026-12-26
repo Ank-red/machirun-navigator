@@ -258,6 +258,16 @@ export function createWorldSquareGeoBounds(
   return { minLon, minLat, maxLon, maxLat };
 }
 
+/** `maxBounds` の基準範囲（`worldBounds` → `manifestBounds` → 既定値）を選択する */
+function resolveBaseMaxBounds(
+  worldBounds: GeoBounds | undefined,
+  manifestBounds: GeoBounds | undefined,
+): GeoBounds {
+  if (isUsableGeoBounds(worldBounds)) return worldBounds;
+  if (isUsableGeoBounds(manifestBounds)) return manifestBounds;
+  return DEFAULT_GEO_BOUNDS;
+}
+
 /**
  * 地図のパン・ズーム制限に用いる `maxBounds` を解決する
  *
@@ -278,11 +288,7 @@ export function resolveMapMaxBounds(
   layers: readonly MapLayerSource[],
   worldBounds?: GeoBounds,
 ): GeoBounds {
-  const baseBounds = isUsableGeoBounds(worldBounds)
-    ? worldBounds
-    : isUsableGeoBounds(manifestBounds)
-      ? manifestBounds
-      : DEFAULT_GEO_BOUNDS;
+  const baseBounds = resolveBaseMaxBounds(worldBounds, manifestBounds);
 
   const featureBounds =
     layers.length > 0

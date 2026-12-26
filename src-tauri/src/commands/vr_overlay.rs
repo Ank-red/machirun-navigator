@@ -22,13 +22,13 @@ pub(crate) async fn start_vr_overlay(
     app: AppHandle,
     config: OverlayUiConfig,
 ) -> AppResult<OverlayRuntimeStatus> {
-    run_blocking(move || vr_overlay::start_vr_overlay(app, config)).await
+    run_blocking(move || vr_overlay::start_vr_overlay(&app, config)).await
 }
 
 /// VR オーバーレイを停止する
 #[tauri::command]
 pub(crate) async fn stop_vr_overlay(app: AppHandle) -> AppResult<OverlayRuntimeStatus> {
-    run_blocking(move || vr_overlay::stop_vr_overlay(app)).await
+    run_blocking(move || vr_overlay::stop_vr_overlay(&app)).await
 }
 
 /// VR オーバーレイ設定を更新する（ローカルパス項目は型レベルで非受入）
