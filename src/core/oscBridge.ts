@@ -1,4 +1,4 @@
-/** Tauri 専用ループバック限定 OSC 位置受信・設定永続化・リレー状態ブリッジ（Tauri 動的分離） */
+/** Tauri 専用ループバック限定 OSC 位置受信・設定永続化・テレメトリ調停ブリッジ（Tauri 動的分離） */
 
 import {
   IS_TAURI,
@@ -7,10 +7,12 @@ import {
   writeStorageString,
 } from "./platform.ts";
 import type {
+  OscBindMode,
   OscConfig,
   OscPoseEvent,
   OscRelayRole,
   OscStatus,
+  TelemetryOwnershipStatus,
 } from "./types.ts";
 
 /** OSC 座標受信イベント名（Rust 側から送出） */
@@ -19,8 +21,11 @@ const EVENT_OSC_POSE = "navigator://osc-pose";
 /** OSC リレー状態変更イベント名（Rust 側から送出） */
 const EVENT_OSC_STATUS = "navigator://osc-status";
 
-/** OSC 接続設定（ホスト・ポート・自動開始）を永続化する localStorage キー */
+/** OSC 接続設定（モード・ホスト・ポート・自動開始）を永続化する localStorage キー */
 const OSC_CONFIG_STORAGE_KEY = "machirun_navigator_osc_config";
+
+/** 既定の OSC ポート割当方式（`OSCQuery` 空きポート自動割当） */
+const DEFAULT_OSC_MODE: OscBindMode = "auto";
 
 /** 既定の OSC ループバックホスト */
 export const DEFAULT_OSC_HOST = "127.0.0.1";
@@ -39,6 +44,7 @@ const INVALID_PORT_ERROR =
 
 /** localStorage に永続化する OSC 接続設定 */
 export interface StoredOscConfig {
+  readonly mode: OscBindMode;
   readonly host: string;
   readonly port: number;
   readonly autoStart: boolean;
@@ -55,10 +61,16 @@ export interface ResettablePositionTracker {
 }
 
 const DEFAULT_STORED_OSC_CONFIG: StoredOscConfig = {
+  mode: DEFAULT_OSC_MODE,
   host: DEFAULT_OSC_HOST,
   port: DEFAULT_OSC_PORT,
   autoStart: false,
 };
+
+/** OSC ポート割当モードを安全に正規化する */
+function normalizeOscBindMode(rawMode: unknown): OscBindMode {
+  return rawMode === "manual" ? "manual" : DEFAULT_OSC_MODE;
+}
 
 /** OSC 受信ホストを検証・正規化する（ループバックアドレスのみ許可） */
 function normalizeLoopbackHost(rawHost: unknown): string | null {
@@ -98,9 +110,11 @@ export function parseStoredOscConfig(raw: string | null): StoredOscConfig {
       return { ...DEFAULT_STORED_OSC_CONFIG };
     }
     const obj = parsed as Record<string, unknown>;
+    const mode = normalizeOscBindMode(obj.mode);
     const host = normalizeLoopbackHost(obj.host) ?? DEFAULT_OSC_HOST;
     const portCheck = validateOscPort(obj.port);
     return {
+      mode,
       host,
       port: portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT,
       autoStart: obj.autoStart === true,
@@ -117,9 +131,11 @@ export function loadStoredOscConfig(): StoredOscConfig {
 
 /** OSC 接続設定を `localStorage` へ即座に保存する（不正値は安全側へ丸める） */
 export function saveStoredOscConfig(config: StoredOscConfig): void {
+  const mode = normalizeOscBindMode(config.mode);
   const host = normalizeLoopbackHost(config.host) ?? DEFAULT_OSC_HOST;
   const portCheck = validateOscPort(config.port);
   const payload: StoredOscConfig = {
+    mode,
     host,
     port: portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT,
     autoStart: Boolean(config.autoStart),
@@ -141,6 +157,13 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
   readonly chipClass: string;
 } {
   switch (role) {
+    case "oscquery":
+      return {
+        label: "自動割当 (OSCQuery)",
+        description:
+          "空きポートを自動割当して VRChat から直接受信しています（9001 番ポートを占有しません）。",
+        chipClass: "primary",
+      };
     case "leader":
       return {
         label: "親受信（共有元）",
@@ -188,6 +211,42 @@ export async function getOscStatus(): Promise<OscStatus | null> {
   if (!IS_TAURI) return null;
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<OscStatus>("get_osc_status");
+}
+
+/** エコシステム共有の OSC 受信設定を取得する（非 Tauri では `null`） */
+export async function getSharedOscConfig(): Promise<OscConfig | null> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return null;
+  }
+  if (!IS_TAURI) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<OscConfig>("get_shared_osc_config");
+}
+
+/** エコシステム共有の OSC 受信設定を保存する（非 Tauri では `null`） */
+export async function saveSharedOscConfig(
+  config: OscConfig,
+): Promise<OscConfig | null> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return null;
+  }
+  if (!IS_TAURI) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<OscConfig>("save_shared_osc_config", { config });
+}
+
+/** プロセス間のテレメトリ単一送信オーナー状態を同期する（非 Tauri では `null`） */
+export async function syncTelemetryOwnership(
+  optedIn: boolean,
+): Promise<TelemetryOwnershipStatus | null> {
+  if (typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) {
+    return null;
+  }
+  if (!IS_TAURI) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<TelemetryOwnershipStatus>("sync_telemetry_ownership", {
+    optedIn,
+  });
 }
 
 /** ループバック限定 OSC 受信を開始する */

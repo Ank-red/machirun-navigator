@@ -51,12 +51,13 @@ describe("validateOscPort", () => {
 });
 
 describe("OSC config persistence & status sync", () => {
-  test("保存済み JSON からホスト・ポート・autoStart を安全に復元する", () => {
+  test("保存済み JSON からモード・ホスト・ポート・autoStart を安全に復元する", () => {
     expect(
       parseStoredOscConfig(
         JSON.stringify({ host: "localhost", port: 9123, autoStart: true }),
       ),
     ).toEqual({
+      mode: "auto",
       host: "127.0.0.1",
       port: 9123,
       autoStart: true,
@@ -64,15 +65,38 @@ describe("OSC config persistence & status sync", () => {
 
     expect(
       parseStoredOscConfig(
-        JSON.stringify({ host: "0.0.0.0", port: 99999, autoStart: "yes" }),
+        JSON.stringify({
+          mode: "manual",
+          host: "127.0.0.1",
+          port: 9001,
+          autoStart: false,
+        }),
       ),
     ).toEqual({
+      mode: "manual",
+      host: "127.0.0.1",
+      port: 9001,
+      autoStart: false,
+    });
+
+    expect(
+      parseStoredOscConfig(
+        JSON.stringify({
+          mode: "invalid",
+          host: "0.0.0.0",
+          port: 99999,
+          autoStart: "yes",
+        }),
+      ),
+    ).toEqual({
+      mode: "auto",
       host: DEFAULT_OSC_HOST,
       port: DEFAULT_OSC_PORT,
       autoStart: false,
     });
 
     expect(parseStoredOscConfig("{broken")).toEqual({
+      mode: "auto",
       host: DEFAULT_OSC_HOST,
       port: DEFAULT_OSC_PORT,
       autoStart: false,
@@ -85,7 +109,8 @@ describe("OSC config persistence & status sync", () => {
     expect(shouldSyncOscConfigFromStatus({ isListening: true })).toBe(true);
   });
 
-  test("リレーロール表示定義が leader / follower / conflict / stopped を返す", () => {
+  test("リレーロール表示定義が oscquery / leader / follower / conflict / stopped を返す", () => {
+    expect(resolveOscRelayRoleDisplay("oscquery").chipClass).toBe("primary");
     expect(resolveOscRelayRoleDisplay("leader").chipClass).toBe("primary");
     expect(resolveOscRelayRoleDisplay("follower").chipClass).toBe("secondary");
     expect(resolveOscRelayRoleDisplay("conflict").chipClass).toBe("error");

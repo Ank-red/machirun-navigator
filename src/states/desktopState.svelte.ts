@@ -1,4 +1,4 @@
-/** デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信・自動アップデート */
+/** デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信（単一オーナー調停）・自動アップデート */
 
 import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
@@ -12,14 +12,17 @@ import {
 } from "../core/cloudConfig.ts";
 import {
   getOscStatus,
+  getSharedOscConfig,
   loadStoredOscConfig,
   resetOscTrackingState,
+  saveSharedOscConfig,
   saveStoredOscConfig,
   shouldSyncOscConfigFromStatus,
   startOscListener,
   stopOscListener,
   subscribeOscPose,
   subscribeOscStatus,
+  syncTelemetryOwnership,
   validateOscPort,
 } from "../core/oscBridge.ts";
 import {
@@ -34,8 +37,10 @@ import {
 } from "../core/telemetryService.ts";
 import type {
   AvailableUpdateInfo,
+  OscBindMode,
   OscRelayRole,
   OscStatus,
+  TelemetryOwnerRole,
   UpdateProgressEvent,
   UpdateScope,
 } from "../core/types.ts";
@@ -45,6 +50,7 @@ import { routeState } from "./routeState.svelte.ts";
 
 const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
 const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+const TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS = 2_000;
 
 let positionTracker = new PositionTracker();
 let oscAutoStartEnabled = false;
@@ -53,13 +59,17 @@ const initialOscConfig = loadStoredOscConfig();
 oscAutoStartEnabled = initialOscConfig.autoStart;
 
 interface DesktopReactiveState {
+  oscMode: OscBindMode;
   oscHost: string;
   oscPort: number;
+  oscBoundPort: number | null;
   oscListening: boolean;
   oscRelayRole: OscRelayRole;
   oscError: string;
   latestPosition: PositionSnapshot | null;
   telemetryOptedIn: boolean;
+  telemetryOwnerRole: TelemetryOwnerRole;
+  telemetryOwnerName: string | null;
   telemetryBufferedCount: number;
   telemetryNotice: string;
   telemetryError: string;
@@ -74,14 +84,18 @@ interface DesktopReactiveState {
 
 /** Tauri デスクトップ専用リアクティブ状態 */
 export const desktopState = $state<DesktopReactiveState>({
+  oscMode: initialOscConfig.mode,
   oscHost: initialOscConfig.host,
   oscPort: initialOscConfig.port,
+  oscBoundPort: null,
   oscListening: false,
   oscRelayRole: "stopped",
   oscError: "",
   latestPosition: null,
 
   telemetryOptedIn: false,
+  telemetryOwnerRole: "disabled",
+  telemetryOwnerName: null,
   telemetryBufferedCount: 0,
   telemetryNotice: "",
   telemetryError: "",
@@ -135,34 +149,74 @@ function bindPositionTracker(
   }, false);
 }
 
+async function refreshTelemetryOwnership(): Promise<void> {
+  if (!IS_TAURI_BUILD || !IS_TAURI) return;
+  try {
+    const status = await syncTelemetryOwnership(desktopState.telemetryOptedIn);
+    if (!status) return;
+    desktopState.telemetryOwnerRole = status.role;
+    desktopState.telemetryOwnerName = status.ownerDisplayName;
+    telemetrySender.setSuspendedByPeer(status.role === "standby");
+    desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
+  } catch {
+    // ネイティブ応答待ちの過渡エラー時は直近状態を保持する
+  }
+}
+
 function applyOscStatusSnapshot(status: OscStatus): void {
   if (shouldSyncOscConfigFromStatus(status)) {
+    if (status.mode) {
+      desktopState.oscMode = status.mode;
+    }
     desktopState.oscHost = status.host;
     desktopState.oscPort = status.recvPort;
   }
   desktopState.oscListening = status.isListening;
+  desktopState.oscBoundPort = status.isListening
+    ? (status.boundPort ?? null)
+    : null;
   desktopState.oscRelayRole = status.relayRole;
+  void refreshTelemetryOwnership();
 }
 
 function persistCurrentOscConfig(
   autoStart: boolean = oscAutoStartEnabled,
+  syncSharedFile: boolean = true,
 ): void {
   oscAutoStartEnabled = autoStart;
   saveStoredOscConfig({
+    mode: desktopState.oscMode,
     host: desktopState.oscHost,
     port: desktopState.oscPort,
     autoStart,
   });
+  if (syncSharedFile && IS_TAURI_BUILD && IS_TAURI) {
+    const portCheck = validateOscPort(desktopState.oscPort);
+    if (portCheck.ok) {
+      void saveSharedOscConfig({
+        mode: desktopState.oscMode,
+        host: desktopState.oscHost,
+        recvPort: portCheck.port,
+      }).catch(() => {});
+    }
+  }
 }
 
-/** 現在の OSC 接続ホスト・ポートを即時 `localStorage` へ永続化する */
+/** OSC ポート割当方式（自動空きポート／固定ポート共有）を切り替えて永続化する */
+export function setOscBindMode(mode: OscBindMode): void {
+  if (!IS_TAURI_BUILD || !IS_TAURI || desktopState.oscListening) return;
+  desktopState.oscMode = mode;
+  persistCurrentOscConfig(oscAutoStartEnabled);
+}
+
+/** 現在の OSC 接続モード・ホスト・ポートを即時永続化する */
 export function persistOscConnectionFields(): void {
   if (!IS_TAURI_BUILD || !IS_TAURI) return;
   persistCurrentOscConfig(oscAutoStartEnabled);
 }
 
 /**
- * Tauri 起動時に OSC 購読・テレメトリ復元・座標変換／境界 `$effect` 追従・自動更新確認を初期化する
+ * Tauri 起動時に OSC 購読・テレメトリ復元・単一オーナー調停・座標変換／境界 `$effect` 追従・自動更新確認を初期化する
  */
 export function initializeDesktopServices(): () => void {
   if (!IS_TAURI_BUILD || !IS_TAURI) return () => {};
@@ -171,6 +225,7 @@ export function initializeDesktopServices(): () => void {
 
   const savedOscConfig = loadStoredOscConfig();
   oscAutoStartEnabled = savedOscConfig.autoStart;
+  desktopState.oscMode = savedOscConfig.mode;
   desktopState.oscHost = savedOscConfig.host;
   desktopState.oscPort = savedOscConfig.port;
 
@@ -188,12 +243,28 @@ export function initializeDesktopServices(): () => void {
     });
   });
 
-  void getOscStatus()
-    .then((status) => {
-      if (disposed || !status) return;
-      applyOscStatusSnapshot(status);
-      if (!status.isListening && savedOscConfig.autoStart) {
-        void handleStartOsc();
+  const ownershipInterval = setInterval(() => {
+    if (!disposed) {
+      void refreshTelemetryOwnership();
+    }
+  }, TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS);
+
+  void Promise.all([getOscStatus(), getSharedOscConfig()])
+    .then(([status, sharedCfg]) => {
+      if (disposed) return;
+      if (sharedCfg && (!status || !status.isListening)) {
+        desktopState.oscMode = sharedCfg.mode ?? savedOscConfig.mode;
+        desktopState.oscHost = sharedCfg.host;
+        desktopState.oscPort = sharedCfg.recvPort;
+        persistCurrentOscConfig(savedOscConfig.autoStart, false);
+      }
+      if (status) {
+        applyOscStatusSnapshot(status);
+        if (!status.isListening && savedOscConfig.autoStart) {
+          void handleStartOsc();
+        }
+      } else {
+        void refreshTelemetryOwnership();
       }
     })
     .catch(() => {});
@@ -228,6 +299,7 @@ export function initializeDesktopServices(): () => void {
 
   return () => {
     disposed = true;
+    clearInterval(ownershipInterval);
     stopReactiveSync();
     unlistenPose?.();
     unlistenPose = null;
@@ -253,18 +325,21 @@ export async function handleStartOsc(): Promise<void> {
   persistCurrentOscConfig(true);
   try {
     const status = await startOscListener({
+      mode: desktopState.oscMode,
       host: desktopState.oscHost,
       recvPort: portCheck.port,
     });
     applyOscStatusSnapshot(status);
-    persistCurrentOscConfig(true);
+    persistCurrentOscConfig(true, false);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     desktopState.oscError = message;
     desktopState.oscListening = false;
+    desktopState.oscBoundPort = null;
     desktopState.oscRelayRole = /他のアプリケーション|競合|占有/.test(message)
       ? "conflict"
       : "stopped";
+    void refreshTelemetryOwnership();
   }
 }
 
@@ -276,6 +351,9 @@ export async function handleStopOsc(): Promise<void> {
   try {
     const status = await stopOscListener();
     desktopState.oscListening = status?.isListening ?? false;
+    desktopState.oscBoundPort = desktopState.oscListening
+      ? (status?.boundPort ?? null)
+      : null;
     desktopState.oscRelayRole =
       status?.relayRole ?? (desktopState.oscListening ? "leader" : "stopped");
     if (!desktopState.oscListening) {
@@ -284,6 +362,7 @@ export async function handleStopOsc(): Promise<void> {
         routeState.applyCurrentPositionSnapshot(null);
       });
     }
+    void refreshTelemetryOwnership();
   } catch (err) {
     desktopState.oscError = err instanceof Error ? err.message : String(err);
   }
@@ -301,6 +380,7 @@ export function setTelemetryOptIn(enabled: boolean): void {
   desktopState.telemetryNotice = enabled
     ? "匿名移動ログの送信を有効にしました（60 秒ごとに自動送信します）。"
     : "匿名移動ログの送信を停止し、未送信データを破棄しました。";
+  void refreshTelemetryOwnership();
 }
 
 /** 未送信の匿名移動ログを今すぐクラウドへ送信する */
@@ -311,6 +391,7 @@ export async function flushTelemetryNow(): Promise<void> {
 
   desktopState.telemetryBusy = true;
   try {
+    await refreshTelemetryOwnership();
     const result = await telemetrySender.flushWithStatus();
     desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
     if (result.status === "disabled" && !telemetrySender.enabled) {

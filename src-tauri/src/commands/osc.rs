@@ -1,7 +1,7 @@
-//! ループバック限定 OSC 受信・Leader/Follower リレーの Tauri コマンド窓口。
+//! ループバック限定 OSC 受信（`OSCQuery` 自動割当／共有リレー）とテレメトリ調停の Tauri コマンド窓口。
 
 use crate::error::{AppError, AppResult};
-use crate::models::osc::{OscConfig, OscStatus};
+use crate::models::osc::{OscConfig, OscStatus, TelemetryOwnershipStatus};
 use crate::services::osc::{self, DEFAULT_APP_ID, EVENT_OSC_POSE, EVENT_OSC_STATUS};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
@@ -12,11 +12,32 @@ pub(crate) fn get_osc_status() -> OscStatus {
     osc::global_osc_state().status()
 }
 
-/// ループバック限定の OSC 座標受信（Leader / Follower リレー）を開始する（既存受信があれば先に停止）
+/// エコシステム共有の OSC 設定を読み込んで返す
+#[tauri::command]
+pub(crate) fn get_shared_osc_config() -> OscConfig {
+    osc::global_osc_state().shared_osc_config()
+}
+
+/// エコシステム共有の OSC 設定を検証のうえ保存する
+#[tauri::command]
+pub(crate) fn save_shared_osc_config(config: OscConfig) -> AppResult<OscConfig> {
+    let validated = osc::validate_osc_config(config)?;
+    osc::global_osc_state().save_osc_config(&validated);
+    Ok(validated)
+}
+
+/// プロセス間のテレメトリ単一送信オーナー状態を同期して返す
+#[tauri::command]
+pub(crate) fn sync_telemetry_ownership(opted_in: bool) -> TelemetryOwnershipStatus {
+    osc::global_osc_state().sync_telemetry_ownership(opted_in)
+}
+
+/// ループバック限定の OSC 座標受信を開始する（既存受信があれば先に停止）
 #[tauri::command]
 pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> AppResult<OscStatus> {
     let validated = osc::validate_osc_config(config)?;
     let state = osc::global_osc_state();
+    state.save_osc_config(&validated);
     if let Some(prev) = state.take_running() {
         prev.stop().await;
     }
@@ -25,7 +46,7 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
     let app_for_role = app.clone();
     let state_for_role = Arc::clone(&state);
 
-    let (handle, initial_role) = match osc::spawn_osc_listener(
+    let (handle, initial_role, runtime) = match osc::spawn_osc_listener(
         &validated,
         DEFAULT_APP_ID,
         state.shared_pose_state(),
@@ -50,16 +71,17 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
         }
     };
 
-    state.set_running(validated, handle, initial_role);
+    state.set_running(validated, handle, initial_role, runtime);
     let status = state.status();
     let _ = app.emit(EVENT_OSC_STATUS, status.clone());
     Ok(status)
 }
 
-/// 稼働中の OSC 座標受信を停止して UDP ポートまたは購読登録を解放する
+/// 稼働中の OSC 座標受信を停止して UDP ポート・購読・テレメトリ送信オーナー登録を解放する
 #[tauri::command]
 pub(crate) async fn stop_osc_listener(app: AppHandle) -> AppResult<OscStatus> {
     let state = osc::global_osc_state();
+    state.leave_telemetry();
     if let Some(prev) = state.take_running() {
         prev.stop().await;
     }

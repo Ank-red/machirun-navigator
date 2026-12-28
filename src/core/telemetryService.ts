@@ -42,6 +42,12 @@ export function resolveTelemetryFlushFeedback(
         notice: "",
         error: "先に匿名移動ログの送信を有効にしてください。",
       };
+    case "standby":
+      return {
+        notice:
+          "他の起動中アプリが代表して移動ログを送信しているため、重複送信を自動待機中です。",
+        error: "",
+      };
     case "empty":
       return { notice: "送信待ちの移動ログはありません。", error: "" };
     case "busy":

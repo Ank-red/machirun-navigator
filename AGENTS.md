@@ -39,7 +39,7 @@
 - **`@ankred/toolkit-dev` のランタイム非依存**: ビルド設定（`@ankred/toolkit-dev/vite`）・型（`env`）・開発 CLI のみ利用し、ブラウザ実行コードからランタイム import しない。
 - **Tauri CSP ワイルドカード禁止**: `src-tauri/tauri.conf.json` の CSP に `*` / `https:` / `http:` の単独ワイルドカードを含めず、実利用する公式オリジンおよびローカル・Tauri 内部スキームのみに限定する（`tests/cspPolicy.test.ts` で自動検証）。
 - **テレメトリ送信のオプトイン原則・E2EE 暗号化必須**: 移動ログ収集はオプトイン限定（既定 `false` / Fail-Closed）とし、`@ankred/toolkit-machirun/cloud` の `CloudTelemetrySender`（`requireEncryption: true`・3D ワールド境界フィルタ・世代番号中断）経由で送信する。
-- **ループバック限定 OSC と安全 IPC 境界**: OSC 受信・Leader/Follower 共有リレーは `toolkit-vr`（`osc-relay` feature）を用い、ループバックアドレス限定とする。SteamVR オーバーレイは `toolkit-vr` の `OverlayUiConfig`（ローカルパス項目非含有）と受動接続（`start_passive`）を用い、強制起動を行わない。
+- **ループバック限定 OSC・単一テレメトリ送信調停と安全 IPC 境界**: OSC 受信（`OSCQuery` 動的空きポート自動割当および固定ポート Leader/Follower 共有リレー）と複数アプリ間の単一テレメトリ送信オーナー調停は `toolkit-machirun` を用い、ループバックアドレス限定とする。SteamVR オーバーレイは `toolkit-vr` の `OverlayUiConfig`（ローカルパス項目非含有）と受動接続（`start_passive`）を用い、強制起動を行わない。
 - **Web 版とデスクトップ版の分離**: `src/core/platform.ts` の `IS_TAURI_BUILD`（ビルド時定数）および `IS_TAURI`（実行時判定）により、Web PWA ビルドから `@tauri-apps/*` ランタイムコードを分離し、Tauri ビルドでは `VitePWA` を無効化する。
 - **Public (`GPL-3.0-only`) 境界厳守**: Private リポジトリへ依存してはならない。公開 Markdown 内に `../ankred-handler-one/` への Markdown リンク記法を書かず、非リンクのインラインコード表記とする。
 

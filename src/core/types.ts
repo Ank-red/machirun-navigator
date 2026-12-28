@@ -1,7 +1,17 @@
 /** アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用） */
 
+import type {
+  OscBindMode,
+  TelemetryOwnerRole,
+  TelemetryOwnershipStatus,
+} from "@ankred/toolkit-machirun";
+
+export type { OscBindMode, TelemetryOwnerRole, TelemetryOwnershipStatus };
+
 /** OSC 受信設定 */
 export interface OscConfig {
+  /** ポート割当方式（既定 `"auto"`: OSCQuery 空きポート、`"manual"`: 固定ポート共有リレー） */
+  readonly mode?: OscBindMode;
   /** バインド対象ループバックホスト（`127.0.0.1` / `localhost` / `::1`） */
   readonly host: string;
   /** UDP 受信ポート番号（1〜65535、既定 `9001`） */
@@ -26,18 +36,23 @@ export interface OscPoseEvent {
   readonly receivedAtMs?: number;
 }
 
-/** OSC 受信リレーの動作ロール */
-export type OscRelayRole = "stopped" | "leader" | "follower" | "conflict";
+/** OSC 受信ランタイムの動作ロール */
+export type OscRelayRole =
+  "stopped" | "oscquery" | "leader" | "follower" | "conflict";
 
 /** OSC 受信ステータス */
 export interface OscStatus {
   /** 受信タスクが稼働中か */
   readonly isListening: boolean;
+  /** 実効または設定済みのポート割当方式 */
+  readonly mode?: OscBindMode;
   /** 正規化済みホスト名 */
   readonly host: string;
-  /** 受信ポート番号 */
+  /** 固定設定の受信ポート番号 */
   readonly recvPort: number;
-  /** 現在のループバックリレー動作ロール */
+  /** 実際にバインド中のローカル UDP ポート番号（稼働中のみ） */
+  readonly boundPort?: number | null;
+  /** 現在のループバック受信・リレー動作ロール */
   readonly relayRole: OscRelayRole;
   /** 最新受信座標 */
   readonly latestPose: OscPose | null;

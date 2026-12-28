@@ -196,6 +196,14 @@ describe("resolveTelemetryFlushFeedback", () => {
 
     expect(
       resolveTelemetryFlushFeedback({
+        status: "standby",
+        sentBatches: 0,
+        rejectedBatches: 0,
+      }).notice,
+    ).toContain("他の起動中アプリ");
+
+    expect(
+      resolveTelemetryFlushFeedback({
         status: "rejected",
         sentBatches: 0,
         rejectedBatches: 1,

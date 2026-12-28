@@ -1,8 +1,11 @@
-//! OSC 位置受信の設定・座標・ステータス型定義（基盤型は `toolkit-vr::osc_relay` を再利用）。
+//! OSC 位置受信の設定・座標・ステータス・テレメトリ調停型定義（基盤型は `toolkit-machirun` を再利用）。
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-pub use toolkit_vr::osc_relay::{OscConfig, OscRelayRole, Pose};
+pub use toolkit_machirun::{
+    OscBindMode, OscConfig, OscRelayRole, OscRuntimeInfo, Pose, TelemetryOwnerRole,
+    TelemetryOwnershipStatus,
+};
 
 /// フロントエンドへ送出する OSC 座標受信イベント
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -22,11 +25,15 @@ pub struct OscPoseEvent {
 pub struct OscStatus {
     /// 受信タスクが稼働中か
     pub is_listening: bool,
+    /// 実効または設定済みのポート割当方式（`auto` / `manual`）
+    pub mode: OscBindMode,
     /// 正規化済みホスト名
     pub host: String,
-    /// 受信ポート番号
+    /// 固定設定の受信ポート番号
     pub recv_port: u16,
-    /// 現在のループバックリレー動作ロール
+    /// 実際にバインド中のローカル UDP ポート番号（稼働中のみ）
+    pub bound_port: Option<u16>,
+    /// 現在のループバック受信・リレー動作ロール
     pub relay_role: OscRelayRole,
     /// 最新受信座標
     pub latest_pose: Option<Pose>,

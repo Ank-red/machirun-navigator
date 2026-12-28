@@ -36,6 +36,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             commands::osc::get_osc_status,
+            commands::osc::get_shared_osc_config,
+            commands::osc::save_shared_osc_config,
+            commands::osc::sync_telemetry_ownership,
             commands::osc::start_osc_listener,
             commands::osc::stop_osc_listener,
             commands::updater::check_update_with_endpoint,
