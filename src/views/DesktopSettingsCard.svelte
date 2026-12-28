@@ -14,6 +14,7 @@
     handleStartOsc,
     handleStopOsc,
     persistOscConnectionFields,
+    setOscBindMode,
     setTelemetryOptIn,
   } from "../states/desktopState.svelte.ts";
   import {
@@ -112,7 +113,7 @@
 
       <div class="small-text">
         状態: {desktopState.oscListening
-          ? `接続待機・受信中（${oscRoleDisplay.label}）`
+          ? `接続待機・受信中（${oscRoleDisplay.label}${desktopState.oscBoundPort ? ` / UDP ${desktopState.oscBoundPort}` : ""}）`
           : desktopState.oscRelayRole === "conflict"
             ? "ポート競合により停止中"
             : "停止中"}
@@ -141,8 +142,45 @@
 
       <details class="port-details">
         <summary class="small-text muted">
-          接続ポート詳細設定（通常は変更不要）
+          接続方式・ポート詳細設定（通常は変更不要）
         </summary>
+        <div class="osc-mode-section">
+          <div
+            class="placement-row"
+            role="group"
+            aria-label="OSC ポート割当方式"
+          >
+            <button
+              type="button"
+              class={[
+                "small max",
+                desktopState.oscMode === "auto" ? "primary" : "border",
+              ]}
+              aria-pressed={desktopState.oscMode === "auto"}
+              disabled={desktopState.oscListening}
+              onclick={() => setOscBindMode("auto")}
+            >
+              <span>自動（空きポート）</span>
+            </button>
+            <button
+              type="button"
+              class={[
+                "small max",
+                desktopState.oscMode === "manual" ? "primary" : "border",
+              ]}
+              aria-pressed={desktopState.oscMode === "manual"}
+              disabled={desktopState.oscListening}
+              onclick={() => setOscBindMode("manual")}
+            >
+              <span>固定ポート共有</span>
+            </button>
+          </div>
+          <p class="small-text muted no-margin">
+            {desktopState.oscMode === "auto"
+              ? "OSCQuery で空きポートを自動割当し、9001 番ポートの競合を回避します。"
+              : "指定した固定ポートで待ち受け、対応アプリ間で座標を共有中継します。"}
+          </p>
+        </div>
         <div class="osc-grid">
           <div class="field label border small">
             <input
@@ -169,7 +207,11 @@
               onchange={() => persistOscConnectionFields()}
               disabled={desktopState.oscListening}
             />
-            <label for={`${uid}-osc-port`}>受信ポート</label>
+            <label for={`${uid}-osc-port`}>
+              {desktopState.oscMode === "auto"
+                ? "フォールバックポート"
+                : "受信ポート"}
+            </label>
           </div>
         </div>
       </details>
@@ -214,6 +256,11 @@
         </button>
       </div>
 
+      {#if desktopState.telemetryOptedIn && desktopState.telemetryOwnerRole === "standby"}
+        <p class="small-text muted no-margin">
+          現在 {desktopState.telemetryOwnerName ?? "他の対応アプリ"} が代表して送信を担当しているため、このアプリからの重複送信は自動待機中です。
+        </p>
+      {/if}
       {#if desktopState.telemetryNotice}
         <p class="small-text primary-text no-margin">
           {desktopState.telemetryNotice}
@@ -431,10 +478,10 @@
 
   .vr-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
     flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .placement-row {
@@ -470,8 +517,8 @@
   }
 
   .mount-grid button {
-    padding-inline: 0.4rem;
     min-inline-size: 0;
+    padding-inline: 0.4rem;
     font-size: 0.78rem;
   }
 
@@ -479,17 +526,17 @@
     block-size: auto;
     min-block-size: 2.25rem;
     padding-block: 0.35rem;
-    white-space: normal;
     line-height: 1.25;
     text-align: start;
+    white-space: normal;
   }
 
   .vr-preview {
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 0.35rem;
+    align-items: center;
     max-block-size: 13rem;
+    padding: 0.35rem;
     overflow: hidden;
   }
 
@@ -507,13 +554,20 @@
   }
 
   .port-details {
-    border-top: 1px solid var(--outline-variant);
     padding-top: 0.45rem;
+    border-top: 1px solid var(--outline-variant);
   }
 
   .port-details summary {
-    cursor: pointer;
     margin-bottom: 0.45rem;
+    cursor: pointer;
+  }
+
+  .osc-mode-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-bottom: 0.55rem;
   }
 
   .osc-grid {

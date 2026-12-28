@@ -1,11 +1,11 @@
 /** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離） */
 
 import { sanitizeExternalUrl } from "@ankred/toolkit-ui";
-import { formatByteSize } from "@ankred/toolkit-ui/updater";
 import type {
   SettingsChangelogRelease,
   SettingsLicenseItem,
 } from "@ankred/toolkit-ui/svelte";
+import { formatByteSize } from "@ankred/toolkit-ui/updater";
 import {
   MACHIRUN_DOWNLOAD_SITE_URL,
   MACHIRUN_PASSENGER_PORTAL_URL,
@@ -107,6 +107,8 @@ export class InfoState {
   updateStatusMessage = $state("");
   updateErrorMessage = $state("");
   #checkSeq = 0;
+  private readonly byteFormatter = formatByteSize;
+  private readonly urlSanitizer = sanitizeExternalUrl;
 
   constructor() {
     this.issuesUrl = `${this.repositoryUrl.replace(/\/+$/, "")}/issues`;
@@ -125,15 +127,15 @@ export class InfoState {
 
   formatDownloadBytes(progress: UpdateProgressEvent | null): string {
     if (!progress) return "";
-    const dl = formatByteSize(progress.downloadedBytes);
+    const dl = this.byteFormatter(progress.downloadedBytes);
     if (progress.totalBytes && progress.totalBytes > 0) {
-      return `${dl} / ${formatByteSize(progress.totalBytes)}`;
+      return `${dl} / ${this.byteFormatter(progress.totalBytes)}`;
     }
     return dl;
   }
 
   async openExternalUrl(url: string): Promise<void> {
-    const safeUrl = sanitizeExternalUrl(url);
+    const safeUrl = this.urlSanitizer(url);
     if (!safeUrl) return;
     if (
       !(typeof __IS_TAURI_BUILD__ === "boolean" && !__IS_TAURI_BUILD__) &&

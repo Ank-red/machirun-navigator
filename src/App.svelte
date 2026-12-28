@@ -97,21 +97,21 @@
 
 <style>
   .app-grid {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    inline-size: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 auto;
     grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas: none;
+    inline-size: 100%;
+    min-block-size: 0;
     overflow: hidden;
   }
 
   .map-workspace {
     grid-area: 2 / 1;
-    min-block-size: 0;
-    min-inline-size: 0;
     inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 0;
     overflow: clip;
   }
 

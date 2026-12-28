@@ -1,4 +1,4 @@
-/** layers/ および public/local-map/ が Git 追跡・ステージ対象外であることを機械検証する安全テスト */
+/** Layers/ および public/local-map/ が Git 追跡・ステージ対象外であることを機械検証する安全テスト */
 
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";

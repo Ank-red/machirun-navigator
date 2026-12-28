@@ -46,50 +46,50 @@
 <style>
   /* PC 広幅（>= 760px）: グリッド上端のコンパクトな上部ナビゲーションバー */
   .app-nav {
+    z-index: var(--ank-z-drawer, 40);
+    display: flex;
     grid-row: 1;
     grid-column: 1;
-    display: flex;
-    align-items: center;
     justify-content: flex-start;
+    align-items: center;
     gap: 0.25rem;
-    padding: 0.3rem 0.75rem;
-    margin: 0;
-    border-block-end: 1px solid var(--outline-variant);
-    z-index: var(--ank-z-drawer, 40);
     min-inline-size: 0;
+    margin: 0;
+    padding: 0.3rem 0.75rem;
     overflow-x: auto;
+    border-block-end: 1px solid var(--outline-variant);
   }
 
   .nav-item {
     display: inline-flex;
+    flex-shrink: 0;
     flex-direction: row;
-    align-items: center;
     justify-content: center;
+    align-items: center;
     gap: 0.4rem;
-    block-size: 2.25rem;
     min-inline-size: 0;
-    padding-inline: 0.85rem;
+    block-size: 2.25rem;
     margin: 0;
-    border-radius: 9999px;
-    color: var(--on-surface-variant);
+    padding-inline: 0.85rem;
     font-size: 0.86rem;
     font-weight: 500;
     white-space: nowrap;
-    flex-shrink: 0;
+    color: var(--on-surface-variant);
+    border-radius: 9999px;
     transition:
       background-color 140ms ease,
       color 140ms ease;
   }
 
   .nav-item:hover {
-    background-color: var(--surface-container-highest);
     color: var(--on-surface);
+    background-color: var(--surface-container-highest);
   }
 
   .nav-item.is-active {
-    background-color: var(--secondary-container);
-    color: var(--on-secondary-container);
     font-weight: 600;
+    color: var(--on-secondary-container);
+    background-color: var(--secondary-container);
   }
 
   .nav-icon {
@@ -109,9 +109,9 @@
       justify-content: space-around;
       gap: 0.1rem;
       padding: 0.25rem 0.35rem calc(0.25rem + env(safe-area-inset-bottom, 0px));
-      border-block-end: none;
-      border-block-start: 1px solid var(--outline-variant);
       overflow-x: hidden;
+      border-block-start: 1px solid var(--outline-variant);
+      border-block-end: none;
     }
 
     .nav-item {
@@ -120,8 +120,8 @@
       gap: 0.15rem;
       block-size: 3.5rem;
       padding: 0.25rem 0.2rem;
-      border-radius: 0.85rem;
       font-size: 0.7rem;
+      border-radius: 0.85rem;
     }
 
     .nav-icon {

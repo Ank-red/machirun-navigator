@@ -1,11 +1,11 @@
 /** OSC 受信購読（単調非減少 ms 時刻優先）およびテレメトリ送信結果フィードバック補助 */
 
-import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import type {
   PositionSample,
   PositionSnapshot,
 } from "@ankred/toolkit-machirun";
 import type { TelemetryFlushResult } from "@ankred/toolkit-machirun/cloud";
+import { CameraPoseMotionDetector } from "@ankred/toolkit-machirun/position";
 import type { OscPoseEvent } from "./types.ts";
 
 /** 手動フラッシュ結果として UI に表示する通知／エラー文言 */
@@ -27,9 +27,7 @@ export interface OscPoseSubscriptionOptions {
   readonly nowMs?: () => number;
 }
 
-/**
- * 構造化 `TelemetryFlushResult` から誤解のない UI メッセージを解決する
- */
+/** 構造化 `TelemetryFlushResult` から誤解のない UI メッセージを解決する */
 export function resolveTelemetryFlushFeedback(
   result: TelemetryFlushResult,
   lastErrorMessage: string = "",
@@ -41,6 +39,12 @@ export function resolveTelemetryFlushFeedback(
       return {
         notice: "",
         error: "先に匿名移動ログの送信を有効にしてください。",
+      };
+    case "standby":
+      return {
+        notice:
+          "他の起動中アプリが代表して移動ログを送信しているため、重複送信を自動待機中です。",
+        error: "",
       };
     case "empty":
       return { notice: "送信待ちの移動ログはありません。", error: "" };
@@ -87,9 +91,7 @@ export function resolveOscEventTimestampMs(
   return Number.isFinite(parsed) && parsed > 0 ? parsed : nowFn();
 }
 
-/**
- * OSC 位置購読を `disposed` ガード付きで登録し、平滑化・方位補正済み `PositionSnapshot` をテレメトリへ記録する
- */
+/** OSC 位置購読を `disposed` ガード付きで登録し、平滑化・方位補正済み `PositionSnapshot` をテレメトリへ記録する */
 export async function attachOscPoseTelemetrySubscription(
   options: OscPoseSubscriptionOptions,
 ): Promise<void> {

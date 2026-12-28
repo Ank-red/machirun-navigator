@@ -68,20 +68,20 @@
 
 <style>
   .app-header {
+    --header-wordmark-h: 1.45rem;
     position: relative;
     z-index: var(--ank-z-header, 50);
     flex-shrink: 0;
     padding-inline: 0.75rem;
     border-block-end: 1px solid var(--outline-variant);
-    --header-wordmark-h: 1.45rem;
   }
 
   .header-row {
     display: flex;
     align-items: center;
+    gap: 0.4rem;
     min-inline-size: 0;
     min-block-size: 2.75rem;
-    gap: 0.4rem;
   }
 
   .header-spacer {
@@ -91,11 +91,11 @@
 
   .brand-group {
     display: inline-flex;
+    flex-shrink: 1;
     align-items: center;
     min-inline-size: 0;
-    flex-shrink: 1;
-    overflow: hidden;
     margin: 0;
+    overflow: hidden;
     font-size: inherit;
     font-weight: inherit;
     line-height: inherit;
@@ -114,13 +114,13 @@
 
   @media (max-width: 759.98px) {
     .app-header {
-      padding-inline: 0.55rem;
       --header-wordmark-h: 1.2rem;
+      padding-inline: 0.55rem;
     }
 
     .header-row {
-      min-block-size: 2.5rem;
       gap: 0.25rem;
+      min-block-size: 2.5rem;
     }
 
     .update-label-full {
@@ -132,11 +132,11 @@
     }
 
     .download-link {
-      block-size: 2rem;
+      justify-content: center;
       inline-size: 2rem;
       min-inline-size: 0;
+      block-size: 2rem;
       padding: 0;
-      justify-content: center;
     }
 
     .theme-btn {

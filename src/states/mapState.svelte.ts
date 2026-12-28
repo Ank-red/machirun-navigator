@@ -57,6 +57,30 @@ function formatMapLoadError(err: unknown): string {
   return "地図データを読み込めませんでした。通信状態を確認のうえ、再試行してください。";
 }
 
+function resolveInitialBundleCenter(
+  bundle: CloudMapBundle,
+  manifestWorldBounds: GeoBounds | undefined,
+): GeoPoint {
+  if (bundle.world?.defaultCenter) {
+    return bundle.world.defaultCenter;
+  }
+  if (manifestWorldBounds) {
+    return {
+      lon: (manifestWorldBounds.minLon + manifestWorldBounds.maxLon) * 0.5,
+      lat: (manifestWorldBounds.minLat + manifestWorldBounds.maxLat) * 0.5,
+    };
+  }
+  return bundle.center;
+}
+
+function buildFetchCloudMapParams(options: LoadCloudMapOptions) {
+  return {
+    catalogUrl: options.catalogUrl ?? CLOUD_MAP_CATALOG_URL,
+    ...(options.bustCache ? { bustCache: true } : {}),
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+  };
+}
+
 /** `MapState.loadCloudMap` のオプション */
 export interface LoadCloudMapOptions {
   readonly bustCache?: boolean;
@@ -143,11 +167,9 @@ class MapState {
     this.noticeMessage = "";
 
     try {
-      const bundle = await fetchCloudMapBundle({
-        catalogUrl: options.catalogUrl ?? CLOUD_MAP_CATALOG_URL,
-        ...(options.bustCache ? { bustCache: true } : {}),
-        ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
-      });
+      const bundle = await fetchCloudMapBundle(
+        buildFetchCloudMapParams(options),
+      );
       if (requestId !== this.#requestSeq) return null;
 
       const baseLayers = applyInitialBasemapVisibility(bundle.layers);
@@ -173,16 +195,10 @@ class MapState {
         nextLayers,
         manifestWorldBounds,
       );
-      const initialBundleCenter =
-        bundle.world?.defaultCenter ??
-        (manifestWorldBounds
-          ? {
-              lon:
-                (manifestWorldBounds.minLon + manifestWorldBounds.maxLon) * 0.5,
-              lat:
-                (manifestWorldBounds.minLat + manifestWorldBounds.maxLat) * 0.5,
-            }
-          : bundle.center);
+      const initialBundleCenter = resolveInitialBundleCenter(
+        bundle,
+        manifestWorldBounds,
+      );
       const viewportDecision = resolveReloadViewportDecision({
         hasInitializedViewport: this.#hasInitializedViewport,
         preserveViewport: options.preserveViewport,

@@ -1,4 +1,4 @@
-/** layerCatalog アダプタと @ankred/toolkit-machirun/layers 統合の単体テスト */
+/** LayerCatalog アダプタと @ankred/toolkit-machirun/layers 統合の単体テスト */
 
 import { describe, expect, test } from "bun:test";
 import {

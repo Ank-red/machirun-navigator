@@ -1,30 +1,34 @@
 {
   "compilerOptions": {
-    "target": "ES2023",
-    "useDefineForClassFields": true,
-    "module": "ESNext",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "moduleDetection": "force",
-    "noEmit": true,
-    "strict": true,
     "erasableSyntaxOnly": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUncheckedSideEffectImports": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true,
-    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
     "skipLibCheck": true,
-    "types": ["svelte", "vite/client", "bun", "node"]
+    "strict": true,
+    "target": "ES2023",
+    "types": ["bun", "node", "svelte", "vite/client"],
+    "useDefineForClassFields": true,
+    "verbatimModuleSyntax": true
   },
   "include": [
-    "src/**/*.ts",
+    "scripts/**/*.ts",
     "src/**/*.d.ts",
     "src/**/*.svelte",
-    "scripts/**/*.ts",
+    "src/**/*.ts",
     "tests/**/*.ts",
     "vite.config.ts"
-  ]
+  ],
+  "exclude": [".worktrees", "dist", "node_modules", "src-tauri/target"]
 }

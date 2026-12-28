@@ -1,15 +1,15 @@
 /** テレメトリ購読ガード・単調非減少 ms 時刻優先・構造化フィードバックの単体テスト */
 
 import { describe, expect, test } from "bun:test";
+import type {
+  PositionSample,
+  PositionSnapshot,
+} from "@ankred/toolkit-machirun";
 import {
   CloudTelemetrySender,
   fetchCloudMapBundle,
 } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
-import type {
-  PositionSample,
-  PositionSnapshot,
-} from "@ankred/toolkit-machirun";
 import {
   attachOscPoseTelemetrySubscription,
   resolveOscEventTimestampMs,
@@ -193,6 +193,14 @@ describe("resolveTelemetryFlushFeedback", () => {
         rejectedBatches: 0,
       }).notice,
     ).toBe("現在、別の送信処理を実行中です。");
+
+    expect(
+      resolveTelemetryFlushFeedback({
+        status: "standby",
+        sentBatches: 0,
+        rejectedBatches: 0,
+      }).notice,
+    ).toContain("他の起動中アプリ");
 
     expect(
       resolveTelemetryFlushFeedback({

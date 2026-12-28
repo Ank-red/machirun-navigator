@@ -1,8 +1,13 @@
 /** OSC ポート検証・停止時リセットおよび VR ミニマップ向き連動・キャプション一本化の回帰テスト */
 
 import { describe, expect, test } from "bun:test";
-import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
+import { PositionTracker } from "@ankred/toolkit-machirun/position";
+import {
+  buildVrMiniMapRenderKey,
+  resolveVrMiniMapSize,
+} from "@ankred/toolkit-machirun/vr-minimap";
+import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
 import {
   DEFAULT_OSC_HOST,
   DEFAULT_OSC_PORT,
@@ -12,11 +17,6 @@ import {
   shouldSyncOscConfigFromStatus,
   validateOscPort,
 } from "../src/core/oscBridge.ts";
-import {
-  buildVrMiniMapRenderKey,
-  resolveVrMiniMapSize,
-} from "@ankred/toolkit-machirun/vr-minimap";
-import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
 import { buildNavigatorVrPanelState } from "../src/core/vrOverlay.ts";
 
 describe("validateOscPort", () => {
@@ -51,12 +51,13 @@ describe("validateOscPort", () => {
 });
 
 describe("OSC config persistence & status sync", () => {
-  test("保存済み JSON からホスト・ポート・autoStart を安全に復元する", () => {
+  test("保存済み JSON からモード・ホスト・ポート・autoStart を安全に復元する", () => {
     expect(
       parseStoredOscConfig(
         JSON.stringify({ host: "localhost", port: 9123, autoStart: true }),
       ),
     ).toEqual({
+      mode: "auto",
       host: "127.0.0.1",
       port: 9123,
       autoStart: true,
@@ -64,15 +65,38 @@ describe("OSC config persistence & status sync", () => {
 
     expect(
       parseStoredOscConfig(
-        JSON.stringify({ host: "0.0.0.0", port: 99999, autoStart: "yes" }),
+        JSON.stringify({
+          mode: "manual",
+          host: "127.0.0.1",
+          port: 9001,
+          autoStart: false,
+        }),
       ),
     ).toEqual({
+      mode: "manual",
+      host: "127.0.0.1",
+      port: 9001,
+      autoStart: false,
+    });
+
+    expect(
+      parseStoredOscConfig(
+        JSON.stringify({
+          mode: "invalid",
+          host: "0.0.0.0",
+          port: 99999,
+          autoStart: "yes",
+        }),
+      ),
+    ).toEqual({
+      mode: "auto",
       host: DEFAULT_OSC_HOST,
       port: DEFAULT_OSC_PORT,
       autoStart: false,
     });
 
     expect(parseStoredOscConfig("{broken")).toEqual({
+      mode: "auto",
       host: DEFAULT_OSC_HOST,
       port: DEFAULT_OSC_PORT,
       autoStart: false,
@@ -85,7 +109,8 @@ describe("OSC config persistence & status sync", () => {
     expect(shouldSyncOscConfigFromStatus({ isListening: true })).toBe(true);
   });
 
-  test("リレーロール表示定義が leader / follower / conflict / stopped を返す", () => {
+  test("リレーロール表示定義が oscquery / leader / follower / conflict / stopped を返す", () => {
+    expect(resolveOscRelayRoleDisplay("oscquery").chipClass).toBe("primary");
     expect(resolveOscRelayRoleDisplay("leader").chipClass).toBe("primary");
     expect(resolveOscRelayRoleDisplay("follower").chipClass).toBe("secondary");
     expect(resolveOscRelayRoleDisplay("conflict").chipClass).toBe("error");

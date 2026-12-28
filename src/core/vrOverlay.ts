@@ -1,10 +1,5 @@
 /** SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ */
 
-import {
-  estimateRemainingDurationSec,
-  formatDistanceM,
-  formatDurationSec,
-} from "@ankred/toolkit-machirun/routing";
 import type {
   MapOrientationMode,
   PositionSnapshot,
@@ -12,6 +7,11 @@ import type {
   RouteProgress,
   TravelMode,
 } from "@ankred/toolkit-machirun";
+import {
+  estimateRemainingDurationSec,
+  formatDistanceM,
+  formatDurationSec,
+} from "@ankred/toolkit-machirun/routing";
 import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
 import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
 
@@ -230,9 +230,7 @@ function clampMountPreset(value: unknown, fallback: MountPreset): MountPreset {
   return fallback;
 }
 
-/**
- * 既定の VR オーバーレイ動作設定を生成する
- */
+/** 既定の VR オーバーレイ動作設定を生成する */
 export function defaultVrOverlayConfig(): VrOverlayConfig {
   return {
     widthM: 0.145,
@@ -326,19 +324,34 @@ function normalizeWatchGestureConfig(
   };
 }
 
+function normalizeHudInfoPosition(
+  raw: VrHeadLockedConfig["infoPosition"] | undefined,
+  fallback: VrHeadLockedConfig["infoPosition"],
+): VrHeadLockedConfig["infoPosition"] {
+  if (
+    raw === "above" ||
+    raw === "below" ||
+    raw === "hidden" ||
+    raw === "oppositeSide"
+  ) {
+    return raw;
+  }
+  return fallback;
+}
+
+function normalizePointerHand(
+  raw: VrHeadLockedConfig["pointerHand"] | undefined,
+): VrHeadLockedConfig["pointerHand"] {
+  return raw === "left" || raw === "right" ? raw : "either";
+}
+
 function normalizeHeadLockedConfig(
   hl: Partial<VrHeadLockedConfig> | undefined,
   d: VrHeadLockedConfig,
 ): VrHeadLockedConfig {
   return {
     side: hl?.side === "left" ? "left" : "right",
-    infoPosition:
-      hl?.infoPosition === "above" ||
-      hl?.infoPosition === "below" ||
-      hl?.infoPosition === "hidden" ||
-      hl?.infoPosition === "oppositeSide"
-        ? hl.infoPosition
-        : d.infoPosition,
+    infoPosition: normalizeHudInfoPosition(hl?.infoPosition, d.infoPosition),
     horizontalAngleDeg: clampFinite(
       hl?.horizontalAngleDeg,
       d.horizontalAngleDeg,
@@ -356,10 +369,7 @@ function normalizeHeadLockedConfig(
     infoWidthM: clampFinite(hl?.infoWidthM, d.infoWidthM, 0.05, 1.0),
     idleAlpha: clampFinite(hl?.idleAlpha, d.idleAlpha, 0.1, 1.0),
     infoAlpha: clampFinite(hl?.infoAlpha, d.infoAlpha, 0.1, 1.0),
-    pointerHand:
-      hl?.pointerHand === "left" || hl?.pointerHand === "right"
-        ? hl.pointerHand
-        : "either",
+    pointerHand: normalizePointerHand(hl?.pointerHand),
     rayMaxDistanceM: clampFinite(
       hl?.rayMaxDistanceM,
       d.rayMaxDistanceM,
@@ -378,23 +388,54 @@ function normalizeExtraExternalKeys(rawKeys: unknown): string[] {
     .slice(0, MAX_EXTRA_EXTERNAL_KEYS);
 }
 
-/**
- * 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す
- */
+function normalizeCustomOffsetConfig(
+  co: Partial<VrOverlayConfig["customOffset"]> | undefined,
+  d: VrOverlayConfig["customOffset"],
+): VrOverlayConfig["customOffset"] {
+  return {
+    xM: clampFinite(co?.xM, d.xM, -0.5, 0.5),
+    yM: clampFinite(co?.yM, d.yM, -0.5, 0.5),
+    zM: clampFinite(co?.zM, d.zM, -0.5, 0.5),
+    pitchDeg: clampFinite(co?.pitchDeg, d.pitchDeg, -180, 180),
+    yawDeg: clampFinite(co?.yawDeg, d.yawDeg, -180, 180),
+    rollDeg: clampFinite(co?.rollDeg, d.rollDeg, -180, 180),
+  };
+}
+
+function normalizeTouchConfig(
+  tc: Partial<VrOverlayConfig["touch"]> | undefined,
+  d: VrOverlayConfig["touch"],
+): VrOverlayConfig["touch"] {
+  const offsetRaw = tc?.pointerOffsetM;
+  return {
+    rayMaxDistanceM: clampFinite(
+      tc?.rayMaxDistanceM,
+      d.rayMaxDistanceM,
+      0.1,
+      3.0,
+    ),
+    debounceMs: clampInt(tc?.debounceMs, d.debounceMs, 0, 5000),
+    hapticPulseUs: clampInt(tc?.hapticPulseUs, d.hapticPulseUs, 0, 3999),
+    pointerOffsetM: [
+      clampFinite(offsetRaw?.[0], d.pointerOffsetM[0], -0.5, 0.5),
+      clampFinite(offsetRaw?.[1], d.pointerOffsetM[1], -0.5, 0.5),
+      clampFinite(offsetRaw?.[2], d.pointerOffsetM[2], -0.5, 0.5),
+    ],
+  };
+}
+
+function normalizeMaxUploadHz(rawHz: unknown): number | null {
+  return typeof rawHz === "number" && Number.isFinite(rawHz) && rawHz > 0
+    ? clampInt(rawHz, 30, 1, 60)
+    : null;
+}
+
+/** 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す */
 export function normalizeVrOverlayConfig(
   raw: Partial<VrOverlayConfig> | null | undefined,
 ): VrOverlayConfig {
   const d = defaultVrOverlayConfig();
   if (!raw || typeof raw !== "object") return d;
-
-  const co = raw.customOffset;
-  const tc = raw.touch;
-  const offsetRaw = tc?.pointerOffsetM;
-  const pointerOffsetM: [number, number, number] = [
-    clampFinite(offsetRaw?.[0], d.touch.pointerOffsetM[0], -0.5, 0.5),
-    clampFinite(offsetRaw?.[1], d.touch.pointerOffsetM[1], -0.5, 0.5),
-    clampFinite(offsetRaw?.[2], d.touch.pointerOffsetM[2], -0.5, 0.5),
-  ];
 
   return {
     widthM: clampFinite(raw.widthM, d.widthM, 0.03, 1.0),
@@ -405,31 +446,9 @@ export function normalizeVrOverlayConfig(
       raw.coexistenceMode === "stackedOffset"
         ? "stackedOffset"
         : "exclusiveTab",
-    customOffset: {
-      xM: clampFinite(co?.xM, d.customOffset.xM, -0.5, 0.5),
-      yM: clampFinite(co?.yM, d.customOffset.yM, -0.5, 0.5),
-      zM: clampFinite(co?.zM, d.customOffset.zM, -0.5, 0.5),
-      pitchDeg: clampFinite(co?.pitchDeg, d.customOffset.pitchDeg, -180, 180),
-      yawDeg: clampFinite(co?.yawDeg, d.customOffset.yawDeg, -180, 180),
-      rollDeg: clampFinite(co?.rollDeg, d.customOffset.rollDeg, -180, 180),
-    },
+    customOffset: normalizeCustomOffsetConfig(raw.customOffset, d.customOffset),
     watchGesture: normalizeWatchGestureConfig(raw.watchGesture, d.watchGesture),
-    touch: {
-      rayMaxDistanceM: clampFinite(
-        tc?.rayMaxDistanceM,
-        d.touch.rayMaxDistanceM,
-        0.1,
-        3.0,
-      ),
-      debounceMs: clampInt(tc?.debounceMs, d.touch.debounceMs, 0, 5000),
-      hapticPulseUs: clampInt(
-        tc?.hapticPulseUs,
-        d.touch.hapticPulseUs,
-        0,
-        3999,
-      ),
-      pointerOffsetM,
-    },
+    touch: normalizeTouchConfig(raw.touch, d.touch),
     extraExternalKeys: normalizeExtraExternalKeys(raw.extraExternalKeys),
     autoEvadeExternal:
       typeof raw.autoEvadeExternal === "boolean"
@@ -447,12 +466,7 @@ export function normalizeVrOverlayConfig(
         : d.diagnosticsEnabled,
     placement: raw.placement === "headLocked" ? "headLocked" : "wrist",
     headLocked: normalizeHeadLockedConfig(raw.headLocked, d.headLocked),
-    maxUploadHz:
-      typeof raw.maxUploadHz === "number" &&
-      Number.isFinite(raw.maxUploadHz) &&
-      raw.maxUploadHz > 0
-        ? clampInt(raw.maxUploadHz, 30, 1, 60)
-        : null,
+    maxUploadHz: normalizeMaxUploadHz(raw.maxUploadHz),
   };
 }
 
@@ -479,6 +493,42 @@ export function defaultVrOverlayStatus(
   };
 }
 
+function resolvePanelDestinationLabel(
+  rawLabel: string,
+  hasPlan: boolean,
+  transitLine: string | undefined,
+): string {
+  if (transitLine) {
+    return `${rawLabel || "目的地"} (${transitLine})`;
+  }
+  if (rawLabel) return rawLabel;
+  return hasPlan ? "ルート案内中" : "目的地未設定";
+}
+
+function resolvePanelHeadingAndSpeed(
+  pos: NavigatorVrPanelInput["currentPosition"],
+): { headingDeg: number | null; speedKmh: number | null } {
+  const headingDeg =
+    pos && pos.yawDeg !== undefined && Number.isFinite(pos.yawDeg)
+      ? Math.round(((pos.yawDeg % 360) + 360) % 360)
+      : null;
+  const speedKmh =
+    pos && Number.isFinite(pos.speedMps)
+      ? Math.round(pos.speedMps * 3.6)
+      : null;
+  return { headingDeg, speedKmh };
+}
+
+function resolvePanelMapCaption(
+  isOffRoute: boolean,
+  rawCaption: string | null | undefined,
+): string | null {
+  if (isOffRoute && rawCaption?.trim() === "ルート逸脱中") {
+    return null;
+  }
+  return rawCaption ?? null;
+}
+
 /** 現在のナビ状態から Rust 側 VR パネル同期ペイロードを組み立てる */
 export function buildNavigatorVrPanelState(
   input: NavigatorVrPanelInput,
@@ -499,11 +549,11 @@ export function buildNavigatorVrPanelState(
     oscListening: input.oscListening,
   });
 
-  const transitLine = nextStep?.transitLineName?.trim();
-  const destinationLabel = transitLine
-    ? `${input.destinationLabel || "目的地"} (${transitLine})`
-    : input.destinationLabel || (plan ? "ルート案内中" : "目的地未設定");
-
+  const destinationLabel = resolvePanelDestinationLabel(
+    input.destinationLabel,
+    plan !== null,
+    nextStep?.transitLineName?.trim(),
+  );
   const remainingDistanceText = plan
     ? formatDistanceM(
         progress ? progress.remainingDistanceM : plan.totalDistanceM,
@@ -512,16 +562,10 @@ export function buildNavigatorVrPanelState(
   const etaText = plan
     ? formatDurationSec(estimateRemainingDurationSec(plan, progress))
     : "--";
-
-  const pos = input.currentPosition;
-  const headingDeg =
-    pos && pos.yawDeg !== undefined && Number.isFinite(pos.yawDeg)
-      ? Math.round(((pos.yawDeg % 360) + 360) % 360)
-      : null;
-  const speedKmh =
-    pos && Number.isFinite(pos.speedMps)
-      ? Math.round(pos.speedMps * 3.6)
-      : null;
+  const { headingDeg, speedKmh } = resolvePanelHeadingAndSpeed(
+    input.currentPosition,
+  );
+  const isOffRoute = Boolean(progress?.isOffRoute);
 
   return {
     nextInstruction,
@@ -531,17 +575,14 @@ export function buildNavigatorVrPanelState(
     travelMode: input.travelMode,
     orientationMode: input.orientationMode,
     headingDeg,
-    headingCalibrated: Boolean(pos?.headingCalibrated),
+    headingCalibrated: Boolean(input.currentPosition?.headingCalibrated),
     speedKmh,
     oscConnected: input.oscListening,
     hasRoute: plan !== null,
     canReroute: input.canReroute,
-    isOffRoute: Boolean(progress?.isOffRoute),
+    isOffRoute,
     isArrived: Boolean(progress?.isArrived),
-    mapCaption:
-      progress?.isOffRoute && input.mapCaption?.trim() === "ルート逸脱中"
-        ? null
-        : (input.mapCaption ?? null),
+    mapCaption: resolvePanelMapCaption(isOffRoute, input.mapCaption),
   };
 }
 

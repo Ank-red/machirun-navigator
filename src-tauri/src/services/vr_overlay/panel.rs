@@ -124,14 +124,14 @@ fn build_header_texts(panel: &NavigatorVrPanelState) -> (String, String) {
 }
 
 fn format_route_subtitle(panel: &NavigatorVrPanelState) -> String {
-    let dest = non_empty_or(&panel.destination_label, "目的地");
-    let dist = trimmed_non_placeholder(&panel.remaining_distance_text);
+    let destination = non_empty_or(&panel.destination_label, "目的地");
+    let distance = trimmed_non_placeholder(&panel.remaining_distance_text);
     let eta = trimmed_non_placeholder(&panel.eta_text);
-    match (dist, eta) {
-        (Some(d), Some(e)) => format!("{dest} ・ 残り {d}（{e}）"),
-        (Some(d), None) => format!("{dest} ・ 残り {d}"),
-        (None, Some(e)) => format!("{dest} ・ {e}"),
-        (None, None) => dest.to_string(),
+    match (distance, eta) {
+        (Some(d), Some(e)) => format!("{destination} ・ 残り {d}（{e}）"),
+        (Some(d), None) => format!("{destination} ・ 残り {d}"),
+        (None, Some(e)) => format!("{destination} ・ {e}"),
+        (None, None) => destination.to_string(),
     }
 }
 
@@ -140,7 +140,7 @@ fn resolve_panel_caption(panel: &NavigatorVrPanelState) -> Option<String> {
         .map_caption
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty() && !(panel.is_off_route && *s == "ルート逸脱中"))
+        .filter(|s| !(s.is_empty() || panel.is_off_route && *s == "ルート逸脱中"))
         .map(ToString::to_string)
 }
 

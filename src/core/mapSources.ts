@@ -1,11 +1,11 @@
 /** 町林市の実測量基準定数・座標変換・地理／ワールド境界変換モジュール */
 
-import { geoToWorld, worldToGeo } from "@ankred/toolkit-machirun/geo";
 import type {
   GeoBounds,
   WorldBounds2D,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import { geoToWorld, worldToGeo } from "@ankred/toolkit-machirun/geo";
 
 /** 既定の地理境界（町林市の実ワールド測量範囲 3000m×3000m） */
 export const DEFAULT_GEO_BOUNDS: GeoBounds = {
