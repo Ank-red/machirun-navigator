@@ -1,0 +1,24 @@
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+doc-valid-idents = [
+  "Direct3D",
+  "ExifTool",
+  "FFmpeg",
+  "GeoJSON",
+  "GeoTIFF",
+  "GitHub",
+  "JavaScript",
+  "Machirun",
+  "Mercator",
+  "OpenVR",
+  "OSCQuery",
+  "SQLite",
+  "SteamVR",
+  "Tauri",
+  "TypeScript",
+  "VRChat",
+  "WebCrypto",
+  "WebView",
+  "WebView2",
+  "..",
+]

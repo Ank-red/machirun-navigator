@@ -1,13 +1,13 @@
-/** mapSources・境界変換・経路探索・Fail-Closed テレメトリの単体テスト */
+/** MapSources・境界変換・経路探索・Fail-Closed テレメトリの単体テスト */
 
 import { describe, expect, test } from "bun:test";
-import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
-import { geoToWorld } from "@ankred/toolkit-machirun/geo";
-import { buildRoadGraphFromGeoJson } from "@ankred/toolkit-machirun/routing";
 import type {
   MapLayerSource,
   RouteEndpointOption,
 } from "@ankred/toolkit-machirun";
+import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
+import { geoToWorld } from "@ankred/toolkit-machirun/geo";
+import { buildRoadGraphFromGeoJson } from "@ankred/toolkit-machirun/routing";
 import {
   createFallbackCoordinateTransform,
   DEFAULT_GEO_BOUNDS,

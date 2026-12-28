@@ -411,15 +411,15 @@
   .settings-block-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.5rem;
   }
 
   .settings-block-title {
+    margin: 0;
     font-size: 0.92rem;
     font-weight: 600;
-    margin: 0;
   }
 
   .choice-row {
@@ -444,8 +444,8 @@
   .about-update-header {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.5rem;
   }
 
@@ -465,8 +465,8 @@
   .major-update-row {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.5rem;
     padding: 0.6rem 0.75rem;
     border: 1px solid rgba(245, 158, 11, 0.55);
@@ -482,17 +482,17 @@
   }
 
   .guide-details {
-    border: 1px solid var(--outline-variant);
     padding: 0.55rem 0.85rem;
+    border: 1px solid var(--outline-variant);
   }
 
   .guide-summary {
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    cursor: pointer;
     font-size: 0.88rem;
     font-weight: 500;
+    cursor: pointer;
   }
 
   .readme-content {
@@ -506,10 +506,10 @@
   }
 
   .readme-content :global(pre) {
-    overflow-x: auto;
     padding: 0.75rem;
-    border-radius: 0.5rem;
+    overflow-x: auto;
     background: var(--surface-container-highest);
+    border-radius: 0.5rem;
   }
 
   .muted {

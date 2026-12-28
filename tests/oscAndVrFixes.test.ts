@@ -1,8 +1,13 @@
 /** OSC ポート検証・停止時リセットおよび VR ミニマップ向き連動・キャプション一本化の回帰テスト */
 
 import { describe, expect, test } from "bun:test";
-import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import type { PositionSnapshot } from "@ankred/toolkit-machirun";
+import { PositionTracker } from "@ankred/toolkit-machirun/position";
+import {
+  buildVrMiniMapRenderKey,
+  resolveVrMiniMapSize,
+} from "@ankred/toolkit-machirun/vr-minimap";
+import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
 import {
   DEFAULT_OSC_HOST,
   DEFAULT_OSC_PORT,
@@ -12,11 +17,6 @@ import {
   shouldSyncOscConfigFromStatus,
   validateOscPort,
 } from "../src/core/oscBridge.ts";
-import {
-  buildVrMiniMapRenderKey,
-  resolveVrMiniMapSize,
-} from "@ankred/toolkit-machirun/vr-minimap";
-import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
 import { buildNavigatorVrPanelState } from "../src/core/vrOverlay.ts";
 
 describe("validateOscPort", () => {

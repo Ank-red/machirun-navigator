@@ -1,12 +1,12 @@
 /** レガシーレイヤーファイル名の分類・日本語ラベル解決アダプタ（`normalizeMapManifest` 接続用） */
 
-import { MAP_CATEGORY_SPECS } from "@ankred/toolkit-machirun/layers";
 import type {
   MapFeature,
   MapFeatureCollection,
   MapLayerCategory,
   MapLayerManifestEntry,
 } from "@ankred/toolkit-machirun";
+import { MAP_CATEGORY_SPECS } from "@ankred/toolkit-machirun/layers";
 
 /** 路線ごとの識別しやすい描画色パレット */
 const ROUTE_COLORS = ["#1e88e5", "#00897b", "#5e35b1", "#e53935", "#f4511e"];
@@ -63,9 +63,7 @@ const LAYER_LABEL_MAP: ReadonlyArray<readonly [RegExp, string]> = [
   [/^StoreUmekoshiHomeCentre/i, "梅越ホームセンター"],
 ];
 
-/**
- * ファイル名またはレイヤー ID から汎用 `MapLayerCategory` を判定する
- */
+/** ファイル名またはレイヤー ID から汎用 `MapLayerCategory` を判定する */
 export function classifyLayerFileName(fileName: string): MapLayerCategory {
   const base = fileName.replace(/\.(?:geo)?json$/i, "");
   if (/^BusRoute/i.test(base)) return "bus-route";
@@ -78,9 +76,7 @@ export function classifyLayerFileName(fileName: string): MapLayerCategory {
   return "public";
 }
 
-/**
- * ファイル名から表示用日本語ラベルを生成する
- */
+/** ファイル名から表示用日本語ラベルを生成する */
 export function formatLayerLabel(fileName: string): string {
   const base = fileName.replace(/\.(?:geo)?json$/i, "");
   for (const [pattern, label] of LAYER_LABEL_MAP) {
@@ -89,9 +85,7 @@ export function formatLayerLabel(fileName: string): string {
   return base.replace(/_\d+$/, "").replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
-/**
- * カテゴリと連番に応じた描画色を返す
- */
+/** カテゴリと連番に応じた描画色を返す */
 export function pickLayerColor(
   category: MapLayerCategory,
   indexInCategory: number,
@@ -104,6 +98,7 @@ export function pickLayerColor(
 
 /**
  * `normalizeMapManifest` の `resolveLegacyLayerMeta` コールバックを生成する
+ *
  * @param layersBaseUrl レガシー GeoJSON のベースディレクトリ URL（末尾 `/` 推奨）
  */
 export function createLegacyLayerMetaResolver(
@@ -145,8 +140,8 @@ function resolveEnrichedFeatureId(feature: MapFeature, idx: number): string {
 }
 
 /**
- * 検証済み GeoJSON 地物群に、共通 UI（`MapCanvas` / `MapFeatureSheet`）向けの
- * `name` / `category` / `id` 属性を非破壊的に補完する
+ * 検証済み GeoJSON 地物群に、共通 UI（`MapCanvas` / `MapFeatureSheet`）向けの `name` /
+ * `category` / `id` 属性を非破壊的に補完する
  */
 export function enrichFeatureCollectionProperties(
   collection: MapFeatureCollection,

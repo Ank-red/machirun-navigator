@@ -42,7 +42,7 @@ const MAX_OSC_PORT = 65535;
 const INVALID_PORT_ERROR =
   "OSC 受信ポートには 1〜65535 の整数を指定してください。";
 
-/** localStorage に永続化する OSC 接続設定 */
+/** LocalStorage に永続化する OSC 接続設定 */
 export interface StoredOscConfig {
   readonly mode: OscBindMode;
   readonly host: string;

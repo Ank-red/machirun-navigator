@@ -1,11 +1,11 @@
 /** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離） */
 
 import { sanitizeExternalUrl } from "@ankred/toolkit-ui";
-import { formatByteSize } from "@ankred/toolkit-ui/updater";
 import type {
   SettingsChangelogRelease,
   SettingsLicenseItem,
 } from "@ankred/toolkit-ui/svelte";
+import { formatByteSize } from "@ankred/toolkit-ui/updater";
 import {
   MACHIRUN_DOWNLOAD_SITE_URL,
   MACHIRUN_PASSENGER_PORTAL_URL,

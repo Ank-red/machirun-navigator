@@ -1,11 +1,5 @@
 /** 地図境界（maxBounds）・背景切替・視点保持・向き切替の純粋ヘルパーモジュール */
 
-import {
-  computeGeoBoundsFromFeatures,
-  geoToWorld,
-  worldToGeo,
-} from "@ankred/toolkit-machirun/geo";
-import { resolveActiveBasemapId } from "@ankred/toolkit-machirun/layers";
 import type {
   GeoBounds,
   GeoPoint,
@@ -17,6 +11,12 @@ import type {
   WorldBounds3D,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import {
+  computeGeoBoundsFromFeatures,
+  geoToWorld,
+  worldToGeo,
+} from "@ankred/toolkit-machirun/geo";
+import { resolveActiveBasemapId } from "@ankred/toolkit-machirun/layers";
 import { DEFAULT_GEO_BOUNDS, DEFAULT_WORLD_CENTER } from "./mapSources.ts";
 
 const TELEMETRY_BOUNDS_MARGIN_M = 50;
@@ -184,8 +184,7 @@ export function resolveManifestPrimaryBounds(
 /**
  * 「全体を表示」操作でフィットすべき基準境界を解決する
  *
- * `worldBounds` が存在する場合は地物 AABB より優先し、無い場合は
- * 地物境界 → `maxBounds` の順でフォールバックする。
+ * `worldBounds` が存在する場合は地物 AABB より優先し、無い場合は 地物境界 → `maxBounds` の順でフォールバックする。
  *
  * @param worldBounds マニフェスト定義のワールド全体境界（省略可）
  * @param featureBounds 表示対象レイヤーの地物 AABB（省略可）
@@ -209,8 +208,8 @@ export function resolveFitAllBounds(
 /**
  * ワールド中心座標を基準とする正方形（既定 3000m×3000m）の地理境界を算出する
  *
- * 既定中心は原点 `(0, 0)` ではなく町林市の実ワールド測量中心 `DEFAULT_WORLD_CENTER`
- * （`(-1049.0, -939.8)`）とし、`DEFAULT_GEO_BOUNDS` と整合させる。
+ * 既定中心は原点 `(0, 0)` ではなく町林市の実ワールド測量中心 `DEFAULT_WORLD_CENTER` （`(-1049.0,
+ * -939.8)`）とし、`DEFAULT_GEO_BOUNDS` と整合させる。
  *
  * @param transform 座標変換パラメータ
  * @param halfSpanM 中心からの半幅（メートル、既定 `1500`）
@@ -271,9 +270,8 @@ function resolveBaseMaxBounds(
 /**
  * 地図のパン・ズーム制限に用いる `maxBounds` を解決する
  *
- * 優先順位: 有効な `worldBounds` → マニフェストの有効な `bounds`（地物 AABB）→
- * 町林市実ワールド測量範囲 `DEFAULT_GEO_BOUNDS`。
- * 読み込み済みレイヤーの地物境界が基準範囲の外側へはみ出す場合のみ包含拡張し、
+ * 優先順位: 有効な `worldBounds` → マニフェストの有効な `bounds`（地物 AABB）→ 町林市実ワールド測量範囲
+ * `DEFAULT_GEO_BOUNDS`。 読み込み済みレイヤーの地物境界が基準範囲の外側へはみ出す場合のみ包含拡張し、
  * データ欠けを防ぎつつ過度なズームアウトを抑止する。
  *
  * @param manifestBounds マニフェスト定義の境界（省略可）
@@ -401,8 +399,8 @@ export function resolveNextBasemapId(
 /**
  * 地図データ再読込時に視点をリセットするか保持するかを判定する
  *
- * 初回読込時のみ初期視点・`fitToBounds` を許可し、2 回目以降または
- * `preserveViewport: true` 時は `center` / `zoom` / `bearingDeg` を一切リセットしない。
+ * 初回読込時のみ初期視点・`fitToBounds` を許可し、2 回目以降または `preserveViewport: true` 時は `center`
+ * / `zoom` / `bearingDeg` を一切リセットしない。
  *
  * @param input 再読込判定入力
  * @returns カメラ適用結果
@@ -437,8 +435,7 @@ export function resolveReloadViewportDecision(
 /**
  * 地図再読込後にレイヤーの可視状態を引き継ぐ
  *
- * 初回読込時（既存レイヤーが空）はベースマップ既定可視性を適用し、
- * 2 回目以降は同名レイヤー ID のユーザー手動 ON/OFF 状態を保持する。
+ * 初回読込時（既存レイヤーが空）はベースマップ既定可視性を適用し、 2 回目以降は同名レイヤー ID のユーザー手動 ON/OFF 状態を保持する。
  *
  * @param nextLayers 再取得・初期可視化適用済みの新レイヤー配列
  * @param prevLayers 再取得前のレイヤー配列

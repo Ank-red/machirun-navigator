@@ -166,32 +166,32 @@
 <style>
   .nav-hud {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.6rem;
-    padding: 0.55rem 0.7rem;
-    border-radius: 0.85rem;
-    border: 1px solid var(--outline-variant);
     max-inline-size: min(560px, 100%);
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
     pointer-events: auto;
   }
 
   .hud-main {
     display: flex;
+    flex: 1;
     align-items: center;
     gap: 0.55rem;
     min-inline-size: 0;
-    flex: 1;
   }
 
   .hud-icon-box {
     display: inline-flex;
-    align-items: center;
+    flex-shrink: 0;
     justify-content: center;
+    align-items: center;
     inline-size: 2.35rem;
     block-size: 2.35rem;
     border-radius: 0.65rem;
-    flex-shrink: 0;
   }
 
   .hud-text {
@@ -202,15 +202,15 @@
   }
 
   .hud-instruction {
+    display: -webkit-box;
+    overflow: hidden;
     font-size: 0.92rem;
     font-weight: 700;
     line-height: 1.25;
-    display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
     overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
   }
 
   .hud-meta {
@@ -227,16 +227,16 @@
   }
 
   .hud-mode-chip {
-    padding-inline: 0.45rem;
     block-size: 1.35rem;
+    padding-inline: 0.45rem;
     font-size: 0.7rem;
   }
 
   .hud-actions {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.35rem;
-    flex-shrink: 0;
   }
 
   .hud-actions button {

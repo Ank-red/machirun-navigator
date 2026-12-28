@@ -1,15 +1,15 @@
 /** テレメトリ購読ガード・単調非減少 ms 時刻優先・構造化フィードバックの単体テスト */
 
 import { describe, expect, test } from "bun:test";
+import type {
+  PositionSample,
+  PositionSnapshot,
+} from "@ankred/toolkit-machirun";
 import {
   CloudTelemetrySender,
   fetchCloudMapBundle,
 } from "@ankred/toolkit-machirun/cloud";
 import { PositionTracker } from "@ankred/toolkit-machirun/position";
-import type {
-  PositionSample,
-  PositionSnapshot,
-} from "@ankred/toolkit-machirun";
 import {
   attachOscPoseTelemetrySubscription,
   resolveOscEventTimestampMs,

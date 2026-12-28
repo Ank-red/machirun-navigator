@@ -9,8 +9,8 @@ import {
 import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
-import { VitePWA } from "vite-plugin-pwa";
 import type { Plugin } from "vite";
+import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json" with { type: "json" };
 
 const DEFAULT_MAP_CATALOG_URL = "https://maps.machirun.ank.red/catalog.json";
@@ -67,6 +67,9 @@ export default defineConfig(() => {
 
   return {
     base: basePath,
+    css: {
+      transformer: "lightningcss" as const,
+    },
     define: {
       ...createAppDefines({
         packageJson,

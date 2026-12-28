@@ -1,4 +1,7 @@
-/** ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2 を生成する補助スクリプト */
+/**
+ * ローカルの GeoJSON レイヤーおよび任意タイル設定を public/local-map/ へ安全に同期し MapManifestV2
+ * を生成する補助スクリプト
+ */
 
 import {
   copyFileSync,
@@ -10,13 +13,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
-import { MAP_CATEGORY_SPECS } from "@ankred/toolkit-machirun/layers";
 import type {
   MapLayerCategory,
   MapLayerManifestEntry,
   MapManifestV2,
   MapTileManifestEntry,
 } from "@ankred/toolkit-machirun";
+import { MAP_CATEGORY_SPECS } from "@ankred/toolkit-machirun/layers";
 import {
   classifyLayerFileName,
   formatLayerLabel,

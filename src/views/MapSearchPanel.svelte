@@ -1,14 +1,14 @@
 <!-- Google マップ型のフローティング検索バー・カテゴリチップ・スリム検索結果ドロップダウン -->
 <script lang="ts">
-  import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
+  import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
+  import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
   import {
     buildSearchResultKey,
     SEARCH_CATEGORY_ORDER,
     SEARCH_CATEGORY_SPECS,
   } from "../core/mapSearch.ts";
   import type { SearchCategoryChipId } from "../core/mapSearch.ts";
-  import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
 
   let {
     query = $bindable(""),
@@ -170,8 +170,8 @@
     gap: 0.45rem;
     block-size: 2.85rem;
     padding-inline: 0.9rem 0.35rem;
-    border-radius: 9999px;
     border: 1px solid var(--outline-variant);
+    border-radius: 9999px;
     pointer-events: auto;
   }
 
@@ -182,21 +182,21 @@
 
   .search-icon {
     flex-shrink: 0;
-    opacity: 0.78;
     font-size: 1.25rem;
+    opacity: 0.78;
   }
 
   .search-input {
     flex: 1 1 auto;
     min-inline-size: 0;
     block-size: 100%;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--on-surface);
+    padding: 0;
     font-family: var(--font);
     font-size: 0.94rem;
-    padding: 0;
+    color: var(--on-surface);
+    background: transparent;
+    border: none;
+    outline: none;
   }
 
   .search-input:focus-visible {
@@ -209,19 +209,19 @@
   }
 
   .clear-btn {
+    --_size: 2.1rem;
     flex-shrink: 0;
     margin: 0;
-    --_size: 2.1rem;
   }
 
   .chip-strip {
     display: flex;
     align-items: center;
     gap: 0.35rem;
-    overflow-x: auto;
     padding-block-end: 0.15rem;
-    pointer-events: auto;
+    overflow-x: auto;
     scrollbar-width: none;
+    pointer-events: auto;
   }
 
   .chip-strip::-webkit-scrollbar {
@@ -229,10 +229,10 @@
   }
 
   .category-chip {
+    flex-shrink: 0;
     margin: 0;
     padding-inline: 0.65rem;
     font-size: 0.78rem;
-    flex-shrink: 0;
     border: 1px solid var(--outline-variant);
   }
 
@@ -240,43 +240,43 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    padding: 0.55rem 0.55rem 0.45rem;
-    border-radius: 1rem;
-    border: 1px solid var(--outline-variant);
-    pointer-events: auto;
     max-block-size: min(22rem, 48dvh);
+    padding: 0.55rem 0.55rem 0.45rem;
     overflow: hidden;
+    border: 1px solid var(--outline-variant);
+    border-radius: 1rem;
+    pointer-events: auto;
   }
 
   .results-header {
     display: flex;
-    align-items: center;
+    flex-shrink: 0;
     justify-content: space-between;
+    align-items: center;
     gap: 0.4rem;
     padding-inline: 0.35rem;
-    flex-shrink: 0;
   }
 
   .results-list {
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
     min-block-size: 0;
+    overflow-y: auto;
     border-radius: 0.65rem;
   }
 
   .result-row {
     display: flex;
-    align-items: center;
     justify-content: flex-start;
+    align-items: center;
     gap: 0.55rem;
     inline-size: 100%;
     block-size: auto;
     min-block-size: 2.75rem;
-    padding: 0.45rem 0.55rem;
-    border-radius: 0.65rem;
-    text-align: left;
     margin: 0;
+    padding: 0.45rem 0.55rem;
+    text-align: left;
+    border-radius: 0.65rem;
   }
 
   .result-row:hover {
@@ -290,15 +290,15 @@
 
   .result-body {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-inline-size: 0;
-    flex: 1;
   }
 
   .result-title {
+    overflow: hidden;
     font-size: 0.88rem;
     font-weight: 500;
-    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }

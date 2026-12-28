@@ -1,4 +1,7 @@
-/** Machirun Navigator のエントリポイント（BeerCSS・UI 共通スタイル・フォント・テーマ初期化・Web 限定 PWA 登録・App マウント） */
+/**
+ * Machirun Navigator のエントリポイント（BeerCSS・UI 共通スタイル・フォント・テーマ初期化・Web 限定 PWA 登録・App
+ * マウント）
+ */
 
 import "beercss";
 import "material-dynamic-colors";

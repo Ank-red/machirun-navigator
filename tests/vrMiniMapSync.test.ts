@@ -9,10 +9,6 @@ import type {
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
 import {
-  resolveQuantizedSearchReference,
-  SEARCH_REFERENCE_GRID_M,
-} from "../src/core/mapSearch.ts";
-import {
   bucketMiniMapSpeedMps,
   buildVrMiniMapRenderKey,
   computeAngularDiffDeg,
@@ -24,6 +20,10 @@ import {
   VR_MINIMAP_RAW_HEADER_BYTES,
 } from "@ankred/toolkit-machirun/vr-minimap";
 import type { VrMiniMapRenderKeyInput } from "@ankred/toolkit-machirun/vr-minimap";
+import {
+  resolveQuantizedSearchReference,
+  SEARCH_REFERENCE_GRID_M,
+} from "../src/core/mapSearch.ts";
 
 const TRANSFORM: WorldCoordinateTransform = {
   originX: 0,

@@ -1,11 +1,11 @@
 /** デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信（単一オーナー調停）・自動アップデート */
 
-import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
-import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import type {
   PositionSnapshot,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import { CloudTelemetrySender } from "@ankred/toolkit-machirun/cloud";
+import { PositionTracker } from "@ankred/toolkit-machirun/position";
 import {
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
@@ -215,9 +215,7 @@ export function persistOscConnectionFields(): void {
   persistCurrentOscConfig(oscAutoStartEnabled);
 }
 
-/**
- * Tauri 起動時に OSC 購読・テレメトリ復元・単一オーナー調停・座標変換／境界 `$effect` 追従・自動更新確認を初期化する
- */
+/** Tauri 起動時に OSC 購読・テレメトリ復元・単一オーナー調停・座標変換／境界 `$effect` 追従・自動更新確認を初期化する */
 export function initializeDesktopServices(): () => void {
   if (!IS_TAURI_BUILD || !IS_TAURI) return () => {};
 

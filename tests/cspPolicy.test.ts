@@ -3,12 +3,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { ALLOWED_RELEASE_DOWNLOAD_HOSTS } from "@ankred/toolkit-ui/updater";
 import {
   CLOUD_MAP_CATALOG_URL,
   CLOUD_TELEMETRY_ENDPOINT_URL,
   CLOUD_TELEMETRY_PUBKEY_URL,
 } from "../src/core/cloudConfig.ts";
-import { ALLOWED_RELEASE_DOWNLOAD_HOSTS } from "@ankred/toolkit-ui/updater";
 
 const TAURI_CONFIG_PATH = resolve(
   import.meta.dir,

@@ -1,7 +1,5 @@
 /** ベースマップ初期表示制御および検索駆動カテゴリチップ・横断検索アダプタ */
 
-import { worldToGeo } from "@ankred/toolkit-machirun/geo";
-import { searchMapFeatures } from "@ankred/toolkit-machirun/layers";
 import type {
   GeoPoint,
   GeoPosition,
@@ -11,6 +9,8 @@ import type {
   PositionSnapshot,
   WorldCoordinateTransform,
 } from "@ankred/toolkit-machirun";
+import { worldToGeo } from "@ankred/toolkit-machirun/geo";
+import { searchMapFeatures } from "@ankred/toolkit-machirun/layers";
 
 /** ワンタップ検索カテゴリチップの識別子 */
 export type SearchCategoryChipId =
@@ -144,8 +144,8 @@ export interface QuantizedSearchReference {
 /**
  * 検索距離ソート用の参照座標を 25m グリッドへ量子化して返す
  *
- * 現在地がある場合はワールド座標 `(x, z)` を、ない場合は地図中心 `(lon, lat)` を
- * `gridM` 間隔で丸めることで、微小移動による全レイヤー検索の再実行を抑止する。
+ * 現在地がある場合はワールド座標 `(x, z)` を、ない場合は地図中心 `(lon, lat)` を `gridM`
+ * 間隔で丸めることで、微小移動による全レイヤー検索の再実行を抑止する。
  */
 export function resolveQuantizedSearchReference(
   currentPosition: PositionSnapshot | null,
@@ -287,9 +287,7 @@ function isPlaceSearchOptions(
   );
 }
 
-/**
- * 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する
- */
+/** 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する */
 export function runNavigatorPlaceSearch(
   layers: readonly MapLayerSource[],
   query: string,
@@ -360,8 +358,7 @@ export function selectHighlightedSearchResults(
 /**
  * 検索結果リスト描画用の重複しないキー文字列を生成する
  *
- * 同一レイヤー内に同名フィーチャや重複 ID・ID 欠損が存在しても衝突しないよう、
- * 配列インデックスを末尾へ付与して一意性を保証する。
+ * 同一レイヤー内に同名フィーチャや重複 ID・ID 欠損が存在しても衝突しないよう、 配列インデックスを末尾へ付与して一意性を保証する。
  *
  * @param item 検索結果項目
  * @param title 表示タイトル文字列

@@ -1,6 +1,11 @@
 /** BeerCSS フォント整理・検索カテゴリ・自動再探索・マルチモーダル経路・VR パネル状態の単体テスト */
 
 import { describe, expect, test } from "bun:test";
+import type {
+  MapLayerSource,
+  RouteEndpointOption,
+  RoutePlan,
+} from "@ankred/toolkit-machirun";
 import { geoToWorld } from "@ankred/toolkit-machirun/geo";
 import {
   AutoRerouteMonitor,
@@ -9,13 +14,8 @@ import {
   formatDistanceM,
   formatDurationSec,
 } from "@ankred/toolkit-machirun/routing";
-import { sanitizeBeerCssFonts } from "@ankred/toolkit-ui/vite";
 import { resolveVrMiniMapSize } from "@ankred/toolkit-machirun/vr-minimap";
-import type {
-  MapLayerSource,
-  RouteEndpointOption,
-  RoutePlan,
-} from "@ankred/toolkit-machirun";
+import { sanitizeBeerCssFonts } from "@ankred/toolkit-ui/vite";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,

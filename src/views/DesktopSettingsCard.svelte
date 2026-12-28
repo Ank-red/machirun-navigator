@@ -478,10 +478,10 @@
 
   .vr-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
     flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
   }
 
   .placement-row {
@@ -517,8 +517,8 @@
   }
 
   .mount-grid button {
-    padding-inline: 0.4rem;
     min-inline-size: 0;
+    padding-inline: 0.4rem;
     font-size: 0.78rem;
   }
 
@@ -526,17 +526,17 @@
     block-size: auto;
     min-block-size: 2.25rem;
     padding-block: 0.35rem;
-    white-space: normal;
     line-height: 1.25;
     text-align: start;
+    white-space: normal;
   }
 
   .vr-preview {
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 0.35rem;
+    align-items: center;
     max-block-size: 13rem;
+    padding: 0.35rem;
     overflow: hidden;
   }
 
@@ -554,13 +554,13 @@
   }
 
   .port-details {
-    border-top: 1px solid var(--outline-variant);
     padding-top: 0.45rem;
+    border-top: 1px solid var(--outline-variant);
   }
 
   .port-details summary {
-    cursor: pointer;
     margin-bottom: 0.45rem;
+    cursor: pointer;
   }
 
   .osc-mode-section {

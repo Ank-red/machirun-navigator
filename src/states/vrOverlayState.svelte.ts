@@ -102,9 +102,7 @@ const panelStreamer = createMiniMapStreamer<NavigatorVrPanelState>({
   },
 });
 
-/**
- * Tauri 起動時に VR オーバーレイ状態購読および Store 連動 `$effect.root` を開始する
- */
+/** Tauri 起動時に VR オーバーレイ状態購読および Store 連動 `$effect.root` を開始する */
 export function initializeVrOverlay(): () => void {
   if (!IS_TAURI_BUILD || !IS_TAURI) return () => {};
 

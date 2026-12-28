@@ -1,10 +1,5 @@
 /** SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ */
 
-import {
-  estimateRemainingDurationSec,
-  formatDistanceM,
-  formatDurationSec,
-} from "@ankred/toolkit-machirun/routing";
 import type {
   MapOrientationMode,
   PositionSnapshot,
@@ -12,6 +7,11 @@ import type {
   RouteProgress,
   TravelMode,
 } from "@ankred/toolkit-machirun";
+import {
+  estimateRemainingDurationSec,
+  formatDistanceM,
+  formatDurationSec,
+} from "@ankred/toolkit-machirun/routing";
 import { IS_TAURI, TAURI_ONLY_ERROR_MESSAGE } from "./platform.ts";
 import { TRAVEL_MODE_ORDER } from "./routingAdapter.ts";
 
@@ -230,9 +230,7 @@ function clampMountPreset(value: unknown, fallback: MountPreset): MountPreset {
   return fallback;
 }
 
-/**
- * 既定の VR オーバーレイ動作設定を生成する
- */
+/** 既定の VR オーバーレイ動作設定を生成する */
 export function defaultVrOverlayConfig(): VrOverlayConfig {
   return {
     widthM: 0.145,
@@ -432,9 +430,7 @@ function normalizeMaxUploadHz(rawHz: unknown): number | null {
     : null;
 }
 
-/**
- * 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す
- */
+/** 部分設定へ既定値を補完し、全数値クランプ・パス項目排除を行った安全な設定を返す */
 export function normalizeVrOverlayConfig(
   raw: Partial<VrOverlayConfig> | null | undefined,
 ): VrOverlayConfig {

@@ -1,6 +1,5 @@
 /** マルチモーダル経路探索アダプタ（幹線優先・交通機関徒歩フォールバック制御） */
 
-import { findRoute } from "@ankred/toolkit-machirun/routing";
 import type {
   MapLayerSource,
   RoadGraph,
@@ -11,6 +10,7 @@ import type {
   WorldCoordinateTransform,
   WorldPoint,
 } from "@ankred/toolkit-machirun";
+import { findRoute } from "@ankred/toolkit-machirun/routing";
 
 /** 現在地を出発地・目的地として指定する予約エンドポイント ID */
 export const CURRENT_POSITION_ENDPOINT_ID = "__current_position__";
@@ -82,9 +82,7 @@ export function buildPinnedEndpointId(
   return `hit:${layerId}:${rawId}`;
 }
 
-/**
- * レイヤー一覧から公共交通探索用（`bus-route` / `bus-stop`）レイヤーのみを抽出する
- */
+/** レイヤー一覧から公共交通探索用（`bus-route` / `bus-stop`）レイヤーのみを抽出する */
 export function selectTransitLayers(
   layers: readonly MapLayerSource[],
 ): MapLayerSource[] {
@@ -95,9 +93,7 @@ export function selectTransitLayers(
   );
 }
 
-/**
- * 経路端点オプション・現在地予約 ID・道路ノード ID を用いてマルチモーダル最短経路を探索する
- */
+/** 経路端点オプション・現在地予約 ID・道路ノード ID を用いてマルチモーダル最短経路を探索する */
 export function findNavigatorRoute(
   graph: RoadGraph,
   startId: string,
