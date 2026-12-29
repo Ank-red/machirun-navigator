@@ -130,11 +130,9 @@ function resolveEnrichedFeatureId(feature: MapFeature, idx: number): string {
   if (typeof feature.id === "string" || typeof feature.id === "number") {
     return String(feature.id);
   }
-  if (
-    typeof feature.properties.fid === "string" ||
-    typeof feature.properties.fid === "number"
-  ) {
-    return String(feature.properties.fid);
+  const rawFid = feature.properties["fid"];
+  if (typeof rawFid === "string" || typeof rawFid === "number") {
+    return String(rawFid);
   }
   return String(idx + 1);
 }

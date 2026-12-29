@@ -50,10 +50,10 @@
     const props = result.feature.properties;
     const candidates = [
       props.name,
-      props.BusStopName,
-      props.RouteName,
-      props.SpotName,
-      props.StoreName,
+      props["BusStopName"],
+      props["RouteName"],
+      props["SpotName"],
+      props["StoreName"],
     ];
     for (const candidate of candidates) {
       if (typeof candidate === "string" && candidate.trim().length > 0) {

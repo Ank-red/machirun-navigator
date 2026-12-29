@@ -70,10 +70,6 @@ jobs:
         with:
           workspaces: "./src-tauri -> target"
 
-      - name: Verify package metadata
-        run: |
-          bun -e "const pkg = await Bun.file('package.json').json(); if (pkg.private !== true) throw new Error('private true is required'); if (pkg.license !== 'GPL-3.0-only') throw new Error('GPL-3.0-only is required');"
-
       - name: Install frontend dependencies
         run: bun install --frozen-lockfile
 

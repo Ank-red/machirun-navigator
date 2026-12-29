@@ -147,19 +147,23 @@ export function extractManifestWorldBounds(
     return undefined;
   }
   const obj = candidate as Record<string, unknown>;
+  const minLon = obj["minLon"];
+  const minLat = obj["minLat"];
+  const maxLon = obj["maxLon"];
+  const maxLat = obj["maxLat"];
   if (
-    typeof obj.minLon !== "number" ||
-    typeof obj.minLat !== "number" ||
-    typeof obj.maxLon !== "number" ||
-    typeof obj.maxLat !== "number"
+    typeof minLon !== "number" ||
+    typeof minLat !== "number" ||
+    typeof maxLon !== "number" ||
+    typeof maxLat !== "number"
   ) {
     return undefined;
   }
   const bounds: GeoBounds = {
-    minLon: obj.minLon,
-    minLat: obj.minLat,
-    maxLon: obj.maxLon,
-    maxLat: obj.maxLat,
+    minLon,
+    minLat,
+    maxLon,
+    maxLat,
   };
   return isUsableGeoBounds(bounds) ? bounds : undefined;
 }

@@ -67,10 +67,12 @@ function extractFeatureCount(parsed: unknown): number {
     return 0;
   }
   const obj = parsed as Record<string, unknown>;
-  if (obj.type === "FeatureCollection" && Array.isArray(obj.features)) {
-    return obj.features.length;
+  const rawType = obj["type"];
+  const rawFeatures = obj["features"];
+  if (rawType === "FeatureCollection" && Array.isArray(rawFeatures)) {
+    return rawFeatures.length;
   }
-  if (obj.type === "Feature") {
+  if (rawType === "Feature") {
     return 1;
   }
   return 0;
@@ -143,14 +145,18 @@ function main(): void {
     if (safeName.toLowerCase() === "tiles.json") {
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
         const obj = parsed as Record<string, unknown>;
-        if (obj.kind === "xyz" && typeof obj.urlTemplate === "string") {
+        const rawUrlTemplate = obj["urlTemplate"];
+        if (obj["kind"] === "xyz" && typeof rawUrlTemplate === "string") {
+          const rawName = obj["name"];
+          const rawMinZoom = obj["minZoom"];
+          const rawMaxZoom = obj["maxZoom"];
           tiles = [
             {
               id: "local-xyz",
-              name: typeof obj.name === "string" ? obj.name : "XYZ タイル",
-              tileUrlTemplate: obj.urlTemplate,
-              minZoom: typeof obj.minZoom === "number" ? obj.minZoom : 0,
-              maxZoom: typeof obj.maxZoom === "number" ? obj.maxZoom : 18,
+              name: typeof rawName === "string" ? rawName : "XYZ タイル",
+              tileUrlTemplate: rawUrlTemplate,
+              minZoom: typeof rawMinZoom === "number" ? rawMinZoom : 0,
+              maxZoom: typeof rawMaxZoom === "number" ? rawMaxZoom : 18,
             },
           ];
         }

@@ -395,15 +395,19 @@ function matchesCategoryChipSpec(
 
 function buildSearchableText(item: MapSearchResult): string {
   const props = item.feature.properties;
+  const storeName = props["StoreName"];
+  const spotName = props["SpotName"];
+  const busStopName = props["BusStopName"];
+  const routeName = props["RouteName"];
   const parts = [
     item.layerId,
     item.layerName,
     typeof props.name === "string" ? props.name : "",
     typeof props.description === "string" ? props.description : "",
-    typeof props.StoreName === "string" ? props.StoreName : "",
-    typeof props.SpotName === "string" ? props.SpotName : "",
-    typeof props.BusStopName === "string" ? props.BusStopName : "",
-    typeof props.RouteName === "string" ? props.RouteName : "",
+    typeof storeName === "string" ? storeName : "",
+    typeof spotName === "string" ? spotName : "",
+    typeof busStopName === "string" ? busStopName : "",
+    typeof routeName === "string" ? routeName : "",
     Array.isArray(props.tags) ? props.tags.join(" ") : "",
   ];
   return parts.join(" ");

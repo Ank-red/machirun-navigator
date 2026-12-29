@@ -110,14 +110,14 @@ export function parseStoredOscConfig(raw: string | null): StoredOscConfig {
       return { ...DEFAULT_STORED_OSC_CONFIG };
     }
     const obj = parsed as Record<string, unknown>;
-    const mode = normalizeOscBindMode(obj.mode);
-    const host = normalizeLoopbackHost(obj.host) ?? DEFAULT_OSC_HOST;
-    const portCheck = validateOscPort(obj.port);
+    const mode = normalizeOscBindMode(obj["mode"]);
+    const host = normalizeLoopbackHost(obj["host"]) ?? DEFAULT_OSC_HOST;
+    const portCheck = validateOscPort(obj["port"]);
     return {
       mode,
       host,
       port: portCheck.ok ? portCheck.port : DEFAULT_OSC_PORT,
-      autoStart: obj.autoStart === true,
+      autoStart: obj["autoStart"] === true,
     };
   } catch {
     return { ...DEFAULT_STORED_OSC_CONFIG };

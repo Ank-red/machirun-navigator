@@ -57,9 +57,9 @@ function excludeLocalMapPlugin(): Plugin {
 }
 
 export default defineConfig(() => {
-  const basePath = normalizeBasePath(process.env.VITE_BASE_PATH);
-  const isTauriBuild = Boolean(process.env.TAURI_ENV_PLATFORM);
-  const mapOrigin = resolveMapOrigin(process.env.VITE_MAP_CATALOG_URL);
+  const basePath = normalizeBasePath(process.env["VITE_BASE_PATH"]);
+  const isTauriBuild = Boolean(process.env["TAURI_ENV_PLATFORM"]);
+  const mapOrigin = resolveMapOrigin(process.env["VITE_MAP_CATALOG_URL"]);
   const escapedMapOrigin = escapeRegExp(mapOrigin);
   const appMeta = extractAppMeta(packageJson, {
     APP_TITLE: packageJson.appTitle || "Machirun Navigator",
