@@ -1,8 +1,7 @@
-<!-- アプリ全体のシェル（flow タイトルバー・スリムヘッダー・単一 DOM 上下レスポンシブナビ・全面地図・共通設定ダイアログ） -->
+<!-- アプリ全体のシェル（flow タイトルバー・単一 DOM 上下レスポンシブナビ・全面地図・共通設定ダイアログ） -->
 <script lang="ts">
   import { onMount } from "svelte";
   import AppNavBar from "./components/AppNavBar.svelte";
-  import BarHeader from "./components/BarHeader.svelte";
   import BarTitle from "./components/BarTitle.svelte";
   import { resolveGlobalShortcutAction } from "./core/keyboardShortcuts.ts";
   import { IS_TAURI } from "./core/platform.ts";
@@ -82,7 +81,6 @@
 
 <div class="ank-app-shell">
   <BarTitle />
-  <BarHeader />
 
   <div class="app-grid">
     <AppNavBar />

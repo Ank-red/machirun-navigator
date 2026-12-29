@@ -85,14 +85,16 @@ impl OscState {
     }
 
     /// 検証済み OSC 設定を共有ファイルへ保存し、非稼働中であれば内部設定へも反映する
-    pub fn save_osc_config(&self, config: &OscConfig) {
-        let _ = toolkit_machirun::save_shared_osc_config(config, None);
+    pub fn save_osc_config(&self, config: &OscConfig) -> Result<OscConfig, AppError> {
+        let saved =
+            toolkit_machirun::save_shared_osc_config(config, None).map_err(map_relay_error)?;
         if let Ok(mut service) = self.service.lock()
             && !service.is_listening()
         {
-            service.effective_mode = config.mode;
-            service.config = config.clone();
+            service.effective_mode = saved.mode;
+            service.config = saved.clone();
         }
+        Ok(saved)
     }
 
     /// 現在の受信・リレー状態スナップショットを取得する
@@ -118,12 +120,33 @@ impl OscState {
         }
     }
 
-    /// 稼働中のリレーハンドルを取り出して状態を停止へ戻す
-    pub fn take_running(&self) -> Option<OscRelayHandle> {
-        self.service.lock().ok()?.take_running()
+    /// 指定されたセッション番号が現在も最新かどうかを判定する
+    pub fn is_current_session(&self, session_id: u64) -> bool {
+        self.service
+            .lock()
+            .is_ok_and(|s| s.session_id == session_id)
     }
 
-    /// 新たに起動したリレーハンドル・初期ロール・実効ポート情報を登録する
+    /// 新しいリスナー起動用に世代番号を採番すると同時に稼働中ハンドルを取り出す
+    pub fn begin_new_session(&self) -> (u64, Option<OscRelayHandle>) {
+        if let Ok(mut service) = self.service.lock() {
+            let sid = service.next_session_id();
+            let prev = service.take_running();
+            (sid, prev)
+        } else {
+            (1, None)
+        }
+    }
+
+    /// 世代番号を進めて進行中起動を無効化しつつ稼働中のリレーハンドルを取り出す
+    pub fn take_running(&self) -> Option<OscRelayHandle> {
+        let mut service = self.service.lock().ok()?;
+        let _ = service.next_session_id();
+        service.take_running()
+    }
+
+    /// 新たに起動したリレーハンドル・初期ロール・実効ポート情報を登録する（テスト用）
+    #[cfg(test)]
     pub fn set_running(
         &self,
         config: OscConfig,
@@ -132,22 +155,52 @@ impl OscState {
         runtime: OscRuntimeInfo,
     ) {
         if let Ok(mut service) = self.service.lock() {
-            service.set_running(config, handle, initial_role, runtime);
+            let sid = service.session_id;
+            service.set_running(config, handle, initial_role, runtime, sid);
         }
     }
 
-    /// 稼働中のリレーロール（Leader / Follower 等）を更新する
-    pub fn set_relay_role(&self, role: OscRelayRole) {
+    /// 世代番号が一致する場合のみ起動完了したリレーハンドルを登録する
+    pub fn set_running_for_session(
+        &self,
+        session_id: u64,
+        config: OscConfig,
+        handle: OscRelayHandle,
+        initial_role: OscRelayRole,
+        runtime: OscRuntimeInfo,
+    ) -> Result<(), OscRelayHandle> {
         if let Ok(mut service) = self.service.lock() {
+            if service.session_id != session_id {
+                return Err(handle);
+            }
+            service.set_running(config, handle, initial_role, runtime, session_id);
+            Ok(())
+        } else {
+            Err(handle)
+        }
+    }
+
+    /// 同一セッション稼働中のみリレーロール（Leader / Follower 等）を更新する
+    pub fn set_relay_role_for_session(&self, session_id: u64, role: OscRelayRole) -> bool {
+        if let Ok(mut service) = self.service.lock()
+            && service.session_id == session_id
+            && service.is_listening()
+        {
             service.set_relay_role(role);
+            return true;
         }
+        false
     }
 
-    /// ポート競合状態を記録する
-    pub fn set_conflict(&self, config: &OscConfig) {
-        if let Ok(mut service) = self.service.lock() {
+    /// 世代番号が一致する場合のみポート競合状態を記録する
+    pub fn set_conflict_for_session(&self, session_id: u64, config: &OscConfig) -> bool {
+        if let Ok(mut service) = self.service.lock()
+            && service.session_id == session_id
+        {
             service.set_conflict(config.clone());
+            return true;
         }
+        false
     }
 
     /// プロセス間のテレメトリ単一送信オーナー権を同期する（OSC 受信稼働中かつオプトイン時のみ参加）
@@ -246,6 +299,7 @@ struct OscService {
     effective_mode: OscBindMode,
     bound_port: Option<u16>,
     relay_role: OscRelayRole,
+    session_id: u64,
     running: Option<OscRelayHandle>,
 }
 
@@ -257,12 +311,18 @@ impl OscService {
             effective_mode,
             bound_port: None,
             relay_role: OscRelayRole::Stopped,
+            session_id: 0,
             running: None,
         }
     }
 
     fn is_listening(&self) -> bool {
         self.running.as_ref().is_some_and(|r| !r.is_finished())
+    }
+
+    fn next_session_id(&mut self) -> u64 {
+        self.session_id = self.session_id.wrapping_add(1);
+        self.session_id
     }
 
     fn take_running(&mut self) -> Option<OscRelayHandle> {
@@ -278,11 +338,13 @@ impl OscService {
         handle: OscRelayHandle,
         role: OscRelayRole,
         runtime: OscRuntimeInfo,
+        session_id: u64,
     ) {
         self.config = config;
         self.effective_mode = runtime.effective_mode;
         self.bound_port = Some(runtime.bound_port);
         self.relay_role = role;
+        self.session_id = session_id;
         self.running = Some(handle);
     }
 

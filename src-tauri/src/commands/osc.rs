@@ -20,10 +20,11 @@ pub(crate) fn get_shared_osc_config() -> OscConfig {
 
 /// エコシステム共有の OSC 設定を検証のうえ保存する
 #[tauri::command]
-pub(crate) fn save_shared_osc_config(config: OscConfig) -> AppResult<OscConfig> {
+pub(crate) async fn save_shared_osc_config(config: OscConfig) -> AppResult<OscConfig> {
     let validated = osc::validate_osc_config(config)?;
-    osc::global_osc_state().save_osc_config(&validated);
-    Ok(validated)
+    tokio::task::spawn_blocking(move || osc::global_osc_state().save_osc_config(&validated))
+        .await
+        .map_err(|err| AppError::Osc(format!("共有 OSC 設定保存タスクに失敗しました: {err}")))?
 }
 
 /// プロセス間のテレメトリ単一送信オーナー状態を同期して返す
@@ -37,12 +38,14 @@ pub(crate) fn sync_telemetry_ownership(opted_in: bool) -> TelemetryOwnershipStat
 pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> AppResult<OscStatus> {
     let validated = osc::validate_osc_config(config)?;
     let state = osc::global_osc_state();
-    state.save_osc_config(&validated);
-    if let Some(prev) = state.take_running() {
+    let validated = state.save_osc_config(&validated)?;
+    let (session_id, prev_handle) = state.begin_new_session();
+    if let Some(prev) = prev_handle {
         prev.stop().await;
     }
 
     let app_for_pose = app.clone();
+    let state_for_pose = Arc::clone(&state);
     let app_for_role = app.clone();
     let state_for_role = Arc::clone(&state);
 
@@ -51,11 +54,14 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
         DEFAULT_APP_ID,
         state.shared_pose_state(),
         move |event| {
-            let _ = app_for_pose.emit(EVENT_OSC_POSE, event);
+            if state_for_pose.is_current_session(session_id) {
+                let _ = app_for_pose.emit(EVENT_OSC_POSE, event);
+            }
         },
         move |role| {
-            state_for_role.set_relay_role(role);
-            let _ = app_for_role.emit(EVENT_OSC_STATUS, state_for_role.status());
+            if state_for_role.set_relay_role_for_session(session_id, role) {
+                let _ = app_for_role.emit(EVENT_OSC_STATUS, state_for_role.status());
+            }
         },
     )
     .await
@@ -63,15 +69,19 @@ pub(crate) async fn start_osc_listener(app: AppHandle, config: OscConfig) -> App
         Ok(res) => res,
         Err(err) => {
             let (app_err, is_conflict) = osc::convert_spawn_error(err);
-            if is_conflict {
-                state.set_conflict(&validated);
+            if is_conflict && state.set_conflict_for_session(session_id, &validated) {
                 let _ = app.emit(EVENT_OSC_STATUS, state.status());
             }
             return Err(app_err);
         }
     };
 
-    state.set_running(validated, handle, initial_role, runtime);
+    if let Err(stale_handle) =
+        state.set_running_for_session(session_id, validated, handle, initial_role, runtime)
+    {
+        stale_handle.stop().await;
+        return Ok(state.status());
+    }
     let status = state.status();
     let _ = app.emit(EVENT_OSC_STATUS, status.clone());
     Ok(status)
