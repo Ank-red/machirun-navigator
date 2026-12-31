@@ -6,8 +6,8 @@ import {
   extractAppMeta,
   readmeAssetsPlugin,
 } from "@ankred/toolkit-dev/vite";
-import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { aquarimVitePlugin } from "aquarim/vite";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -86,7 +86,7 @@ export default defineConfig(() => {
       __IS_TAURI_BUILD__: JSON.stringify(isTauriBuild),
     },
     plugins: [
-      beerCssFontSanitizerPlugin(),
+      aquarimVitePlugin({ injectZeroFouc: false }),
       readmeAssetsPlugin({
         rootDir: import.meta.dirname,
         urlPrefix: `${basePath}README/img/`,

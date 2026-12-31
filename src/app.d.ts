@@ -1,11 +1,9 @@
-/** アプリ共通のグローバル型参照定義（Svelte / Vite / @ankred/toolkit-dev env / BeerCSS） */
+/** アプリ共通のグローバル型参照定義（Svelte / Vite / @ankred/toolkit-dev env） */
 
 /// <reference types="svelte" />
 /// <reference types="vite/client" />
 /// <reference types="@ankred/toolkit-dev/env" />
 /// <reference types="vite-plugin-pwa/client" />
-
-import type {} from "beercss";
 
 declare global {
   const __IS_TAURI_BUILD__: boolean;
@@ -23,3 +21,5 @@ declare global {
     readonly env: ImportMetaEnv;
   }
 }
+
+export {};
