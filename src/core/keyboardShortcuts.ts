@@ -1,8 +1,71 @@
 /** アプリ共通キーボードショートカット（設定開閉・検索フォーカス・段階的閉じ）の判定モジュール */
 
-import { isEditableTarget } from "@ankred/toolkit-ui";
+import { isEditableTarget as isAquarimEditableTarget } from "aquarim";
 
-export { isEditableTarget };
+const EDITABLE_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
+
+interface TargetLike {
+  readonly tagName?: unknown;
+  readonly isContentEditable?: unknown;
+  readonly getAttribute?: ((name: string) => string | null) | undefined;
+  readonly closest?: ((selector: string) => unknown) | undefined;
+}
+
+/**
+ * イベント発生元要素がテキスト入力等の編集可能要素かどうかを判定する
+ *
+ * @param target イベント発生元要素
+ */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") {
+    return false;
+  }
+  const el = target as unknown as TargetLike;
+  if (el.isContentEditable === true) {
+    return true;
+  }
+  if (typeof el.tagName === "string") {
+    const tag = el.tagName.toUpperCase();
+    if (tag === "INPUT") {
+      const typeAttr = (el.getAttribute?.("type") ?? "").toLowerCase();
+      return !NON_TEXT_INPUT_TYPES.has(typeAttr);
+    }
+    if (EDITABLE_TAGS.has(tag)) {
+      return true;
+    }
+  }
+  if (typeof el.getAttribute === "function") {
+    const attr = el.getAttribute("contenteditable");
+    if (attr !== null && attr.toLowerCase() !== "false") {
+      return true;
+    }
+    const role = (el.getAttribute("role") ?? "").toLowerCase();
+    if (role === "textbox" || role === "searchbox" || role === "combobox") {
+      return true;
+    }
+  }
+  if (typeof el.closest === "function") {
+    const ancestor = el.closest(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    );
+    if (ancestor) {
+      return true;
+    }
+  }
+  return isAquarimEditableTarget(target);
+}
 
 /** キーイベント入力の最小契約（ブラウザ `KeyboardEvent` と互換） */
 export interface ShortcutKeyInput {

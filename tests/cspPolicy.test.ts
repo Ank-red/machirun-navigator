@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ALLOWED_RELEASE_DOWNLOAD_HOSTS } from "@ankred/toolkit-ui/updater";
+import { DEFAULT_ALLOWED_RELEASE_HOSTS } from "aquarim";
 import {
   CLOUD_MAP_CATALOG_URL,
   CLOUD_TELEMETRY_ENDPOINT_URL,
@@ -63,7 +63,7 @@ describe("Tauri CSP セキュリティ検証", () => {
       new URL(CLOUD_TELEMETRY_ENDPOINT_URL).origin,
       new URL(CLOUD_TELEMETRY_PUBKEY_URL).origin,
       "https://api.github.com",
-      ...[...ALLOWED_RELEASE_DOWNLOAD_HOSTS].map((host) => `https://${host}`),
+      ...[...DEFAULT_ALLOWED_RELEASE_HOSTS].map((host) => `https://${host}`),
     ];
 
     for (const required of [

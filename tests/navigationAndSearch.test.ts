@@ -1,4 +1,4 @@
-/** BeerCSS フォント整理・検索カテゴリ・自動再探索・マルチモーダル経路・VR パネル状態の単体テスト */
+/** `aquarim` Vite 設定・検索カテゴリ・自動再探索・マルチモーダル経路・VR パネル状態の単体テスト */
 
 import { describe, expect, test } from "bun:test";
 import type {
@@ -15,7 +15,7 @@ import {
   formatDurationSec,
 } from "@ankred/toolkit-machirun/routing";
 import { resolveVrMiniMapSize } from "@ankred/toolkit-machirun/vr-minimap";
-import { sanitizeBeerCssFonts } from "@ankred/toolkit-ui/vite";
+import { aquarimVitePlugin } from "aquarim/vite";
 import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
@@ -67,23 +67,15 @@ function makePointLayer(
   };
 }
 
-describe("sanitizeBeerCssFonts", () => {
-  test("未使用アイコン書体と jsdelivr CDN フォールバックを除去し Outlined 本体は残す", () => {
-    const sample = [
-      `@font-face{font-family:Material Symbols Outlined;font-style:normal;font-weight:400;font-display:swap;src:url(material-symbols-outlined.woff2) format("woff2"),url(https://cdn.jsdelivr.net/npm/beercss@5.0.3/dist/cdn/material-symbols-outlined.woff2) format("woff2")}`,
-      `@font-face{font-family:Material Symbols Rounded;font-style:normal;src:url(material-symbols-rounded.woff2) format("woff2")}`,
-      `@font-face { font-family: "Material Symbols Sharp"; src: url(material-symbols-sharp.woff2) format("woff2"); }`,
-      `@font-face { font-family: "Material Symbols Subset"; src: url(material-symbols-subset.woff2) format("woff2"); }`,
-      `:root{--font-icon:"Material Symbols Outlined"}`,
-    ].join("\n");
-
-    const sanitized = sanitizeBeerCssFonts(sample);
-    expect(sanitized).toContain("Material Symbols Outlined");
-    expect(sanitized).toContain("url(material-symbols-outlined.woff2)");
-    expect(sanitized).not.toContain("cdn.jsdelivr.net");
-    expect(sanitized).not.toContain("Material Symbols Rounded");
-    expect(sanitized).not.toContain("Material Symbols Sharp");
-    expect(sanitized).not.toContain("Material Symbols Subset");
+describe("aquarimVitePlugin CSP safety", () => {
+  test("injectZeroFouc: false 指定時はインラインスクリプトタグを注入しない", () => {
+    const plugin = aquarimVitePlugin({ injectZeroFouc: false });
+    expect(plugin.name).toBe("aquarim-vite-plugin");
+    const sampleHtml =
+      "<!doctype html><html><head><title>Navigator</title></head><body></body></html>";
+    const output = plugin.transformIndexHtml(sampleHtml);
+    expect(output).toBe(sampleHtml);
+    expect(output).not.toContain("<script>");
   });
 });
 

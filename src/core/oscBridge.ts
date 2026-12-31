@@ -1,5 +1,6 @@
 /** Tauri 専用ループバック限定 OSC 位置受信・設定永続化・テレメトリ調停ブリッジ（Tauri 動的分離） */
 
+import type { ToneRole } from "aquarim";
 import {
   IS_TAURI,
   readStorageString,
@@ -155,6 +156,7 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
   readonly label: string;
   readonly description: string;
   readonly chipClass: string;
+  readonly tone: ToneRole;
 } {
   switch (role) {
     case "oscquery":
@@ -163,6 +165,7 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
         description:
           "空きポートを自動割当して VRChat から直接受信しています（9001 番ポートを占有しません）。",
         chipClass: "primary",
+        tone: "primary",
       };
     case "leader":
       return {
@@ -170,6 +173,7 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
         description:
           "このアプリがポートを保持し、他の Machirun アプリへ座標を中継しています。",
         chipClass: "primary",
+        tone: "primary",
       };
     case "follower":
       return {
@@ -177,6 +181,7 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
         description:
           "他の Machirun アプリが保持するポートから座標を共有受信しています。",
         chipClass: "secondary",
+        tone: "secondary",
       };
     case "conflict":
       return {
@@ -184,12 +189,14 @@ export function resolveOscRelayRoleDisplay(role: OscRelayRole): {
         description:
           "他の非対応アプリケーションがこのポートを使用中のため受信できません。",
         chipClass: "error",
+        tone: "error",
       };
     case "stopped":
       return {
         label: "停止中",
         description: "OSC 受信は停止しています。",
         chipClass: "border",
+        tone: "neutral",
       };
   }
 }

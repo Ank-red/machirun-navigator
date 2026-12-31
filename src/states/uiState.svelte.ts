@@ -1,11 +1,12 @@
 /** ナビゲーターの UI・テーマ・ダイアログ・ナビゲーション状態管理（Svelte 5 Runes クラス） */
 
 import {
-  applyBeerCssThemeColor,
+  applySeedThemeToDocument,
   getThemeModeIcon,
   getThemeModeLabel,
   ThemeController,
-} from "@ankred/toolkit-ui/theme";
+} from "aquarim";
+import type { ResolvedColorMode, ThemeMode } from "aquarim";
 import { IS_TAURI } from "../core/platform.ts";
 import type {
   SettingsCategoryId,
@@ -13,19 +14,26 @@ import type {
 } from "../core/settingsCategories.ts";
 import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
 
-/** ナビゲーターの既定テーマカラー（BeerCSS 動的パレット生成元） */
+/** ナビゲーターの既定テーマカラー（Material 3 HCT シード） */
 const NAVIGATOR_THEME_COLOR = "#0078b2";
 
 const themeController = new ThemeController({
   storageKey: "machirun_navigator_theme_mode",
   defaultMode: "system",
   allowSystem: true,
+  defaultSeedColor: NAVIGATOR_THEME_COLOR,
 });
 
 /** ナビゲーターのテーマ選択モード（`light` / `dark` / `system`） */
-export type NavigatorThemeMode = typeof themeController.mode;
+export type NavigatorThemeMode = ThemeMode;
 /** システム設定解決後の実適用テーマ（`light` / `dark`） */
-export type NavigatorThemeResolved = typeof themeController.resolved;
+export type NavigatorThemeResolved = ResolvedColorMode;
+
+function syncDocumentThemeAttribute(resolved: ResolvedColorMode): void {
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.dataset["theme"] = resolved;
+  }
+}
 
 /** UI レイアウト・設定ダイアログ・テーマのリアクティブ状態クラス */
 class UiState {
@@ -42,30 +50,31 @@ class UiState {
   /** テーマを復元し、システム配色変更へ追従する */
   initTheme(): void {
     const mode = themeController.restore();
-    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
+    applySeedThemeToDocument(NAVIGATOR_THEME_COLOR);
     this.themeMode = mode;
     this.themeResolved = themeController.resolved;
+    syncDocumentThemeAttribute(this.themeResolved);
     themeController.observeSystemTheme((nextMode, nextResolved) => {
-      applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
       this.themeMode = nextMode;
       this.themeResolved = nextResolved;
+      syncDocumentThemeAttribute(nextResolved);
     });
   }
 
   /** テーマモードを循環切替する */
   cycleTheme(): void {
     const next = themeController.cycle();
-    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
     this.themeMode = next.mode;
     this.themeResolved = next.resolved;
+    syncDocumentThemeAttribute(next.resolved);
   }
 
   /** テーマモードを明示指定して切り替える */
   setThemeMode(mode: NavigatorThemeMode): void {
-    themeController.setMode(mode);
-    applyBeerCssThemeColor(NAVIGATOR_THEME_COLOR);
+    const resolved = themeController.setMode(mode);
     this.themeMode = themeController.mode;
-    this.themeResolved = themeController.resolved;
+    this.themeResolved = resolved;
+    syncDocumentThemeAttribute(resolved);
   }
 
   /** ナビゲーションタブを選択する（同一タブ再押下で補助パネルを折りたたむ） */

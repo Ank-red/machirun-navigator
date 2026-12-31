@@ -1,7 +1,7 @@
 <!-- デスクトップ / Web PWA 共通のアプリタイトルバー（更新通知・Web 限定配布リンク・テーマ切替統合） -->
 <script lang="ts">
-  import { BarTitle as ToolkitBarTitle } from "@ankred/toolkit-ui/svelte";
-  import type { TitlebarAction } from "@ankred/toolkit-ui/types";
+  import type { TitlebarAction } from "aquarim";
+  import { BarTitle as AquarimBarTitle } from "aquarim/svelte";
   import { MACHIRUN_DOWNLOAD_SITE_URL } from "../core/cloudConfig.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import {
@@ -66,7 +66,7 @@
   const actions = $derived<readonly TitlebarAction[]>(buildTitlebarActions());
 </script>
 
-<ToolkitBarTitle
+<AquarimBarTitle
   {title}
   {version}
   icon="map"

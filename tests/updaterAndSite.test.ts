@@ -5,7 +5,7 @@ import {
   classifyVersionUpgrade,
   selectUpdateEndpointsFromReleases,
   validateReleaseDownloadUrl,
-} from "@ankred/toolkit-ui/updater";
+} from "aquarim";
 
 describe("updater & releaseSemver", () => {
   test("バージョン更新スコープを同一メジャー／メジャー引き上げで分類する", () => {

@@ -12,6 +12,7 @@
     formatDistanceM,
     formatDurationSec,
   } from "@ankred/toolkit-machirun/routing";
+  import { Badge, Button, Icon, IconButton } from "aquarim/svelte";
   import { TRAVEL_MODE_SPECS } from "../core/routingAdapter.ts";
 
   const MANEUVER_ICONS: Record<RouteGuidanceManeuver, string> = {
@@ -62,6 +63,7 @@
   const remainingDurationText = $derived(
     formatDurationSec(estimateRemainingDurationSec(routePlan, progress)),
   );
+
   function resolveNextStepDistanceText(
     currentProgress: RouteProgress | null,
     step: RoutePlan["steps"][number] | null,
@@ -95,19 +97,15 @@
   const maneuverIcon = $derived(resolveManeuverIcon(progress, nextStep));
 </script>
 
-<div
-  class="nav-hud surface-container-high elevate"
-  role="status"
-  aria-live="polite"
->
+<div class="nav-hud" role="status" aria-live="polite">
   <div class="hud-main">
     <div
-      class={[
-        "hud-icon-box",
-        progress?.isOffRoute ? "error-container" : "primary",
-      ]}
+      class={progress?.isOffRoute ? "hud-icon-box is-offroute" : "hud-icon-box"}
     >
-      <i>{progress?.isOffRoute ? "alt_route" : maneuverIcon}</i>
+      <Icon
+        name={progress?.isOffRoute ? "alt_route" : maneuverIcon}
+        size="1.3rem"
+      />
     </div>
 
     <div class="hud-text">
@@ -118,15 +116,12 @@
         {/if}
         <span class="mono">残り {remainingDistanceText}</span>
         <span class="mono">{remainingDurationText}</span>
-        <span class="chip tiny border no-margin hud-mode-chip">
-          <i>{modeSpec.icon}</i>
-          <span>{modeSpec.label}</span>
-        </span>
+        <Badge value={modeSpec.label} tone="secondary" />
       </div>
       {#if rerouteNotice}
-        <div class="small-text primary-text">{rerouteNotice}</div>
+        <div class="notice-primary">{rerouteNotice}</div>
       {:else if progress?.isOffRoute}
-        <div class="small-text error-text mono">
+        <div class="notice-error mono">
           ルート逸脱 ({formatDistanceM(progress.deviationM)})
         </div>
       {/if}
@@ -134,54 +129,42 @@
   </div>
 
   <div class="hud-actions">
-    <button
-      type="button"
-      class={[
-        "circle small",
-        orientationMode === "heading-up" ? "primary active" : "border",
-      ]}
-      aria-pressed={orientationMode === "heading-up"}
-      aria-label={orientationMode === "heading-up"
+    <IconButton
+      variant={orientationMode === "heading-up" ? "filled" : "outlined"}
+      size="sm"
+      icon={orientationMode === "heading-up" ? "navigation" : "explore"}
+      pressed={orientationMode === "heading-up"}
+      ariaLabel={orientationMode === "heading-up"
         ? "北を上にする"
         : "進行方向を上にする"}
       title={orientationMode === "heading-up"
         ? "進行方向が上（クリックで北が上）"
         : "北が上（クリックで進行方向が上）"}
       onclick={() => onToggleOrientation?.()}
-    >
-      <i>{orientationMode === "heading-up" ? "navigation" : "explore"}</i>
-    </button>
-    <button
-      type="button"
-      class="small error-container"
-      aria-label="案内を終了"
+    />
+    <Button
+      variant="tonal"
+      tone="error"
+      size="sm"
+      icon="close"
+      ariaLabel="案内を終了"
       onclick={() => onStopRoute?.()}
     >
-      <i>close</i>
-      <span class="m l">終了</span>
-    </button>
+      <span class="stop-label">終了</span>
+    </Button>
   </div>
 </div>
 
 <style>
-  .nav-hud {
+  .hud-actions {
     display: flex;
-    justify-content: space-between;
+    flex-shrink: 0;
     align-items: center;
-    gap: 0.6rem;
-    max-inline-size: min(560px, 100%);
-    padding: 0.55rem 0.7rem;
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
-    pointer-events: auto;
+    gap: 0.35rem;
   }
 
-  .hud-main {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.55rem;
-    min-inline-size: 0;
+  .hud-distance {
+    font-weight: 600;
   }
 
   .hud-icon-box {
@@ -191,14 +174,14 @@
     align-items: center;
     inline-size: 2.35rem;
     block-size: 2.35rem;
+    color: var(--on-primary);
+    background-color: var(--primary);
     border-radius: 0.65rem;
   }
 
-  .hud-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-inline-size: 0;
+  .hud-icon-box.is-offroute {
+    color: var(--on-error-container);
+    background-color: var(--error-container);
   }
 
   .hud-instruction {
@@ -213,33 +196,56 @@
     -webkit-box-orient: vertical;
   }
 
+  .hud-main {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.55rem;
+    min-inline-size: 0;
+  }
+
   .hud-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.45rem;
     font-size: 0.76rem;
-    opacity: 0.9;
   }
 
-  .hud-distance {
-    font-weight: 600;
-  }
-
-  .hud-mode-chip {
-    block-size: 1.35rem;
-    padding-inline: 0.45rem;
-    font-size: 0.7rem;
-  }
-
-  .hud-actions {
+  .hud-text {
     display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.35rem;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-inline-size: 0;
   }
 
-  .hud-actions button {
-    margin: 0;
+  .nav-hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.6rem;
+    max-inline-size: min(560px, 100%);
+    padding: 0.55rem 0.7rem;
+    background-color: var(--surface-container-high);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
+    box-shadow: var(--aq-shadow-2);
+    pointer-events: auto;
+  }
+
+  .notice-error {
+    font-size: 0.76rem;
+    color: var(--error);
+  }
+
+  .notice-primary {
+    font-size: 0.76rem;
+    color: var(--primary);
+  }
+
+  @media (max-width: 759.98px) {
+    .stop-label {
+      display: none;
+    }
   }
 </style>

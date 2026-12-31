@@ -1,17 +1,17 @@
 /** ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離） */
 
-import { sanitizeExternalUrl } from "@ankred/toolkit-ui";
+import { formatByteSize, sanitizeExternalUrl } from "aquarim";
 import type {
-  SettingsChangelogRelease,
-  SettingsLicenseItem,
-} from "@ankred/toolkit-ui/svelte";
-import { formatByteSize } from "@ankred/toolkit-ui/updater";
+  LicenseNoticeItem,
+  ReleaseNoteEntry,
+  UpdateChannelOption,
+} from "aquarim";
 import {
   MACHIRUN_DOWNLOAD_SITE_URL,
   MACHIRUN_PASSENGER_PORTAL_URL,
 } from "../core/cloudConfig.ts";
 import { IS_TAURI } from "../core/platform.ts";
-import { mapChangelogReleases } from "../core/settingsCategories.ts";
+import { buildAquarimReleaseNotes } from "../core/settingsCategories.ts";
 import type { RawChangelogRelease } from "../core/settingsCategories.ts";
 import type {
   LicenseAttribution,
@@ -35,16 +35,17 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
     url: "https://github.com/Ank-red/machirun-navigator",
   },
   {
+    name: "aquarim",
+    license: "MPL-2.0",
+    description:
+      "Material 3 カラートークン・自律構造レイアウト Tect・共通設定・更新 UI 基盤。",
+    url: "https://github.com/Ank-red/aquarim",
+  },
+  {
     name: "@ankred/toolkit-machirun",
     license: "MPL-2.0",
     description: "共通地図描画・座標変換・経路探索・E2EE テレメトリ基盤。",
     url: "https://github.com/Ank-red/toolkit-machirun",
-  },
-  {
-    name: "@ankred/toolkit-ui",
-    license: "MPL-2.0",
-    description: "共通 BeerCSS UI コンポーネント・テーマ切替基盤。",
-    url: "https://github.com/Ank-red/toolkit-ui",
   },
   {
     name: "toolkit-vr",
@@ -67,7 +68,7 @@ const LICENSE_ATTRIBUTIONS: readonly LicenseAttribution[] = [
     url: "https://fontsource.org/fonts/monaspace-neon",
   },
   {
-    name: "Tauri v2 / Svelte 5 / BeerCSS",
+    name: "Tauri v2 / Svelte 5",
     license: "MIT / Apache-2.0",
     description: "デスクトップアプリ基盤およびリアクティブ UI フレームワーク。",
     url: "https://v2.tauri.app/",
@@ -91,13 +92,10 @@ export class InfoState {
   readonly readmeHtml =
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   readonly licenseAttributions = LICENSE_ATTRIBUTIONS;
-  readonly settingsLicenses: readonly SettingsLicenseItem[];
-  readonly settingsChangelog: readonly SettingsChangelogRelease[];
+  readonly aboutLicenses: readonly LicenseNoticeItem[];
+  readonly aboutReleases: readonly ReleaseNoteEntry[];
 
-  readonly channelOptions: ReadonlyArray<{
-    readonly value: UpdateChannel;
-    readonly label: string;
-  }> = [
+  readonly channelOptions: readonly UpdateChannelOption[] = [
     { value: "stable", label: "安定版" },
     { value: "pre-release", label: "プレリリース" },
   ];
@@ -116,8 +114,8 @@ export class InfoState {
     const rawChangelog = Array.isArray(__APP_CHANGELOG__)
       ? (__APP_CHANGELOG__ as readonly RawChangelogRelease[])
       : [];
-    this.settingsChangelog = mapChangelogReleases(rawChangelog);
-    this.settingsLicenses = LICENSE_ATTRIBUTIONS.map((item) => ({
+    this.aboutReleases = buildAquarimReleaseNotes(rawChangelog);
+    this.aboutLicenses = LICENSE_ATTRIBUTIONS.map((item) => ({
       name: item.name,
       license: item.license,
       copyright: item.description,

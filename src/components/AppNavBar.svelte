@@ -1,29 +1,44 @@
 <!-- 単一 DOM 構成で PC 上部バー／モバイル下部ボトムバーへ CSS Grid 配置切替する機能切替タブバー -->
 <script lang="ts">
+  import { Icon } from "aquarim/svelte";
   import { IS_TAURI } from "../core/platform.ts";
   import { buildNavigationItems } from "../core/settingsCategories.ts";
+  import type { NavigationItemSpec } from "../core/settingsCategories.ts";
   import { uiState } from "../states/uiState.svelte.ts";
 
   const items = buildNavigationItems(IS_TAURI);
+
+  function isNavItemActive(item: NavigationItemSpec): boolean {
+    if (item.kind === "dialog") {
+      return uiState.settingsOpen;
+    }
+    if (uiState.activeTab !== item.id) {
+      return false;
+    }
+    return item.id === "explore" ? !uiState.drawerOpen : uiState.drawerOpen;
+  }
+
+  function resolveAriaExpanded(item: NavigationItemSpec): boolean | undefined {
+    if (item.kind === "dialog") {
+      return uiState.settingsOpen;
+    }
+    if (item.id === "explore") {
+      return undefined;
+    }
+    return isNavItemActive(item);
+  }
 </script>
 
-<nav class="app-nav surface-container" aria-label="ナビゲーション">
+<nav class="app-nav" aria-label="ナビゲーション">
   {#each items as item (item.id)}
-    {@const isActive =
-      item.kind === "dialog"
-        ? uiState.settingsOpen
-        : uiState.activeTab === item.id &&
-          (item.id === "explore" ? !uiState.drawerOpen : uiState.drawerOpen)}
     <button
       type="button"
-      class={["transparent nav-item", isActive && "is-active"]}
-      aria-current={item.kind === "tab" && isActive ? "page" : undefined}
+      class={isNavItemActive(item) ? "nav-item is-active" : "nav-item"}
+      aria-current={item.kind === "tab" && isNavItemActive(item)
+        ? "page"
+        : undefined}
       aria-haspopup={item.kind === "dialog" ? "dialog" : undefined}
-      aria-expanded={item.kind === "dialog"
-        ? uiState.settingsOpen
-        : item.id !== "explore"
-          ? isActive
-          : undefined}
+      aria-expanded={resolveAriaExpanded(item)}
       aria-keyshortcuts={item.kind === "dialog"
         ? "Control+, Meta+,"
         : undefined}
@@ -37,16 +52,15 @@
         }
       }}
     >
-      <i class="nav-icon" aria-hidden="true">{item.icon}</i>
+      <Icon name={item.icon} size="1.2rem" />
       <span class="nav-label">{item.label}</span>
     </button>
   {/each}
 </nav>
 
 <style>
-  /* PC 広幅（>= 760px）: グリッド上端のコンパクトな上部ナビゲーションバー */
   .app-nav {
-    z-index: var(--ank-z-drawer, 40);
+    z-index: 25;
     display: flex;
     grid-row: 1;
     grid-column: 1;
@@ -57,6 +71,7 @@
     margin: 0;
     padding: 0.3rem 0.75rem;
     overflow-x: auto;
+    background-color: var(--surface-container);
     border-block-end: 1px solid var(--outline-variant);
   }
 
@@ -71,14 +86,18 @@
     block-size: 2.25rem;
     margin: 0;
     padding-inline: 0.85rem;
+    font: inherit;
     font-size: 0.86rem;
     font-weight: 500;
     white-space: nowrap;
     color: var(--on-surface-variant);
-    border-radius: 9999px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--aq-radius-full);
     transition:
       background-color 140ms ease,
       color 140ms ease;
+    cursor: pointer;
   }
 
   .nav-item:hover {
@@ -92,16 +111,10 @@
     background-color: var(--secondary-container);
   }
 
-  .nav-icon {
-    font-size: 1.2rem;
-    line-height: 1;
-  }
-
   .nav-label {
     line-height: 1.2;
   }
 
-  /* モバイル狭幅（< 760px）: 同一 DOM 要素を CSS Grid 配置のみで画面下部ボトムバーへ移動 */
   @media (max-width: 759.98px) {
     .app-nav {
       grid-row: 2;
@@ -122,10 +135,6 @@
       padding: 0.25rem 0.2rem;
       font-size: 0.7rem;
       border-radius: 0.85rem;
-    }
-
-    .nav-icon {
-      font-size: 1.3rem;
     }
   }
 </style>

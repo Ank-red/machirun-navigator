@@ -79,13 +79,13 @@
   });
 </script>
 
-<div class="ank-app-shell">
+<div class="navigator-shell">
   <BarTitle />
 
   <div class="app-grid">
     <AppNavBar />
 
-    <main class="map-workspace">
+    <main id="navigator-main-workspace" class="map-workspace">
       <MapView />
     </main>
   </div>
@@ -99,7 +99,6 @@
     flex: 1 1 auto;
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: none;
     inline-size: 100%;
     min-block-size: 0;
     overflow: hidden;
@@ -111,6 +110,16 @@
     min-inline-size: 0;
     min-block-size: 0;
     overflow: clip;
+  }
+
+  .navigator-shell {
+    display: flex;
+    flex-direction: column;
+    inline-size: 100%;
+    block-size: 100dvh;
+    overflow: hidden;
+    color: var(--on-background);
+    background-color: var(--background);
   }
 
   @media (max-width: 759.98px) {

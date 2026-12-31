@@ -210,7 +210,7 @@ describe("VR minimap speed bucketing & hysteresis", () => {
 });
 
 describe("VR visibility gate & preview throttle", () => {
-  test("プレビュー非表示時は停止中・未接続・手首非表示で描画をスキップし、非アクティブピアでも表示中またはヘッドロック時は継続する", () => {
+  test("プレビュー非表示時は停止中・未接続・手首非表示または手首非アクティブピアで描画をスキップし、ヘッドロック時は継続する", () => {
     const activeStatus = {
       running: true,
       steamvrConnected: true,
@@ -258,7 +258,7 @@ describe("VR visibility gate & preview throttle", () => {
         status: { ...activeStatus, isActivePeer: false, visible: true },
         placement: "wrist",
       }),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       shouldRenderVrMiniMapForState({
         previewVisible: false,

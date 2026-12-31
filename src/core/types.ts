@@ -5,8 +5,12 @@ import type {
   TelemetryOwnerRole,
   TelemetryOwnershipStatus,
 } from "@ankred/toolkit-machirun";
+import type { AvailableUpdateCandidate } from "aquarim";
 
 export type { OscBindMode, TelemetryOwnerRole, TelemetryOwnershipStatus };
+
+/** 検出済みアップデート候補情報 */
+export type AvailableUpdateInfo = AvailableUpdateCandidate;
 
 /** OSC 受信設定 */
 export interface OscConfig {
@@ -67,13 +71,6 @@ export type UpdateChannel = "stable" | "pre-release";
 
 /** アップデート適用スコープ種別 */
 export type UpdateScope = "same-major" | "major";
-
-/** 検出済みアップデート情報 */
-export interface AvailableUpdateInfo {
-  readonly version: string;
-  readonly body: string;
-  readonly date: string | null;
-}
 
 /** 同一メジャー優先更新・大型アップデート確認サマリ */
 export interface UpdateCheckSummary {

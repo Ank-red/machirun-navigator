@@ -1,12 +1,32 @@
 <!-- Tauri デスクトップ専用：VRChat 現在地連携・SteamVR オーバーレイ・匿名移動ログ送信カード -->
 <script lang="ts">
+  import type { RadioOption, SegmentedItem, ToneRole } from "aquarim";
+  import {
+    Accordion,
+    Badge,
+    Button,
+    Callout,
+    Card,
+    Chip,
+    NumberInput,
+    RadioGroup,
+    SegmentedButton,
+    Switch,
+    TextInput,
+  } from "aquarim/svelte";
   import { onMount } from "svelte";
   import { resolveOscRelayRoleDisplay } from "../core/oscBridge.ts";
   import { IS_TAURI } from "../core/platform.ts";
+  import type { OscBindMode } from "../core/types.ts";
   import {
     resolveHeadLockedPlacementOptionId,
     VR_HEAD_LOCKED_PLACEMENT_OPTIONS,
     VR_MOUNT_PRESET_OPTIONS,
+  } from "../core/vrOverlay.ts";
+  import type {
+    MountPreset,
+    PanelPlacement,
+    VrHeadLockedPlacementOptionId,
   } from "../core/vrOverlay.ts";
   import {
     desktopState,
@@ -28,6 +48,32 @@
     vrOverlayState,
   } from "../states/vrOverlayState.svelte.ts";
 
+  const OSC_MODE_OPTIONS: readonly SegmentedItem<OscBindMode>[] = [
+    { value: "auto", label: "自動（空きポート）" },
+    { value: "manual", label: "固定ポート共有" },
+  ];
+
+  const VR_PLACEMENT_OPTIONS: readonly SegmentedItem<PanelPlacement>[] = [
+    { value: "wrist", label: "左手首", icon: "watch" },
+    {
+      value: "headLocked",
+      label: "視界固定",
+      icon: "center_focus_strong",
+    },
+  ];
+
+  const MOUNT_RADIO_OPTIONS: readonly RadioOption<MountPreset>[] =
+    VR_MOUNT_PRESET_OPTIONS.map((opt) => ({
+      value: opt.value,
+      label: opt.label,
+    }));
+
+  const HEAD_LOCKED_RADIO_OPTIONS: readonly RadioOption<VrHeadLockedPlacementOptionId>[] =
+    VR_HEAD_LOCKED_PLACEMENT_OPTIONS.map((opt) => ({
+      value: opt.id,
+      label: opt.label,
+    }));
+
   const {
     section = "all",
     headingLevel,
@@ -38,9 +84,8 @@
     headingLevel?: 3 | 4;
   } = $props();
 
-  const uid = $props.id();
-  const headingTag = $derived(
-    `h${headingLevel ?? (section === "all" ? 3 : 4)}` as "h3" | "h4",
+  const effectiveHeadingLevel = $derived<3 | 4>(
+    headingLevel ?? (section === "all" ? 3 : 4),
   );
   const showOscTelemetry = $derived(
     section === "all" || section === "osc-telemetry",
@@ -51,15 +96,43 @@
     resolveOscRelayRoleDisplay(desktopState.oscRelayRole),
   );
 
+  const oscStatusText = $derived.by(() => {
+    if (desktopState.oscListening) {
+      const portPart = desktopState.oscBoundPort
+        ? ` / UDP ${desktopState.oscBoundPort}`
+        : "";
+      return `接続待機・受信中（${oscRoleDisplay.label}${portPart}）`;
+    }
+    if (desktopState.oscRelayRole === "conflict") {
+      return "ポート競合により停止中";
+    }
+    return "停止中";
+  });
+
   const vrStatusLabel = $derived.by(() => {
     if (!vrOverlayState.status.running) return "停止中";
     if (!vrOverlayState.status.steamvrConnected) return "SteamVR 待機中";
     return vrOverlayState.status.visible ? "VR 表示中" : "待機中";
   });
 
+  const vrStatusTone = $derived.by<ToneRole>(() => {
+    if (!vrOverlayState.status.running) return "neutral";
+    return vrOverlayState.status.steamvrConnected ? "primary" : "secondary";
+  });
+
   const activeHeadLockedPresetId = $derived(
     resolveHeadLockedPlacementOptionId(vrOverlayState.config.headLocked),
   );
+
+  function isMountPreset(val: string): val is MountPreset {
+    return VR_MOUNT_PRESET_OPTIONS.some((opt) => opt.value === val);
+  }
+
+  function isHeadLockedOptionId(
+    val: string,
+  ): val is VrHeadLockedPlacementOptionId {
+    return VR_HEAD_LOCKED_PLACEMENT_OPTIONS.some((opt) => opt.id === val);
+  }
 
   onMount(() => {
     if (!IS_TAURI || !showVr) return undefined;
@@ -71,464 +144,305 @@
 </script>
 
 {#if IS_TAURI}
-  {#if showOscTelemetry}
-    <article class="border no-elevate desktop-card">
-      <div class="vr-header">
-        <svelte:element this={headingTag} class="no-margin card-heading">
-          <i>sensors</i>
-          <span>VRChat 現在地連携</span>
-        </svelte:element>
-        <span
-          class={["chip tiny no-margin", oscRoleDisplay.chipClass]}
-          title={oscRoleDisplay.description}
-        >
-          {oscRoleDisplay.label}
-        </span>
-      </div>
-      <p class="small-text muted no-margin">
-        VRChat のカメラ位置を受信し、地図上に現在地マーカーを表示します。
-      </p>
+  <div class="aq-stack aq-gap-4">
+    {#if showOscTelemetry}
+      <Card
+        as="article"
+        headingLevel={effectiveHeadingLevel}
+        title="VRChat 現在地連携"
+        subtitle="VRChat のカメラ位置を受信し、地図上に現在地マーカーを表示します。"
+        icon="sensors"
+      >
+        {#snippet headerActions()}
+          <Badge value={oscRoleDisplay.label} tone={oscRoleDisplay.tone} />
+        {/snippet}
 
-      <div class="row wrap">
-        {#if desktopState.oscListening}
-          <button
-            type="button"
-            class="error small responsive"
-            onclick={() => void handleStopOsc()}
-          >
-            <i>stop_circle</i>
-            <span>VRChat 現在地連携を停止</span>
-          </button>
-        {:else}
-          <button
-            type="button"
-            class="primary small responsive"
-            onclick={() => void handleStartOsc()}
-          >
-            <i>play_arrow</i>
-            <span>VRChat 現在地連携を開始</span>
-          </button>
-        {/if}
-      </div>
-
-      <div class="small-text">
-        状態: {desktopState.oscListening
-          ? `接続待機・受信中（${oscRoleDisplay.label}${desktopState.oscBoundPort ? ` / UDP ${desktopState.oscBoundPort}` : ""}）`
-          : desktopState.oscRelayRole === "conflict"
-            ? "ポート競合により停止中"
-            : "停止中"}
-      </div>
-
-      {#if desktopState.latestPosition}
-        <div class="surface-container-low padding round small-text mono">
-          <div>
-            X: {desktopState.latestPosition.x.toFixed(1)} / Y: {desktopState.latestPosition.y.toFixed(
-              1,
-            )} / Z: {desktopState.latestPosition.z.toFixed(1)}
+        <div class="aq-stack aq-gap-3">
+          <div class="aq-cluster">
+            {#if desktopState.oscListening}
+              <Button
+                variant="filled"
+                tone="error"
+                size="sm"
+                icon="stop_circle"
+                onclick={() => void handleStopOsc()}
+              >
+                VRChat 現在地連携を停止
+              </Button>
+            {:else}
+              <Button
+                variant="filled"
+                size="sm"
+                icon="play_arrow"
+                onclick={() => void handleStartOsc()}
+              >
+                VRChat 現在地連携を開始
+              </Button>
+            {/if}
           </div>
-          {#if desktopState.latestPosition.headingCalibrated}
-            <div class="primary-text">
-              方位補正済み（オフセット: {Math.round(
-                desktopState.latestPosition.headingOffsetDeg ?? 0,
-              )}°）
+
+          <div class="status-line">状態: {oscStatusText}</div>
+
+          {#if desktopState.latestPosition}
+            <div class="pose-box mono">
+              <div>
+                X: {desktopState.latestPosition.x.toFixed(1)} / Y: {desktopState.latestPosition.y.toFixed(
+                  1,
+                )} / Z: {desktopState.latestPosition.z.toFixed(1)}
+              </div>
+              {#if desktopState.latestPosition.headingCalibrated}
+                <div class="calibrated-note">
+                  方位補正済み（オフセット: {Math.round(
+                    desktopState.latestPosition.headingOffsetDeg ?? 0,
+                  )}°）
+                </div>
+              {/if}
             </div>
           {/if}
-        </div>
-      {/if}
 
-      {#if desktopState.oscError}
-        <p class="small-text error-text no-margin">{desktopState.oscError}</p>
-      {/if}
+          {#if desktopState.oscError}
+            <Callout tone="error">{desktopState.oscError}</Callout>
+          {/if}
 
-      <details class="port-details">
-        <summary class="small-text muted">
-          接続方式・ポート詳細設定（通常は変更不要）
-        </summary>
-        <div class="osc-mode-section">
-          <div
-            class="placement-row"
-            role="group"
-            aria-label="OSC ポート割当方式"
+          <Accordion
+            title="接続方式・ポート詳細設定（通常は変更不要）"
+            icon="tune"
           >
-            <button
-              type="button"
-              class={[
-                "small max",
-                desktopState.oscMode === "auto" ? "primary" : "border",
-              ]}
-              aria-pressed={desktopState.oscMode === "auto"}
-              disabled={desktopState.oscListening}
-              onclick={() => setOscBindMode("auto")}
-            >
-              <span>自動（空きポート）</span>
-            </button>
-            <button
-              type="button"
-              class={[
-                "small max",
-                desktopState.oscMode === "manual" ? "primary" : "border",
-              ]}
-              aria-pressed={desktopState.oscMode === "manual"}
-              disabled={desktopState.oscListening}
-              onclick={() => setOscBindMode("manual")}
-            >
-              <span>固定ポート共有</span>
-            </button>
-          </div>
-          <p class="small-text muted no-margin">
-            {desktopState.oscMode === "auto"
-              ? "OSCQuery で空きポートを自動割当し、9001 番ポートの競合を回避します。"
-              : "指定した固定ポートで待ち受け、対応アプリ間で座標を共有中継します。"}
-          </p>
+            <div class="aq-stack aq-gap-3">
+              <SegmentedButton
+                value={desktopState.oscMode}
+                options={OSC_MODE_OPTIONS}
+                label="OSC ポート割当方式"
+                description={desktopState.oscMode === "auto"
+                  ? "OSCQuery で空きポートを自動割当し、9001 番ポートの競合を回避します。"
+                  : "指定した固定ポートで待ち受け、対応アプリ間で座標を共有中継します。"}
+                disabled={desktopState.oscListening}
+                onchange={(val) =>
+                  setOscBindMode(val === "manual" ? "manual" : "auto")}
+              />
+
+              <div class="osc-grid">
+                <TextInput
+                  bind:value={desktopState.oscHost}
+                  label="ホスト"
+                  ariaLabel="OSC 受信ホスト"
+                  disabled={desktopState.oscListening}
+                  onchange={() => persistOscConnectionFields()}
+                />
+                <NumberInput
+                  bind:value={desktopState.oscPort}
+                  min={1}
+                  max={65535}
+                  step={1}
+                  label={desktopState.oscMode === "auto"
+                    ? "フォールバックポート"
+                    : "受信ポート"}
+                  ariaLabel="OSC 受信ポート"
+                  disabled={desktopState.oscListening}
+                  onchange={() => persistOscConnectionFields()}
+                />
+              </div>
+            </div>
+          </Accordion>
         </div>
-        <div class="osc-grid">
-          <div class="field label border small">
-            <input
-              id={`${uid}-osc-host`}
-              name="oscHost"
-              type="text"
-              aria-label="OSC 受信ホスト"
-              bind:value={desktopState.oscHost}
-              onchange={() => persistOscConnectionFields()}
-              disabled={desktopState.oscListening}
-            />
-            <label for={`${uid}-osc-host`}>ホスト</label>
-          </div>
-          <div class="field label border small">
-            <input
-              id={`${uid}-osc-port`}
-              name="oscPort"
-              type="number"
-              min="1"
-              max="65535"
-              class="mono"
-              aria-label="OSC 受信ポート"
-              bind:value={desktopState.oscPort}
-              onchange={() => persistOscConnectionFields()}
-              disabled={desktopState.oscListening}
-            />
-            <label for={`${uid}-osc-port`}>
-              {desktopState.oscMode === "auto"
-                ? "フォールバックポート"
-                : "受信ポート"}
-            </label>
-          </div>
-        </div>
-      </details>
-    </article>
+      </Card>
 
-    <article class="border no-elevate desktop-card">
-      <svelte:element this={headingTag} class="no-margin card-heading">
-        <i>shield</i>
-        <span>匿名移動ログの送信協力</span>
-      </svelte:element>
-
-      <label class="switch telemetry-switch">
-        <input
-          id={`${uid}-telemetry-opt-in`}
-          name="telemetryOptIn"
-          type="checkbox"
-          aria-label="匿名移動ログの送信に協力する"
-          checked={desktopState.telemetryOptedIn}
-          onchange={(ev) => setTelemetryOptIn(ev.currentTarget.checked)}
-        />
-        <span
-          >匿名移動ログの送信に協力する（道路網の自動構築に活用されます）</span
-        >
-      </label>
-
-      <div class="row wrap middle-align">
-        <span class="small-text max">
-          送信待ち: <span class="mono"
-            >{desktopState.telemetryBufferedCount}</span
-          > 件
-        </span>
-        <button
-          type="button"
-          class="small border"
-          disabled={!desktopState.telemetryOptedIn ||
-            desktopState.telemetryBusy ||
-            desktopState.telemetryBufferedCount === 0}
-          onclick={() => void flushTelemetryNow()}
-        >
-          <i>send</i>
-          <span>{desktopState.telemetryBusy ? "送信中…" : "今すぐ送信"}</span>
-        </button>
-      </div>
-
-      {#if desktopState.telemetryOptedIn && desktopState.telemetryOwnerRole === "standby"}
-        <p class="small-text muted no-margin">
-          現在 {desktopState.telemetryOwnerName ?? "他の対応アプリ"} が代表して送信を担当しているため、このアプリからの重複送信は自動待機中です。
-        </p>
-      {/if}
-      {#if desktopState.telemetryNotice}
-        <p class="small-text primary-text no-margin">
-          {desktopState.telemetryNotice}
-        </p>
-      {/if}
-      {#if desktopState.telemetryError}
-        <p class="small-text error-text no-margin">
-          {desktopState.telemetryError}
-        </p>
-      {/if}
-    </article>
-  {/if}
-
-  {#if showVr}
-    <article class="border no-elevate desktop-card">
-      <div class="vr-header">
-        <svelte:element this={headingTag} class="no-margin card-heading">
-          <i>vrpano</i>
-          <span>SteamVR オーバーレイ</span>
-        </svelte:element>
-        <span
-          class={[
-            "chip tiny no-margin",
-            vrOverlayState.status.running &&
-            vrOverlayState.status.steamvrConnected
-              ? "primary"
-              : vrOverlayState.status.running
-                ? "secondary"
-                : "border",
-          ]}
-        >
-          {vrStatusLabel}
-        </span>
-      </div>
-
-      <p class="small-text muted no-margin">
-        SteamVR 起動時のみ自動で接続し、周辺の道路地図と次の案内を VR
-        空間に表示します（強制起動は行いません）。
-      </p>
-
-      <div class="row wrap">
-        <button
-          type="button"
-          class={[
-            "small responsive",
-            vrOverlayState.status.running ? "error" : "primary",
-          ]}
-          disabled={vrOverlayState.isBusy}
-          onclick={() => void toggleVrOverlayRunning()}
-        >
-          <i>{vrOverlayState.status.running ? "stop_circle" : "play_arrow"}</i>
-          <span>
-            {vrOverlayState.status.running
-              ? "VR オーバーレイを停止"
-              : "VR オーバーレイを開始"}
-          </span>
-        </button>
-      </div>
-
-      <div class="placement-row" role="group" aria-label="VR パネル配置">
-        <button
-          type="button"
-          class={[
-            "small max",
-            vrOverlayState.config.placement === "wrist" ? "primary" : "border",
-          ]}
-          aria-pressed={vrOverlayState.config.placement === "wrist"}
-          disabled={vrOverlayState.isBusy}
-          onclick={() => void selectVrOverlayPlacement("wrist")}
-        >
-          <i>watch</i>
-          <span>左手首</span>
-        </button>
-        <button
-          type="button"
-          class={[
-            "small max",
-            vrOverlayState.config.placement === "headLocked"
-              ? "primary"
-              : "border",
-          ]}
-          aria-pressed={vrOverlayState.config.placement === "headLocked"}
-          disabled={vrOverlayState.isBusy}
-          onclick={() => void selectVrOverlayPlacement("headLocked")}
-        >
-          <i>center_focus_strong</i>
-          <span>視界固定</span>
-        </button>
-      </div>
-
-      {#if vrOverlayState.config.placement === "wrist"}
-        <div class="sub-placement-section">
-          <div class="small-text muted">手装着の位置</div>
-          <div class="mount-grid" role="group" aria-label="手装着の位置">
-            {#each VR_MOUNT_PRESET_OPTIONS as option (option.value)}
-              <button
-                type="button"
-                class={[
-                  "small",
-                  vrOverlayState.config.mountPreset === option.value
-                    ? "primary"
-                    : "border",
-                ]}
-                aria-pressed={vrOverlayState.config.mountPreset ===
-                  option.value}
-                disabled={vrOverlayState.isBusy}
-                onclick={() => void selectVrOverlayMountPreset(option.value)}
-              >
-                <span>{option.label}</span>
-              </button>
-            {/each}
-          </div>
-        </div>
-      {:else}
-        <div class="sub-placement-section">
-          <div class="small-text muted">視界固定時の配置</div>
-          <div
-            class="hud-preset-list"
-            role="group"
-            aria-label="視界固定時の配置"
-          >
-            {#each VR_HEAD_LOCKED_PLACEMENT_OPTIONS as option (option.id)}
-              <button
-                type="button"
-                class={[
-                  "small responsive",
-                  activeHeadLockedPresetId === option.id ? "primary" : "border",
-                ]}
-                aria-pressed={activeHeadLockedPresetId === option.id}
-                disabled={vrOverlayState.isBusy}
-                onclick={() => void selectVrOverlayHeadLockedPreset(option.id)}
-              >
-                <span>{option.label}</span>
-              </button>
-            {/each}
-          </div>
-        </div>
-      {/if}
-
-      {#if vrOverlayState.previewDataUrl}
-        <div class="vr-preview fill round">
-          <img
-            src={vrOverlayState.previewDataUrl}
-            alt="VR オーバーレイの表示プレビュー"
-            class="vr-preview-img"
+      <Card
+        as="article"
+        headingLevel={effectiveHeadingLevel}
+        title="匿名移動ログの送信協力"
+        icon="shield"
+      >
+        <div class="aq-stack aq-gap-3">
+          <Switch
+            checked={desktopState.telemetryOptedIn}
+            label="匿名移動ログの送信に協力する"
+            description="道路網の自動構築に活用されます（既定オフ・E2EE 暗号化送信）"
+            onchange={(checked) => setTelemetryOptIn(checked)}
           />
-        </div>
-      {/if}
 
-      <div class="row wrap middle-align">
-        <span class="small-text muted max">
-          {vrOverlayState.status.backendName}
-        </span>
-        <button
-          type="button"
-          class="small border"
-          disabled={vrOverlayState.isRenderingPreview}
-          onclick={() => void refreshVrOverlayPreview({ force: true })}
-        >
-          <i>refresh</i>
-          <span>プレビュー更新</span>
-        </button>
-      </div>
-
-      {#if vrOverlayState.status.peers.length >= 2}
-        <div class="peer-row">
-          <span class="small-text muted">共存アプリ:</span>
-          {#each vrOverlayState.status.peers as peer (peer.appId)}
-            <button
-              type="button"
-              class={[
-                "chip tiny no-margin",
-                vrOverlayState.status.activePeerId === peer.appId
-                  ? "primary"
-                  : "border",
-              ]}
-              onclick={() => void switchVrPeerApp(peer.appId)}
+          <div class="aq-cluster telemetry-row">
+            <span class="status-line">
+              送信待ち: <span class="mono"
+                >{desktopState.telemetryBufferedCount}</span
+              > 件
+            </span>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="send"
+              loading={desktopState.telemetryBusy}
+              disabled={!desktopState.telemetryOptedIn ||
+                desktopState.telemetryBusy ||
+                desktopState.telemetryBufferedCount === 0}
+              onclick={() => void flushTelemetryNow()}
             >
-              {peer.shortLabel}
-            </button>
-          {/each}
-        </div>
-      {/if}
+              {desktopState.telemetryBusy ? "送信中…" : "今すぐ送信"}
+            </Button>
+          </div>
 
-      {#if vrOverlayState.errorMessage}
-        <p class="small-text error-text no-margin">
-          {vrOverlayState.errorMessage}
-        </p>
-      {:else if vrOverlayState.status.lastError}
-        <p class="small-text muted no-margin">
-          {vrOverlayState.status.lastError}
-        </p>
-      {/if}
-    </article>
-  {/if}
+          {#if desktopState.telemetryOptedIn && desktopState.telemetryOwnerRole === "standby"}
+            <Callout tone="info">
+              現在 {desktopState.telemetryOwnerName ?? "他の対応アプリ"} が代表して送信を担当しているため、このアプリからの重複送信は自動待機中です。
+            </Callout>
+          {/if}
+          {#if desktopState.telemetryNotice}
+            <Callout tone="success">{desktopState.telemetryNotice}</Callout>
+          {/if}
+          {#if desktopState.telemetryError}
+            <Callout tone="error">{desktopState.telemetryError}</Callout>
+          {/if}
+        </div>
+      </Card>
+    {/if}
+
+    {#if showVr}
+      <Card
+        as="article"
+        headingLevel={effectiveHeadingLevel}
+        title="SteamVR オーバーレイ"
+        subtitle="SteamVR 起動時のみ自動で接続し、周辺の道路地図と次の案内を VR 空間に表示します（強制起動は行いません）。"
+        icon="vrpano"
+      >
+        {#snippet headerActions()}
+          <Badge value={vrStatusLabel} tone={vrStatusTone} />
+        {/snippet}
+
+        <div class="aq-stack aq-gap-3">
+          <div class="aq-cluster">
+            <Button
+              variant="filled"
+              tone={vrOverlayState.status.running ? "error" : "primary"}
+              size="sm"
+              icon={vrOverlayState.status.running
+                ? "stop_circle"
+                : "play_arrow"}
+              loading={vrOverlayState.isBusy}
+              disabled={vrOverlayState.isBusy}
+              onclick={() => void toggleVrOverlayRunning()}
+            >
+              {vrOverlayState.status.running
+                ? "VR オーバーレイを停止"
+                : "VR オーバーレイを開始"}
+            </Button>
+          </div>
+
+          <SegmentedButton
+            value={vrOverlayState.config.placement}
+            options={VR_PLACEMENT_OPTIONS}
+            label="VR パネル配置"
+            disabled={vrOverlayState.isBusy}
+            onchange={(val) =>
+              void selectVrOverlayPlacement(
+                val === "headLocked" ? "headLocked" : "wrist",
+              )}
+          />
+
+          {#if vrOverlayState.config.placement === "wrist"}
+            <RadioGroup
+              value={vrOverlayState.config.mountPreset}
+              options={MOUNT_RADIO_OPTIONS}
+              variant="card"
+              label="手装着の位置"
+              disabled={vrOverlayState.isBusy}
+              onchange={(val) => {
+                if (isMountPreset(val)) {
+                  void selectVrOverlayMountPreset(val);
+                }
+              }}
+            />
+          {:else}
+            <RadioGroup
+              value={activeHeadLockedPresetId}
+              options={HEAD_LOCKED_RADIO_OPTIONS}
+              variant="card"
+              label="視界固定時の配置"
+              disabled={vrOverlayState.isBusy}
+              onchange={(val) => {
+                if (isHeadLockedOptionId(val)) {
+                  void selectVrOverlayHeadLockedPreset(val);
+                }
+              }}
+            />
+          {/if}
+
+          {#if vrOverlayState.previewDataUrl}
+            <div class="vr-preview">
+              <img
+                src={vrOverlayState.previewDataUrl}
+                alt="VR オーバーレイの表示プレビュー"
+                class="vr-preview-img"
+              />
+            </div>
+          {/if}
+
+          <div class="aq-cluster telemetry-row">
+            <span class="aq-muted status-line">
+              {vrOverlayState.status.backendName}
+            </span>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="refresh"
+              disabled={vrOverlayState.isRenderingPreview}
+              onclick={() => void refreshVrOverlayPreview({ force: true })}
+            >
+              プレビュー更新
+            </Button>
+          </div>
+
+          {#if vrOverlayState.status.peers.length >= 2}
+            <div class="aq-cluster">
+              <span class="aq-muted status-line">共存アプリ:</span>
+              {#each vrOverlayState.status.peers as peer (peer.appId)}
+                <Chip
+                  label={peer.shortLabel}
+                  selected={vrOverlayState.status.activePeerId === peer.appId}
+                  onclick={() => void switchVrPeerApp(peer.appId)}
+                />
+              {/each}
+            </div>
+          {/if}
+
+          {#if vrOverlayState.errorMessage}
+            <Callout tone="error">{vrOverlayState.errorMessage}</Callout>
+          {:else if vrOverlayState.status.lastError}
+            <p class="aq-muted status-line">
+              {vrOverlayState.status.lastError}
+            </p>
+          {/if}
+        </div>
+      </Card>
+    {/if}
+  </div>
 {/if}
 
 <style>
-  .desktop-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
+  .calibrated-note {
+    color: var(--primary);
+  }
+
+  .osc-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr);
+    gap: var(--aq-space-2);
+  }
+
+  .pose-box {
+    padding: var(--aq-space-2) var(--aq-space-3);
+    font-size: 0.82rem;
+    background-color: var(--surface-container-low);
+    border-radius: var(--aq-radius-sm);
+  }
+
+  .status-line {
     margin: 0;
-    padding: 0.85rem;
+    font-size: 0.82rem;
   }
 
-  .card-heading {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.96rem;
-    font-weight: 600;
-    line-height: 1.35;
-  }
-
-  .vr-header {
-    display: flex;
-    flex-wrap: wrap;
+  .telemetry-row {
     justify-content: space-between;
     align-items: center;
-    gap: 0.4rem;
-  }
-
-  .placement-row {
-    display: flex;
-    gap: 0.4rem;
-  }
-
-  .placement-row button {
-    margin: 0;
-  }
-
-  .sub-placement-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .mount-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.35rem;
-  }
-
-  .hud-preset-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .mount-grid button,
-  .hud-preset-list button {
-    margin: 0;
-  }
-
-  .mount-grid button {
-    min-inline-size: 0;
-    padding-inline: 0.4rem;
-    font-size: 0.78rem;
-  }
-
-  .hud-preset-list button {
-    block-size: auto;
-    min-block-size: 2.25rem;
-    padding-block: 0.35rem;
-    line-height: 1.25;
-    text-align: start;
-    white-space: normal;
   }
 
   .vr-preview {
@@ -538,6 +452,9 @@
     max-block-size: 13rem;
     padding: 0.35rem;
     overflow: hidden;
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
   }
 
   .vr-preview-img {
@@ -546,48 +463,9 @@
     object-fit: contain;
   }
 
-  .peer-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-  }
-
-  .port-details {
-    padding-top: 0.45rem;
-    border-top: 1px solid var(--outline-variant);
-  }
-
-  .port-details summary {
-    margin-bottom: 0.45rem;
-    cursor: pointer;
-  }
-
-  .osc-mode-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin-bottom: 0.55rem;
-  }
-
-  .osc-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.1fr);
-    gap: 0.45rem;
-  }
-
-  @media (max-width: 420px) {
+  @media (max-width: 480px) {
     .osc-grid {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-
-  .telemetry-switch {
-    align-items: flex-start;
-    gap: 0.65rem;
-  }
-
-  .muted {
-    opacity: 0.78;
   }
 </style>

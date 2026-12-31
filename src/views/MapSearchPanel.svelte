@@ -3,6 +3,7 @@
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
   import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
+  import { Badge, Chip, Icon, IconButton } from "aquarim/svelte";
   import {
     buildSearchResultKey,
     SEARCH_CATEGORY_ORDER,
@@ -65,8 +66,10 @@
 </script>
 
 <div class="floating-search-stack">
-  <div class="search-pill surface-container-high elevate">
-    <i class="search-icon" aria-hidden="true">search</i>
+  <div class="search-pill">
+    <span class="search-icon" aria-hidden="true">
+      <Icon name="search" size="1.2rem" />
+    </span>
     <input
       id={`${uid}-place-search`}
       class="search-input"
@@ -79,42 +82,36 @@
       bind:value={query}
     />
     {#if hasFilter}
-      <button
-        type="button"
-        class="circle transparent small clear-btn"
-        aria-label="検索条件をクリア"
+      <IconButton
+        icon="close"
+        size="sm"
+        ariaLabel="検索条件をクリア"
         onclick={() => onClearSearch?.()}
-      >
-        <i>close</i>
-      </button>
+      />
     {/if}
   </div>
 
   <div class="chip-strip" role="group" aria-label="施設カテゴリ絞り込み">
     {#each chipEntries as entry (entry.spec.id)}
-      <button
-        type="button"
-        class={[
-          "chip small elevate category-chip",
-          entry.selected ? "fill primary" : "surface-container-high",
-        ]}
-        aria-pressed={entry.selected}
-        onclick={() => onToggleChip?.(entry.spec.id)}
-      >
-        <i>{entry.spec.icon}</i>
-        <span>{entry.spec.label}</span>
-      </button>
+      <span class="chip-surface">
+        <Chip
+          label={entry.spec.label}
+          icon={entry.spec.icon}
+          selected={entry.selected}
+          onclick={() => onToggleChip?.(entry.spec.id)}
+        />
+      </span>
     {/each}
   </div>
 
   {#if hasFilter}
-    <div class="results-card surface-container-high elevate">
-      <div class="results-header small-text muted">
-        <span>検索結果: <span class="mono">{results.length}</span> 件</span>
+    <div class="results-card">
+      <div class="results-header">
+        <span class="aq-muted">
+          検索結果: <span class="mono">{results.length}</span> 件
+        </span>
         {#if activeChipId === "bus-transit"}
-          <span class="chip tiny primary-container no-margin"
-            >バス路線表示中</span
-          >
+          <Badge value="バス路線表示中" tone="primary" />
         {/if}
       </div>
 
@@ -123,18 +120,18 @@
           {#each resultEntries as entry (entry.key)}
             <button
               type="button"
-              class="transparent result-row"
+              class="result-row"
               onclick={() => onSelectResult?.(entry.item)}
             >
-              <i
+              <span
                 class="result-icon"
                 style={`color: ${entry.catSpec.defaultColor};`}
               >
-                {entry.catSpec.icon}
-              </i>
+                <Icon name={entry.catSpec.icon} size="1.2rem" />
+              </span>
               <span class="result-body">
                 <span class="result-title">{entry.title}</span>
-                <span class="result-meta small-text muted">
+                <span class="aq-muted result-meta">
                   {entry.catSpec.label}
                   {#if entry.item.distanceM !== undefined}
                     · <span class="mono"
@@ -147,7 +144,7 @@
           {/each}
         </div>
       {:else}
-        <p class="small-text muted no-margin empty-text">
+        <p class="aq-muted empty-text">
           該当する場所・施設が見つかりませんでした。
         </p>
       {/if}
@@ -156,6 +153,33 @@
 </div>
 
 <style>
+  .chip-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-block-end: 0.15rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .chip-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chip-surface {
+    flex-shrink: 0;
+    background-color: var(--surface-container-high);
+    border-radius: var(--aq-radius-full);
+    box-shadow: var(--aq-shadow-1);
+  }
+
+  .empty-text {
+    margin: 0;
+    padding: 0.4rem 0.35rem;
+    font-size: 0.82rem;
+  }
+
   .floating-search-stack {
     display: flex;
     flex-direction: column;
@@ -164,26 +188,91 @@
     min-inline-size: 0;
   }
 
-  .search-pill {
+  .result-body {
     display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  .result-icon {
+    display: inline-flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: 0.45rem;
-    block-size: 2.85rem;
-    padding-inline: 0.9rem 0.35rem;
+  }
+
+  .result-meta {
+    font-size: 0.78rem;
+    line-height: 1.25;
+  }
+
+  .result-row {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 0.55rem;
+    inline-size: 100%;
+    min-block-size: 2.75rem;
+    margin: 0;
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+    text-align: start;
+    color: var(--on-surface);
+    background: transparent;
+    border: 0;
+    border-radius: 0.65rem;
+    cursor: pointer;
+  }
+
+  .result-row:hover {
+    background-color: var(--surface-container-highest);
+  }
+
+  .result-title {
+    overflow: hidden;
+    font-size: 0.88rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .results-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-block-size: min(22rem, 48dvh);
+    padding: 0.55rem 0.55rem 0.45rem;
+    overflow: hidden;
+    background-color: var(--surface-container-high);
     border: 1px solid var(--outline-variant);
-    border-radius: 9999px;
+    border-radius: 1rem;
+    box-shadow: var(--aq-shadow-2);
     pointer-events: auto;
   }
 
-  .search-pill:focus-within {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
+  .results-header {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.4rem;
+    padding-inline: 0.35rem;
+    font-size: 0.8rem;
+  }
+
+  .results-list {
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
+    overflow-y: auto;
+    border-radius: 0.65rem;
   }
 
   .search-icon {
+    display: inline-flex;
     flex-shrink: 0;
-    font-size: 1.25rem;
-    opacity: 0.78;
+    align-items: center;
+    color: var(--on-surface-variant);
   }
 
   .search-input {
@@ -191,8 +280,8 @@
     min-inline-size: 0;
     block-size: 100%;
     padding: 0;
-    font-family: var(--font);
-    font-size: 0.94rem;
+    font-family: var(--aq-font-sans);
+    font-size: 0.92rem;
     color: var(--on-surface);
     background: transparent;
     border: none;
@@ -208,110 +297,21 @@
     opacity: 0.85;
   }
 
-  .clear-btn {
-    --_size: 2.1rem;
-    flex-shrink: 0;
-    margin: 0;
-  }
-
-  .chip-strip {
+  .search-pill {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
-    padding-block-end: 0.15rem;
-    overflow-x: auto;
-    scrollbar-width: none;
+    gap: 0.45rem;
+    block-size: 2.85rem;
+    padding-inline: 0.85rem 0.35rem;
+    background-color: var(--surface-container-high);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-full);
+    box-shadow: var(--aq-shadow-2);
     pointer-events: auto;
   }
 
-  .chip-strip::-webkit-scrollbar {
-    display: none;
-  }
-
-  .category-chip {
-    flex-shrink: 0;
-    margin: 0;
-    padding-inline: 0.65rem;
-    font-size: 0.78rem;
-    border: 1px solid var(--outline-variant);
-  }
-
-  .results-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    max-block-size: min(22rem, 48dvh);
-    padding: 0.55rem 0.55rem 0.45rem;
-    overflow: hidden;
-    border: 1px solid var(--outline-variant);
-    border-radius: 1rem;
-    pointer-events: auto;
-  }
-
-  .results-header {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.4rem;
-    padding-inline: 0.35rem;
-  }
-
-  .results-list {
-    display: flex;
-    flex-direction: column;
-    min-block-size: 0;
-    overflow-y: auto;
-    border-radius: 0.65rem;
-  }
-
-  .result-row {
-    display: flex;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 0.55rem;
-    inline-size: 100%;
-    block-size: auto;
-    min-block-size: 2.75rem;
-    margin: 0;
-    padding: 0.45rem 0.55rem;
-    text-align: left;
-    border-radius: 0.65rem;
-  }
-
-  .result-row:hover {
-    background-color: var(--surface-container-highest);
-  }
-
-  .result-icon {
-    flex-shrink: 0;
-    font-size: 1.25rem;
-  }
-
-  .result-body {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-inline-size: 0;
-  }
-
-  .result-title {
-    overflow: hidden;
-    font-size: 0.88rem;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .result-meta {
-    line-height: 1.25;
-  }
-
-  .empty-text {
-    padding: 0.4rem 0.35rem;
-  }
-
-  .muted {
-    opacity: 0.78;
+  .search-pill:focus-within {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 </style>

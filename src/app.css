@@ -1,14 +1,11 @@
 :root {
-  --ank-z-base: 1;
-  --ank-z-canvas-controls: 10;
-  --ank-z-dialog: 100;
-  --ank-z-drawer: 40;
-  --ank-z-floating: 30;
-  --ank-z-header: 50;
-  --ank-z-hud: 20;
-  --ank-z-toast: 200;
-  --font: "Noto Sans JP Variable", "Noto Color Emoji", sans-serif;
-  --font-mono: "Monaspace Neon", monospace;
+  --aq-font-mono:
+    "Monaspace Neon", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --aq-font-sans:
+    "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji",
+    "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font: var(--aq-font-sans);
+  --font-mono: var(--aq-font-mono);
 }
 
 html,
@@ -17,10 +14,22 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.aq-shell-body:not(.has-nav-rail):not(.has-nav-top) {
+  grid-template-areas: "workspace";
+}
+
+.aq-number-steppers {
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+
 code,
+kbd,
+pre,
+samp,
 .mono,
-.ank-version-text {
-  font-family: var(--font-mono);
+.aq-version-text {
+  font-family: var(--aq-font-mono);
   font-variant-numeric: tabular-nums;
   font-feature-settings:
     "calt" 1,
@@ -31,29 +40,17 @@ code {
   font-size: 0.88em;
 }
 
-/* キーボード操作時の明瞭なフォーカスリング */
-:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex]:not([tabindex="-1"])
+):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-}
-
-/* BeerCSS reset.css の角丸伝播を抑止 */
-:where(article, dialog)
-  > :where(div, p, ul, ol, nav, section, form, header, footer) {
-  border-radius: 0;
-}
-
-/* 狭幅コンテナでフローティングラベルが右端からはみ出すのを防止 */
-.field.label > label {
-  max-inline-size: calc(100% - 1.5rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 円形ボタンのアクティブ時四角化を抑制 */
-:is(button, .button).circle:active,
-:is(button, .button).circle.active {
-  border-radius: 50% !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

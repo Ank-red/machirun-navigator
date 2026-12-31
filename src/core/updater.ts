@@ -1,11 +1,11 @@
-/** デスクトップアプリ専用ソフトウェア自動更新アダプタ（@ankred/toolkit-ui/updater 利用・Tauri 動的分離） */
+/** デスクトップアプリ専用ソフトウェア自動更新アダプタ（`aquarim` ヘッドレス更新コントローラ利用・Tauri 動的分離） */
 
-import { createUpdateController } from "@ankred/toolkit-ui/updater";
+import { createUpdateController } from "aquarim";
 import type {
   UpdateBackendCheckResult,
   UpdateCheckOutcome,
   UpdateController,
-} from "@ankred/toolkit-ui/updater";
+} from "aquarim";
 import {
   IS_TAURI,
   IS_TAURI_BUILD,
@@ -91,26 +91,16 @@ const updaterController: UpdateController = createUpdateController({
 
 function toSummary(outcome: UpdateCheckOutcome): UpdateCheckSummary {
   return {
-    sameMajor: outcome.sameMajor
-      ? {
-          version: outcome.sameMajor.version,
-          body: outcome.sameMajor.body,
-          date: outcome.sameMajor.date,
-        }
-      : null,
-    majorUpgrade: outcome.majorUpgrade
-      ? {
-          version: outcome.majorUpgrade.version,
-          body: outcome.majorUpgrade.body,
-          date: outcome.majorUpgrade.date,
-        }
-      : null,
+    sameMajor: outcome.sameMajor,
+    majorUpgrade: outcome.majorUpgrade,
   };
 }
 
 /** 更新チャンネルの取得 */
 export function getUpdateChannel(): UpdateChannel {
-  return updaterController.getChannel();
+  return updaterController.getChannel() === "pre-release"
+    ? "pre-release"
+    : "stable";
 }
 
 /** 更新チャンネルの設定 */
