@@ -1,5 +1,15 @@
 # 更新履歴
 
+## [1.1.0-pre.1] - 2026-12-31
+
+### 🛠️ 変更・改善
+
+- アプリ全体の画面デザインを刷新し経路探索の地点絞り込みや設定操作を改善 ([`8af3ba4`](https://github.com/Ank-red/machirun-navigator/commit/8af3ba4))
+
+### 🐛 修正
+
+- 現在地受信の切替競合を防ぎ画面上部の重複ヘッダーをタイトルバーへ統合 ([`5b94712`](https://github.com/Ank-red/machirun-navigator/commit/5b94712))
+
 ## [1.0.8-pre.2] - 2026-12-28
 
 ### 🛠️ 変更・改善
