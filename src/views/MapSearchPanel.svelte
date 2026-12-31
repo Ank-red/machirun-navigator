@@ -13,6 +13,7 @@
 
   let {
     query = $bindable(""),
+    resultsCollapsed = $bindable(false),
     activeChipId = null,
     results = [],
     onToggleChip,
@@ -20,6 +21,7 @@
     onSelectResult,
   }: {
     query?: string;
+    resultsCollapsed?: boolean;
     activeChipId?: SearchCategoryChipId | null;
     results?: readonly MapSearchResult[];
     onToggleChip?: (chipId: SearchCategoryChipId) => void;
@@ -55,6 +57,13 @@
       props["RouteName"],
       props["SpotName"],
       props["StoreName"],
+      props["StationName"],
+      props["SchoolName"],
+      props["HospitalName"],
+      props["PostOfficeName"],
+      props["JinjaName"],
+      props["FieldName"],
+      props["Name"],
     ];
     for (const candidate of candidates) {
       if (typeof candidate === "string" && candidate.trim().length > 0) {
@@ -80,6 +89,14 @@
       aria-keyshortcuts="/"
       placeholder="場所・施設・駅・バス停を検索（/ で入力）"
       bind:value={query}
+      oninput={() => {
+        resultsCollapsed = false;
+      }}
+      onfocus={() => {
+        if (hasFilter) {
+          resultsCollapsed = false;
+        }
+      }}
     />
     {#if hasFilter}
       <IconButton
@@ -105,61 +122,94 @@
   </div>
 
   {#if hasFilter}
-    <div class="results-card">
-      <div class="results-header">
+    {#if resultsCollapsed}
+      <button
+        type="button"
+        class="results-collapsed-bar"
+        aria-expanded="false"
+        onclick={() => {
+          resultsCollapsed = false;
+        }}
+      >
         <span class="aq-muted">
-          検索結果: <span class="mono">{results.length}</span> 件
+          検索結果: <span class="mono">{results.length}</span> 件を表示
         </span>
-        {#if activeChipId === "bus-transit"}
-          <Badge value="バス路線表示中" tone="primary" />
+        <span class="collapsed-right">
+          {#if activeChipId === "bus-transit"}
+            <Badge value="バス路線表示中" tone="primary" />
+          {/if}
+          <Icon name="expand_more" size="1.15rem" />
+        </span>
+      </button>
+    {:else}
+      <div class="results-card">
+        <div class="results-header">
+          <span class="aq-muted">
+            検索結果: <span class="mono">{results.length}</span> 件
+          </span>
+          <span class="collapsed-right">
+            {#if activeChipId === "bus-transit"}
+              <Badge value="バス路線表示中" tone="primary" />
+            {/if}
+            {#if resultEntries.length > 0}
+              <IconButton
+                icon="chevron_left"
+                size="sm"
+                ariaLabel="検索結果リストを折りたたむ"
+                title="検索結果リストを折りたたむ"
+                onclick={() => {
+                  resultsCollapsed = true;
+                }}
+              />
+            {/if}
+          </span>
+        </div>
+
+        {#if resultEntries.length > 0}
+          <div class="results-list">
+            {#each resultEntries as entry (entry.key)}
+              <button
+                type="button"
+                class="result-row"
+                onclick={() => onSelectResult?.(entry.item)}
+              >
+                <span
+                  class="result-icon"
+                  style={`color: ${entry.catSpec.defaultColor};`}
+                >
+                  <Icon name={entry.catSpec.icon} size="1.2rem" />
+                </span>
+                <span class="result-body">
+                  <span class="result-title">{entry.title}</span>
+                  <span class="aq-muted result-meta">
+                    {entry.catSpec.label}
+                    {#if entry.item.distanceM !== undefined}
+                      · <span class="mono"
+                        >{formatDistanceM(entry.item.distanceM)}</span
+                      >
+                    {/if}
+                  </span>
+                </span>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <p class="aq-muted empty-text">
+            該当する場所・施設が見つかりませんでした。
+          </p>
         {/if}
       </div>
-
-      {#if resultEntries.length > 0}
-        <div class="results-list">
-          {#each resultEntries as entry (entry.key)}
-            <button
-              type="button"
-              class="result-row"
-              onclick={() => onSelectResult?.(entry.item)}
-            >
-              <span
-                class="result-icon"
-                style={`color: ${entry.catSpec.defaultColor};`}
-              >
-                <Icon name={entry.catSpec.icon} size="1.2rem" />
-              </span>
-              <span class="result-body">
-                <span class="result-title">{entry.title}</span>
-                <span class="aq-muted result-meta">
-                  {entry.catSpec.label}
-                  {#if entry.item.distanceM !== undefined}
-                    · <span class="mono"
-                      >{formatDistanceM(entry.item.distanceM)}</span
-                    >
-                  {/if}
-                </span>
-              </span>
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <p class="aq-muted empty-text">
-          該当する場所・施設が見つかりませんでした。
-        </p>
-      {/if}
-    </div>
+    {/if}
   {/if}
 </div>
 
 <style>
   .chip-strip {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.35rem;
     padding-block-end: 0.15rem;
-    overflow-x: auto;
-    scrollbar-width: none;
     pointer-events: auto;
   }
 
@@ -172,6 +222,12 @@
     background-color: var(--surface-container-high);
     border-radius: var(--aq-radius-full);
     box-shadow: var(--aq-shadow-1);
+  }
+
+  .collapsed-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
   }
 
   .empty-text {
@@ -238,9 +294,11 @@
 
   .results-card {
     display: flex;
+    flex: 0 1 auto;
     flex-direction: column;
     gap: 0.35rem;
-    max-block-size: min(22rem, 48dvh);
+    min-block-size: 0;
+    max-block-size: min(22rem, 44dvh);
     padding: 0.55rem 0.55rem 0.45rem;
     overflow: hidden;
     background-color: var(--surface-container-high);
@@ -248,6 +306,29 @@
     border-radius: 1rem;
     box-shadow: var(--aq-shadow-2);
     pointer-events: auto;
+  }
+
+  .results-collapsed-bar {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    inline-size: 100%;
+    padding: 0.45rem 0.85rem;
+    font: inherit;
+    font-size: 0.82rem;
+    color: var(--on-surface);
+    background-color: var(--surface-container-high);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-full);
+    box-shadow: var(--aq-shadow-2);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .results-collapsed-bar:hover {
+    background-color: var(--surface-container-highest);
   }
 
   .results-header {
@@ -292,6 +373,13 @@
     outline: none;
   }
 
+  .search-input::-webkit-search-cancel-button,
+  .search-input::-webkit-search-decoration {
+    margin: 0;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
   .search-input::placeholder {
     color: var(--on-surface-variant);
     opacity: 0.85;
@@ -299,6 +387,7 @@
 
   .search-pill {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.45rem;
     block-size: 2.85rem;
@@ -313,5 +402,18 @@
   .search-pill:focus-within {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
+  }
+
+  @media (max-width: 759.98px) {
+    .chip-strip {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scrollbar-width: none;
+    }
+
+    .chip-surface {
+      scroll-snap-align: start;
+    }
   }
 </style>

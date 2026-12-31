@@ -91,6 +91,8 @@ export interface ShortcutKeyInput {
 export interface ShortcutContextState {
   /** 設定ダイアログが開いているか */
   readonly settingsOpen: boolean;
+  /** 設定ダイアログを閉じることが許可されているか（更新適用中は `false`、省略時は `true`） */
+  readonly settingsDismissible?: boolean;
   /** 地図地物の詳細シートが開いているか */
   readonly selectedHitOpen: boolean;
   /** 左側の補助ドロワーが開いているか */
@@ -119,7 +121,11 @@ function hasNoModifiers(event: ShortcutKeyInput): boolean {
 function resolveEscapeShortcutAction(
   state: ShortcutContextState,
 ): KeyboardShortcutAction {
-  if (state.settingsOpen) return { type: "close-settings" };
+  if (state.settingsOpen) {
+    return state.settingsDismissible === false
+      ? { type: "none" }
+      : { type: "close-settings" };
+  }
   if (state.selectedHitOpen) return { type: "close-detail" };
   if (state.drawerOpen) return { type: "close-drawer" };
   if (state.searchActive) return { type: "clear-search" };
@@ -149,6 +155,9 @@ export function resolveGlobalShortcutAction(
     !event.altKey &&
     !event.shiftKey
   ) {
+    if (state.settingsOpen && state.settingsDismissible === false) {
+      return { type: "none" };
+    }
     return { type: "toggle-settings" };
   }
 

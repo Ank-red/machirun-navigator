@@ -4,6 +4,7 @@
   import { IS_TAURI } from "../core/platform.ts";
   import { buildNavigationItems } from "../core/settingsCategories.ts";
   import type { NavigationItemSpec } from "../core/settingsCategories.ts";
+  import { searchState } from "../states/searchState.svelte.ts";
   import { uiState } from "../states/uiState.svelte.ts";
 
   const items = buildNavigationItems(IS_TAURI);
@@ -12,10 +13,10 @@
     if (item.kind === "dialog") {
       return uiState.settingsOpen;
     }
-    if (uiState.activeTab !== item.id) {
-      return false;
+    if (item.id === "explore") {
+      return !uiState.drawerOpen;
     }
-    return item.id === "explore" ? !uiState.drawerOpen : uiState.drawerOpen;
+    return uiState.drawerOpen && uiState.activeTab === item.id;
   }
 
   function resolveAriaExpanded(item: NavigationItemSpec): boolean | undefined {
@@ -49,6 +50,10 @@
           uiState.openSettingsDialog("map");
         } else if (item.id !== "settings") {
           uiState.selectWorkspaceTab(item.id);
+          if (uiState.drawerOpen) {
+            searchState.resultsCollapsed = true;
+            searchState.selectedHit = null;
+          }
         }
       }}
     >

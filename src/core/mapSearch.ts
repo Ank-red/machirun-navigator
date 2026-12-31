@@ -3,6 +3,8 @@
 import type {
   GeoPoint,
   GeoPosition,
+  MapFeature,
+  MapFeatureHit,
   MapLayerCategory,
   MapLayerSource,
   MapSearchResult,
@@ -61,6 +63,25 @@ const GAS_PATTERN =
 /** 観光・神社判定パターン */
 const TOURISM_SHRINE_PATTERN =
   /神社|神宮|大社|寺院|観光|スポット|鳥居|jinjacho|shrine|temple|tour/i;
+
+/** バス・路線名検索を意図する語句パターン */
+const BUS_ROUTE_QUERY_PATTERN =
+  /バス|停留所|路線|経由|循環|熱凪線|鴨飼線|営業所|操車場|bus|route/i;
+
+/** 日本語の一般施設検索語に対する同義語クエリ展開ルール */
+const QUERY_SYNONYM_RULES: ReadonlyArray<{
+  readonly pattern: RegExp;
+  readonly expansions: readonly string[];
+}> = [
+  { pattern: /カフェ|喫茶|コーヒー/i, expansions: ["cafe"] },
+  {
+    pattern: /ガソリン(?:スタンド)?|給油(?:所)?/i,
+    expansions: ["石油", "gs"],
+  },
+  { pattern: /薬局|くすり|薬/i, expansions: ["ドラッグストア"] },
+  { pattern: /ハンバーガー/i, expansions: ["バーガー"] },
+  { pattern: /電車|鉄道/i, expansions: ["駅"] },
+];
 
 /** 既定ベースマップとして表示するレイヤー名・ID 判定パターン */
 const BASEMAP_LAYER_PATTERNS: readonly RegExp[] = [
@@ -287,6 +308,223 @@ function isPlaceSearchOptions(
   );
 }
 
+/**
+ * 地物が利用者向けの場所・施設検索対象であるか判定する
+ *
+ * 経路スナップ用の内部アンカー（`featureKind === "entrance"` / `Entrances_*`）および
+ * 道路セグメント（`featureKind === "road"`）は施設検索結果から除外する。
+ *
+ * @param layerId 所属レイヤー ID
+ * @param feature 判定対象の地物
+ * @returns 場所検索対象であれば `true`
+ */
+export function isSearchablePlaceFeature(
+  layerId: string,
+  feature: MapFeature,
+): boolean {
+  const kind = feature.properties.featureKind;
+  if (kind === "entrance" || kind === "road") {
+    return false;
+  }
+  return !/^entrances?_/i.test(layerId);
+}
+
+/**
+ * 地図クリックで非表示の施設入口アンカー（`featureKind === "entrance"`）が逆引きされた際、対応する本来の施設地物へ解決する
+ *
+ * 入口候補レイヤー自体が明示的に可視化されている場合は入口アンカー自身の詳細表示を維持する。
+ *
+ * @param hit `MapCanvas` から通知された地物ヒット（解除時は `null`）
+ * @param layers 読み込み済み全レイヤー配列
+ * @returns 解決済みの地物ヒット
+ */
+export function resolveSelectedFeatureHit(
+  hit: MapFeatureHit | null,
+  layers: readonly MapLayerSource[],
+): MapFeatureHit | null {
+  if (!hit) return null;
+  if (hit.feature.properties.featureKind !== "entrance") return hit;
+
+  const hitLayer = layers.find((layer) => layer.entry.id === hit.layerId);
+  if (hitLayer?.visible) return hit;
+
+  const rawTarget = hit.feature.properties["targetFeatureName"];
+  const targetName = typeof rawTarget === "string" ? rawTarget.trim() : "";
+  if (!targetName) return hit;
+
+  for (const layer of layers) {
+    if (!isSearchablePlaceLayer(layer)) continue;
+    for (const feature of layer.collection.features) {
+      if (!isSearchablePlaceFeature(layer.entry.id, feature)) continue;
+      if (extractFeatureDisplayName(feature) === targetName) {
+        return {
+          layerId: layer.entry.id,
+          feature,
+          distancePx: hit.distancePx,
+          geometryType: feature.geometry.type,
+        };
+      }
+    }
+  }
+  return hit;
+}
+
+function isSearchablePlaceLayer(layer: MapLayerSource): boolean {
+  return (
+    layer.entry.category !== "road" &&
+    layer.entry.category !== "building" &&
+    !/^entrances?_/i.test(layer.entry.id)
+  );
+}
+
+function extractFeatureDisplayName(feature: MapFeature): string {
+  const props = feature.properties;
+  for (const key of [
+    "name",
+    "StoreName",
+    "SpotName",
+    "BusStopName",
+    "StationName",
+    "SchoolName",
+    "HospitalName",
+    "PostOfficeName",
+    "JinjaName",
+    "FieldName",
+    "Name",
+  ]) {
+    const val = props[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return "";
+}
+
+function expandSearchQueries(trimmedQuery: string): string[] {
+  if (!trimmedQuery) return [""];
+  const queries = [trimmedQuery];
+  for (const rule of QUERY_SYNONYM_RULES) {
+    if (!rule.pattern.test(trimmedQuery)) continue;
+    for (const alt of rule.expansions) {
+      if (!queries.includes(alt)) {
+        queries.push(alt);
+      }
+    }
+  }
+  return queries;
+}
+
+function normalizeForLooseMatch(text: string): string {
+  const nfkc = text.normalize("NFKC").toLowerCase();
+  let out = "";
+  for (let i = 0; i < nfkc.length; i += 1) {
+    const code = nfkc.charCodeAt(i);
+    out +=
+      code >= 0x30a1 && code <= 0x30f6
+        ? String.fromCharCode(code - 0x60)
+        : (nfkc[i] ?? "");
+  }
+  return out.trim();
+}
+
+function matchesBusStopOwnIdentity(
+  item: MapSearchResult,
+  queries: readonly string[],
+): boolean {
+  const props = item.feature.properties;
+  const ownText = normalizeForLooseMatch(
+    [
+      typeof props.name === "string" ? props.name : "",
+      typeof props["BusStopName"] === "string" ? props["BusStopName"] : "",
+      typeof props.description === "string" ? props.description : "",
+      Array.isArray(props.tags) ? props.tags.join(" ") : "",
+    ].join(" "),
+  );
+  return queries.some((q) => {
+    const normQ = normalizeForLooseMatch(q);
+    return (
+      normQ.length > 0 &&
+      normQ
+        .split(/\s+/)
+        .every((token) => token.length === 0 || ownText.includes(token))
+    );
+  });
+}
+
+function compareMergedSearchResults(
+  a: MapSearchResult,
+  b: MapSearchResult,
+): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.distanceM !== undefined && b.distanceM !== undefined) {
+    if (a.distanceM !== b.distanceM) return a.distanceM - b.distanceM;
+  } else if (a.distanceM !== undefined) {
+    return -1;
+  } else if (b.distanceM !== undefined) {
+    return 1;
+  }
+  const nameA = extractFeatureDisplayName(a.feature) || a.layerName;
+  const nameB = extractFeatureDisplayName(b.feature) || b.layerName;
+  return nameA.localeCompare(nameB, "ja");
+}
+
+function filterPlaceSearchLayers(
+  layers: readonly MapLayerSource[],
+): MapLayerSource[] {
+  const result: MapLayerSource[] = [];
+  for (const layer of layers) {
+    if (
+      /^entrances?_/i.test(layer.entry.id) ||
+      layer.entry.category === "road"
+    ) {
+      continue;
+    }
+    const features = layer.collection.features.filter((feature) =>
+      isSearchablePlaceFeature(layer.entry.id, feature),
+    );
+    result.push(
+      features.length === layer.collection.features.length
+        ? layer
+        : { ...layer, collection: { ...layer.collection, features } },
+    );
+  }
+  return result;
+}
+
+function resolveSearchInputOptions(
+  referenceOrOptions: GeoPosition | NavigatorPlaceSearchOptions | undefined,
+): {
+  readonly referencePoint: GeoPosition | undefined;
+  readonly maxItems: number;
+} {
+  const isOpts = isPlaceSearchOptions(referenceOrOptions);
+  const referencePoint = isOpts
+    ? referenceOrOptions.referencePoint
+    : referenceOrOptions;
+  const rawLimit = isOpts
+    ? (referenceOrOptions.limit ?? DEFAULT_SEARCH_RESULT_LIMIT)
+    : DEFAULT_SEARCH_RESULT_LIMIT;
+  const maxItems =
+    Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 0;
+  return { referencePoint, maxItems };
+}
+
+function shouldAcceptPlaceSearchItem(
+  item: MapSearchResult,
+  spec: SearchCategoryChipSpec | null,
+  isBusRelatedQuery: boolean,
+  queries: readonly string[],
+): boolean {
+  if (
+    !isBusRelatedQuery &&
+    item.category === "bus-stop" &&
+    !matchesBusStopOwnIdentity(item, queries)
+  ) {
+    return false;
+  }
+  return !spec || matchesCategoryChipSpec(item, spec);
+}
+
 /** 検索クエリとカテゴリチップを用いて全レイヤー横断検索を実行する */
 export function runNavigatorPlaceSearch(
   layers: readonly MapLayerSource[],
@@ -294,41 +532,51 @@ export function runNavigatorPlaceSearch(
   activeChipId: SearchCategoryChipId | null,
   referenceOrOptions?: GeoPosition | NavigatorPlaceSearchOptions,
 ): MapSearchResult[] {
-  const referencePoint = isPlaceSearchOptions(referenceOrOptions)
-    ? referenceOrOptions.referencePoint
-    : referenceOrOptions;
-  const limit = isPlaceSearchOptions(referenceOrOptions)
-    ? (referenceOrOptions.limit ?? DEFAULT_SEARCH_RESULT_LIMIT)
-    : DEFAULT_SEARCH_RESULT_LIMIT;
+  const { referencePoint, maxItems } =
+    resolveSearchInputOptions(referenceOrOptions);
   const trimmed = query.trim();
   const spec = activeChipId ? SEARCH_CATEGORY_SPECS[activeChipId] : null;
   if (trimmed.length === 0 && !spec) {
     return [];
   }
 
-  const candidateCategories = spec
+  const searchableLayers = filterPlaceSearchLayers(layers);
+  const categories = spec
     ? [
         ...new Set<MapLayerCategory>([
           ...spec.alwaysIncludeCategories,
           ...(spec.keywordMatchCategories ?? []),
         ]),
       ]
-    : undefined;
+    : [];
+  const queries = expandSearchQueries(trimmed);
+  const isBusRelatedQuery =
+    trimmed.length === 0 ||
+    activeChipId === "bus-transit" ||
+    BUS_ROUTE_QUERY_PATTERN.test(trimmed);
 
-  const rawResults = searchMapFeatures(layers, {
-    query: trimmed,
-    ...(candidateCategories && candidateCategories.length > 0
-      ? { categories: candidateCategories }
-      : {}),
-    ...(referencePoint ? { referencePoint } : {}),
-  });
+  const mergedByFeature = new Map<MapFeature, MapSearchResult>();
+  for (const candidateQuery of queries) {
+    const batch = searchMapFeatures(searchableLayers, {
+      query: candidateQuery,
+      ...(categories.length > 0 ? { categories } : {}),
+      ...(referencePoint ? { referencePoint } : {}),
+    });
+    for (const item of batch) {
+      if (
+        !shouldAcceptPlaceSearchItem(item, spec, isBusRelatedQuery, queries)
+      ) {
+        continue;
+      }
+      const existing = mergedByFeature.get(item.feature);
+      if (!existing || item.score > existing.score) {
+        mergedByFeature.set(item.feature, item);
+      }
+    }
+  }
 
-  const filtered = spec
-    ? rawResults.filter((item) => matchesCategoryChipSpec(item, spec))
-    : rawResults;
-
-  const maxItems = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
-  return maxItems > 0 ? filtered.slice(0, maxItems) : filtered;
+  const sorted = [...mergedByFeature.values()].sort(compareMergedSearchResults);
+  return maxItems > 0 ? sorted.slice(0, maxItems) : sorted;
 }
 
 /**

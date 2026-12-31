@@ -20,6 +20,8 @@ import {
   applyCategoryChipLayerVisibility,
   applyInitialBasemapVisibility,
   buildSearchResultKey,
+  isSearchablePlaceFeature,
+  resolveSelectedFeatureHit,
   runNavigatorPlaceSearch,
   SEARCH_CATEGORY_ORDER,
   selectHighlightedSearchResults,
@@ -257,6 +259,126 @@ describe("mapSearch", () => {
       "bus-transit",
     );
     expect(highlighted.every((r) => r.category === "bus-stop")).toBe(true);
+  });
+
+  test("入口アンカー（featureKind: entrance）除外・日本語同義語検索・路線名のみの無関係バス停除外・クリック逆引き解決が機能する", () => {
+    const extendedLayers: MapLayerSource[] = [
+      ...sampleLayers,
+      makePointLayer(
+        "StoreCafeSato_31",
+        "Cafe砂糖",
+        "shop",
+        136.0022,
+        36.0005,
+        "Cafe砂糖 熊土店",
+        false,
+      ),
+      {
+        entry: {
+          id: "BusStopHospitalLine",
+          name: "バス停：熱凪線（病院経由）",
+          category: "bus-stop",
+          url: "/stops.geojson",
+        },
+        visible: false,
+        collection: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: "stop-1",
+              geometry: { type: "Point", coordinates: [136.001, 36.001] },
+              properties: {
+                name: "鬼元",
+                BusStopName: "鬼元",
+                category: "bus-stop",
+                routeName: "熱凪線 町林中央病院 鋸倉経由",
+              },
+            },
+            {
+              type: "Feature",
+              id: "stop-2",
+              geometry: { type: "Point", coordinates: [136.002, 36.001] },
+              properties: {
+                name: "町林市民病院前",
+                BusStopName: "町林市民病院前",
+                category: "bus-stop",
+                routeName: "熱凪線 町林中央病院 鋸倉経由",
+              },
+            },
+          ],
+        },
+      },
+      {
+        entry: {
+          id: "Entrances_Machibayashi",
+          name: "施設入口候補",
+          category: "landmark",
+          url: "/entrances.geojson",
+        },
+        visible: false,
+        collection: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: "entrance:1",
+              geometry: { type: "Point", coordinates: [136.002, 36.001] },
+              properties: {
+                name: "町林市民病院 入口候補",
+                category: "landmark",
+                featureKind: "entrance",
+                targetFeatureName: "町林市民病院",
+              },
+            },
+          ],
+        },
+      },
+    ];
+
+    const entranceFeature =
+      extendedLayers[extendedLayers.length - 1]?.collection.features[0];
+    expect(entranceFeature).toBeDefined();
+    if (entranceFeature) {
+      expect(
+        isSearchablePlaceFeature("Entrances_Machibayashi", entranceFeature),
+      ).toBe(false);
+    }
+
+    const cafeHits = runNavigatorPlaceSearch(extendedLayers, "カフェ", null);
+    expect(cafeHits.map((r) => r.feature.properties.name)).toEqual([
+      "Cafe砂糖 熊土店",
+    ]);
+
+    const gasHits = runNavigatorPlaceSearch(
+      extendedLayers,
+      "ガソリンスタンド",
+      null,
+    );
+    expect(gasHits.map((r) => r.feature.properties.name)).toEqual([
+      "大正石油SS",
+    ]);
+
+    const hospitalHits = runNavigatorPlaceSearch(extendedLayers, "病院", null);
+    const hospitalHitNames = hospitalHits.map((r) => r.feature.properties.name);
+    expect(hospitalHitNames).toContain("町林市民病院");
+    expect(hospitalHitNames).toContain("町林市民病院前");
+    expect(hospitalHitNames).not.toContain("鬼元");
+    expect(hospitalHitNames).not.toContain("町林市民病院 入口候補");
+
+    if (entranceFeature) {
+      const resolved = resolveSelectedFeatureHit(
+        {
+          layerId: "Entrances_Machibayashi",
+          feature: entranceFeature,
+          distancePx: 4,
+          geometryType: "Point",
+        },
+        extendedLayers,
+      );
+      expect(resolved?.feature.properties.name).toBe("町林市民病院");
+      expect(resolved?.layerId).toBe("MachibayashiCityHospitals_1.json");
+    }
   });
 
   test("同一レイヤー・同名・重複 ID やカテゴリチップでも描画キーが重複しない", () => {

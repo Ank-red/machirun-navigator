@@ -234,4 +234,33 @@ describe("resolveGlobalShortcutAction", () => {
       ),
     ).toEqual({ type: "none" });
   });
+
+  test("settingsDismissible が false（更新適用中）のときは Escape および Ctrl+, による閉鎖を抑止する", () => {
+    const lockedState: ShortcutContextState = {
+      settingsOpen: true,
+      settingsDismissible: false,
+      selectedHitOpen: true,
+      drawerOpen: true,
+      searchActive: true,
+      searchInputFocused: false,
+    };
+
+    expect(
+      resolveGlobalShortcutAction(makeKeyEvent({ key: "Escape" }), lockedState),
+    ).toEqual({ type: "none" });
+
+    expect(
+      resolveGlobalShortcutAction(
+        makeKeyEvent({ key: ",", ctrlKey: true }),
+        lockedState,
+      ),
+    ).toEqual({ type: "none" });
+
+    expect(
+      resolveGlobalShortcutAction(
+        makeKeyEvent({ key: ",", metaKey: true }),
+        lockedState,
+      ),
+    ).toEqual({ type: "none" });
+  });
 });

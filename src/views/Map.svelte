@@ -67,9 +67,22 @@
 
   const RESERVED_FEATURE_KEYS = new Set([
     "name",
+    "Name",
+    "StoreName",
+    "BusStopName",
+    "RouteName",
+    "SpotName",
+    "JinjaName",
+    "StationName",
+    "SchoolName",
+    "HospitalName",
+    "PostOfficeName",
+    "FieldName",
     "description",
     "category",
     "color",
+    "routeColor",
+    "routeId",
     "strokeWidth",
     "icon",
     "tags",
@@ -80,12 +93,31 @@
     "widthM",
     "featureKind",
     "targetCategory",
+    "source",
+    "sourceLayerId",
+    "classificationLocked",
+    "allowedModes",
+    "isTunnel",
+    "supportCount",
   ]);
 
   const FEATURE_PROP_LABELS: Record<string, string> = {
     targetFeatureName: "対象施設",
     sampleCount: "観測数",
     confidence: "信頼度",
+    routeName: "路線",
+    stopOrder: "停留所順",
+    StationNo: "停留所・駅番号",
+    Type: "種別",
+    PostOfficeType: "局種別",
+    Explanation: "案内",
+    Information: "案内",
+    Aircraft: "駐機数",
+    Vehicle: "配備車両",
+    VehicleLocated: "配備車両",
+    speedLimitKmh: "制限速度",
+    structure: "構造",
+    roadClass: "道路種別",
   };
 
   let mapCanvasRef = $state<MapCanvasHandle | undefined>(undefined);
@@ -148,9 +180,25 @@
 
   const selectedFeatureTitle = $derived.by(() => {
     if (!selectedHit) return "";
-    const rawName = selectedHit.feature.properties.name;
-    if (typeof rawName === "string" && rawName.trim().length > 0) {
-      return rawName.trim();
+    const props = selectedHit.feature.properties;
+    for (const key of [
+      "name",
+      "StoreName",
+      "BusStopName",
+      "RouteName",
+      "SpotName",
+      "StationName",
+      "SchoolName",
+      "HospitalName",
+      "PostOfficeName",
+      "JinjaName",
+      "FieldName",
+      "Name",
+    ]) {
+      const candidate = props[key];
+      if (typeof candidate === "string" && candidate.trim().length > 0) {
+        return candidate.trim();
+      }
     }
     return String(
       selectedHit.feature.id ??
@@ -167,13 +215,15 @@
     if (!selectedHit) {
       return [] as Array<{ key: string; label: string; value: string }>;
     }
+    const title = selectedFeatureTitle;
     return Object.entries(selectedHit.feature.properties)
       .filter(
         ([key, value]) =>
           !RESERVED_FEATURE_KEYS.has(key) &&
           value !== undefined &&
           value !== null &&
-          value !== "",
+          value !== "" &&
+          String(value).trim() !== title,
       )
       .map(([key, value]) => ({
         key,
@@ -204,6 +254,20 @@
       value <= 1
     ) {
       return `${Math.round(value * 100)}%`;
+    }
+    if (
+      key === "speedLimitKmh" &&
+      typeof value === "number" &&
+      Number.isFinite(value)
+    ) {
+      return `${Math.round(value)} km/h`;
+    }
+    if (
+      (key === "Vehicle" || key === "VehicleLocated") &&
+      typeof value === "string" &&
+      value.toLowerCase() === "located"
+    ) {
+      return "あり";
     }
     return typeof value === "object" ? JSON.stringify(value) : String(value);
   }
@@ -257,7 +321,12 @@
     allowHiddenPoiSelect={true}
     routePlan={routeState.plan}
     position={routeState.currentPosition}
-    onSelectFeature={(hit) => (searchState.selectedHit = hit)}
+    onSelectFeature={(hit) => {
+      searchState.selectMapHit(hit);
+      if (searchState.selectedHit && uiState.drawerOpen) {
+        uiState.closeDrawer();
+      }
+    }}
     ariaLabel="町林市インタラクティブ地図"
   />
 
@@ -265,11 +334,17 @@
     <div class="search-column">
       <MapSearchPanel
         bind:query={searchState.query}
+        bind:resultsCollapsed={searchState.resultsCollapsed}
         activeChipId={searchState.activeChipId}
         results={searchState.results}
         onToggleChip={(chipId) => searchState.toggleCategoryChip(chipId)}
         onClearSearch={() => searchState.clear()}
-        onSelectResult={(result) => searchState.focusResult(result)}
+        onSelectResult={(result) => {
+          if (uiState.drawerOpen) {
+            uiState.closeDrawer();
+          }
+          searchState.focusResult(result);
+        }}
       />
 
       {#if mapState.errorMessage}
@@ -307,7 +382,7 @@
               icon="close"
               size="sm"
               ariaLabel="パネルを閉じる"
-              onclick={() => (uiState.drawerOpen = false)}
+              onclick={() => uiState.closeDrawer()}
             />
           </header>
 
@@ -630,9 +705,12 @@
               size="sm"
               icon="trip_origin"
               onclick={() => {
-                routeState.assignFromHit(selectedHit, "start");
-                uiState.activeTab = "route";
-                uiState.drawerOpen = true;
+                if (routeState.assignFromHit(selectedHit, "start")) {
+                  searchState.selectedHit = null;
+                  searchState.resultsCollapsed = true;
+                  uiState.activeTab = "route";
+                  uiState.drawerOpen = true;
+                }
               }}
             >
               出発地に指定
@@ -642,9 +720,12 @@
               size="sm"
               icon="flag"
               onclick={() => {
-                routeState.assignFromHit(selectedHit, "goal");
-                uiState.activeTab = "route";
-                uiState.drawerOpen = true;
+                if (routeState.assignFromHit(selectedHit, "goal")) {
+                  searchState.selectedHit = null;
+                  searchState.resultsCollapsed = true;
+                  uiState.activeTab = "route";
+                  uiState.drawerOpen = true;
+                }
               }}
             >
               目的地に指定
@@ -763,7 +844,9 @@
 
   .floating-drawer {
     display: flex;
+    flex: 0 1 auto;
     flex-direction: column;
+    min-block-size: 0;
     max-block-size: calc(100dvh - 13.5rem);
     overflow: hidden;
     background-color: var(--surface-container-high);
@@ -851,11 +934,14 @@
 
   .search-column {
     display: flex;
+    flex: 0 1 auto;
     flex-direction: column;
     gap: 0.5rem;
     inline-size: min(370px, 100%);
     min-inline-size: 0;
     max-inline-size: 100%;
+    min-block-size: 0;
+    max-block-size: 100%;
   }
 
   .section-caption {
@@ -924,7 +1010,12 @@
 
   @media (max-width: 759.98px) {
     .action-column {
-      align-items: flex-end;
+      flex-shrink: 0;
+      align-items: stretch;
+    }
+
+    .action-column > :global(.nav-hud) {
+      order: -1;
     }
 
     .action-label {
@@ -943,14 +1034,29 @@
     }
 
     .floating-drawer {
-      max-block-size: 48dvh;
+      max-block-size: 46dvh;
+    }
+
+    .map-actions {
+      align-self: flex-end;
+    }
+
+    .map-actions :global(.aq-btn) {
+      inline-size: var(--aq-control-min-h-sm);
+      padding-inline: 0;
+    }
+
+    .map-actions :global(.aq-btn-label) {
+      display: none;
     }
 
     .map-overlay-top {
       inset-block-start: 0.55rem;
+      inset-block-end: 0.55rem;
       inset-inline-start: 0.55rem;
       inset-inline-end: 0.55rem;
       flex-direction: column;
+      justify-content: flex-start;
       align-items: stretch;
       gap: 0.45rem;
     }

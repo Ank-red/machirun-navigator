@@ -5,7 +5,10 @@
   import BarTitle from "./components/BarTitle.svelte";
   import { resolveGlobalShortcutAction } from "./core/keyboardShortcuts.ts";
   import { IS_TAURI } from "./core/platform.ts";
-  import { initializeDesktopServices } from "./states/desktopState.svelte.ts";
+  import {
+    desktopState,
+    initializeDesktopServices,
+  } from "./states/desktopState.svelte.ts";
   import { loadNavigatorMap } from "./states/routeState.svelte.ts";
   import { searchState } from "./states/searchState.svelte.ts";
   import { uiState } from "./states/uiState.svelte.ts";
@@ -23,6 +26,7 @@
     const searchInput = getPlaceSearchInput();
     const action = resolveGlobalShortcutAction(event, {
       settingsOpen: uiState.settingsOpen,
+      settingsDismissible: !desktopState.isUpdating,
       selectedHitOpen: searchState.selectedHit !== null,
       drawerOpen: uiState.drawerOpen,
       searchActive: searchState.isActive,
@@ -46,7 +50,7 @@
         searchState.selectedHit = null;
         break;
       case "close-drawer":
-        uiState.drawerOpen = false;
+        uiState.closeDrawer();
         break;
       case "clear-search":
         searchState.clear();

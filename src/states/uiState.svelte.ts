@@ -77,16 +77,21 @@ class UiState {
     syncDocumentThemeAttribute(resolved);
   }
 
+  /** 補助ドロワーを閉じて通常の地図探索タブ状態へ戻す */
+  closeDrawer(): void {
+    this.drawerOpen = false;
+    this.activeTab = "explore";
+  }
+
   /** ナビゲーションタブを選択する（同一タブ再押下で補助パネルを折りたたむ） */
   selectWorkspaceTab(tabId: WorkspaceTabId): void {
     const safeTab = sanitizeWorkspaceTab(tabId, IS_TAURI);
     if (safeTab === "explore") {
-      this.activeTab = "explore";
-      this.drawerOpen = false;
+      this.closeDrawer();
       return;
     }
     if (this.activeTab === safeTab && this.drawerOpen) {
-      this.drawerOpen = false;
+      this.closeDrawer();
       return;
     }
     this.activeTab = safeTab;

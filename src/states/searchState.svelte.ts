@@ -9,7 +9,9 @@ import { untrack } from "svelte";
 import type { SearchCategoryChipId } from "../core/mapSearch.ts";
 import {
   resolveQuantizedSearchReference,
+  resolveSelectedFeatureHit,
   runNavigatorPlaceSearch,
+  SEARCH_CATEGORY_SPECS,
   selectHighlightedSearchResults,
 } from "../core/mapSearch.ts";
 import { clampCenterToBounds } from "../core/mapViewport.ts";
@@ -21,6 +23,8 @@ class SearchState {
   query = $state("");
   activeChipId = $state<SearchCategoryChipId | null>(null);
   selectedHit = $state.raw<MapFeatureHit | null>(null);
+  resultsCollapsed = $state(false);
+  #chipBaselineVisibility: Map<string, boolean> | null = null;
 
   /** 25m グリッドセル識別キー（同一セル内では下流検索の再評価を抑止） */
   readonly #referenceKey = $derived(
@@ -64,23 +68,56 @@ class SearchState {
     this.query.trim().length > 0 || this.activeChipId !== null,
   );
 
-  /** ワンタップカテゴリチップを切り替え、関連レイヤー可視性を更新する */
+  /** ワンタップカテゴリチップを切り替え、手動表示設定を保護しつつ関連レイヤー可視性を更新する */
   toggleCategoryChip(chipId: SearchCategoryChipId): void {
     const nextId = this.activeChipId === chipId ? null : chipId;
+    const prevToggles = this.activeChipId
+      ? (SEARCH_CATEGORY_SPECS[this.activeChipId].toggleLayerCategories ?? [])
+      : [];
+    const nextToggles = nextId
+      ? (SEARCH_CATEGORY_SPECS[nextId].toggleLayerCategories ?? [])
+      : [];
+
+    if (prevToggles.length === 0 && nextToggles.length > 0) {
+      this.#saveChipBaselineVisibility();
+    }
+
     this.activeChipId = nextId;
-    mapState.applyChipLayerVisibility(nextId);
+    this.resultsCollapsed = false;
+
+    if (nextToggles.length > 0) {
+      mapState.applyChipLayerVisibility(nextId);
+    } else if (prevToggles.length > 0) {
+      this.#restoreChipBaselineVisibility();
+    }
   }
 
-  /** 検索文字列・カテゴリチップをクリアし、連動レイヤーを初期状態へ戻す */
+  /** 検索文字列・カテゴリチップをクリアし、チップ連動前のユーザー手動レイヤー表示状態を復元する */
   clear(): void {
+    const hadToggledChip =
+      this.activeChipId !== null &&
+      (SEARCH_CATEGORY_SPECS[this.activeChipId].toggleLayerCategories?.length ??
+        0) > 0;
     this.query = "";
     this.activeChipId = null;
-    mapState.applyChipLayerVisibility(null);
+    this.resultsCollapsed = false;
+    if (hadToggledChip) {
+      this.#restoreChipBaselineVisibility();
+    }
   }
 
-  /** 検索結果へズームして詳細シートを開く */
+  /** 地図クリックによる地物選択を反映する（非表示の入口アンカーは対象施設へ解決） */
+  selectMapHit(hit: MapFeatureHit | null): void {
+    this.selectedHit = resolveSelectedFeatureHit(hit, mapState.layers);
+    if (this.selectedHit && this.isActive) {
+      this.resultsCollapsed = true;
+    }
+  }
+
+  /** 検索結果へズームして詳細シートを開き、結果ドロップダウンを折りたたんで地図を露出する */
   focusResult(result: MapSearchResult): void {
     mapState.followPosition = false;
+    this.resultsCollapsed = true;
     this.selectedHit = {
       layerId: result.layerId,
       feature: result.feature,
@@ -92,6 +129,29 @@ class SearchState {
       mapState.maxBounds,
     );
     mapState.zoom = Math.max(mapState.zoom, 16.5);
+  }
+
+  #saveChipBaselineVisibility(): void {
+    const snapshot = new Map<string, boolean>();
+    for (const layer of mapState.layers) {
+      snapshot.set(layer.entry.id, layer.visible);
+    }
+    this.#chipBaselineVisibility = snapshot;
+  }
+
+  #restoreChipBaselineVisibility(): void {
+    const baseline = this.#chipBaselineVisibility;
+    this.#chipBaselineVisibility = null;
+    if (!baseline) {
+      mapState.applyChipLayerVisibility(null);
+      return;
+    }
+    for (const layer of mapState.layers) {
+      const saved = baseline.get(layer.entry.id);
+      if (saved !== undefined && layer.visible !== saved) {
+        mapState.setLayerVisible(layer.entry.id, saved);
+      }
+    }
   }
 }
 
