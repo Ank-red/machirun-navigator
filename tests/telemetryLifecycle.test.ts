@@ -167,12 +167,16 @@ describe("attachOscPoseTelemetrySubscription", () => {
           y: i % 2 === 0 ? 0.0 : 0.02,
           z: i * 2.0,
           rx: 0.5,
-          ry: 0,
+          ry: 2.4,
           rz: i % 2 === 0 ? -0.4 : 0.4,
         },
       });
     }
+    expect(snapshots[0]?.vehicleScore).toBeUndefined();
+    expect(snapshots[0]?.rawYawDeg).toBeCloseTo(2.4, 5);
     expect(snapshots.at(-1)?.motionHint).toBe("vehicle");
+    expect(snapshots.at(-1)?.rawYawDeg).toBeCloseTo(2.4, 5);
+    expect(snapshots.at(-1)?.vehicleScore).toBeGreaterThanOrEqual(0.6);
   });
 });
 

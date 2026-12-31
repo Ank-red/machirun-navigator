@@ -116,9 +116,7 @@ const telemetrySender = new CloudTelemetrySender({
   flushIntervalMs: TELEMETRY_FLUSH_INTERVAL_MS,
   requireEncryption: true,
   collectorOptions: {
-    minDistanceM: 5,
     bucketDurationMs: 60_000,
-    maxBufferSize: 500,
   },
   onBufferChange: (count) => {
     desktopState.telemetryBufferedCount = count;

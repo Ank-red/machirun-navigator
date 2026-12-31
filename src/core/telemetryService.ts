@@ -91,6 +91,39 @@ export function resolveOscEventTimestampMs(
   return Number.isFinite(parsed) && parsed > 0 ? parsed : nowFn();
 }
 
+function toOscPositionSample(
+  event: OscPoseEvent,
+  timestampMs: number,
+  motionDetector: CameraPoseMotionDetector,
+): PositionSample {
+  const assessment = motionDetector.pushPose({
+    timestampMs,
+    x: event.pose.x,
+    y: event.pose.y,
+    z: event.pose.z,
+    rxDeg: event.pose.rx,
+    ryDeg: event.pose.ry,
+    rzDeg: event.pose.rz,
+  });
+  const remYaw = event.pose.ry % 360;
+  const rawYawDeg = remYaw < 0 ? remYaw + 360 : remYaw;
+  const hasSummaryScore =
+    assessment.motionHint !== undefined || assessment.vehicleScore > 0;
+  return {
+    timestampMs,
+    x: event.pose.x,
+    y: event.pose.y,
+    z: event.pose.z,
+    pitchDeg: event.pose.rx,
+    yawDeg: rawYawDeg,
+    rawYawDeg,
+    rollDeg: event.pose.rz,
+    source: "osc",
+    ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
+    ...(hasSummaryScore ? { vehicleScore: assessment.vehicleScore } : {}),
+  };
+}
+
 /** OSC 位置購読を `disposed` ガード付きで登録し、平滑化・方位補正済み `PositionSnapshot` をテレメトリへ記録する */
 export async function attachOscPoseTelemetrySubscription(
   options: OscPoseSubscriptionOptions,
@@ -100,26 +133,7 @@ export async function attachOscPoseTelemetrySubscription(
   const unlisten = await options.subscribe((event) => {
     if (options.isDisposed()) return;
     const timestampMs = resolveOscEventTimestampMs(event, nowFn);
-    const assessment = motionDetector.pushPose({
-      timestampMs,
-      x: event.pose.x,
-      y: event.pose.y,
-      z: event.pose.z,
-      rxDeg: event.pose.rx,
-      ryDeg: event.pose.ry,
-      rzDeg: event.pose.rz,
-    });
-    const sample: PositionSample = {
-      timestampMs,
-      x: event.pose.x,
-      y: event.pose.y,
-      z: event.pose.z,
-      pitchDeg: event.pose.rx,
-      yawDeg: ((event.pose.ry % 360) + 360) % 360,
-      rollDeg: event.pose.rz,
-      source: "osc",
-      ...(assessment.motionHint ? { motionHint: assessment.motionHint } : {}),
-    };
+    const sample = toOscPositionSample(event, timestampMs, motionDetector);
     const snapshot = options.pushSample(sample);
     if (options.recordSnapshot(snapshot)) {
       options.onRecorded?.();
