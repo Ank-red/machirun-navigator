@@ -23,6 +23,7 @@ import {
   subscribeOscPose,
   subscribeOscStatus,
   syncTelemetryOwnership,
+  validateOscHost,
   validateOscPort,
 } from "../core/oscBridge.ts";
 import {
@@ -181,22 +182,26 @@ function persistCurrentOscConfig(
   autoStart: boolean = oscAutoStartEnabled,
   syncSharedFile: boolean = true,
 ): void {
+  const hostCheck = validateOscHost(desktopState.oscHost);
+  const portCheck = validateOscPort(desktopState.oscPort);
+  if (!hostCheck.ok || !portCheck.ok) {
+    return;
+  }
   oscAutoStartEnabled = autoStart;
+  desktopState.oscHost = hostCheck.host;
+  desktopState.oscPort = portCheck.port;
   saveStoredOscConfig({
     mode: desktopState.oscMode,
-    host: desktopState.oscHost,
-    port: desktopState.oscPort,
+    host: hostCheck.host,
+    port: portCheck.port,
     autoStart,
   });
   if (syncSharedFile && IS_TAURI_BUILD && IS_TAURI) {
-    const portCheck = validateOscPort(desktopState.oscPort);
-    if (portCheck.ok) {
-      void saveSharedOscConfig({
-        mode: desktopState.oscMode,
-        host: desktopState.oscHost,
-        recvPort: portCheck.port,
-      }).catch(() => {});
-    }
+    void saveSharedOscConfig({
+      mode: desktopState.oscMode,
+      host: hostCheck.host,
+      recvPort: portCheck.port,
+    }).catch(() => {});
   }
 }
 
@@ -312,17 +317,23 @@ export function initializeDesktopServices(): () => void {
 export async function handleStartOsc(): Promise<void> {
   if (!IS_TAURI_BUILD || !IS_TAURI) return;
   desktopState.oscError = "";
+  const hostCheck = validateOscHost(desktopState.oscHost);
+  if (!hostCheck.ok) {
+    desktopState.oscError = hostCheck.error;
+    return;
+  }
   const portCheck = validateOscPort(desktopState.oscPort);
   if (!portCheck.ok) {
     desktopState.oscError = portCheck.error;
     return;
   }
+  desktopState.oscHost = hostCheck.host;
   desktopState.oscPort = portCheck.port;
   persistCurrentOscConfig(true);
   try {
     const status = await startOscListener({
       mode: desktopState.oscMode,
-      host: desktopState.oscHost,
+      host: hostCheck.host,
       recvPort: portCheck.port,
     });
     applyOscStatusSnapshot(status);

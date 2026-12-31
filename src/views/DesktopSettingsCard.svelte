@@ -15,7 +15,11 @@
     TextInput,
   } from "aquarim/svelte";
   import { onMount } from "svelte";
-  import { resolveOscRelayRoleDisplay } from "../core/oscBridge.ts";
+  import {
+    resolveOscRelayRoleDisplay,
+    validateOscHost,
+    validateOscPort,
+  } from "../core/oscBridge.ts";
   import { IS_TAURI } from "../core/platform.ts";
   import type { OscBindMode } from "../core/types.ts";
   import {
@@ -95,6 +99,16 @@
   const oscRoleDisplay = $derived(
     resolveOscRelayRoleDisplay(desktopState.oscRelayRole),
   );
+
+  const oscHostError = $derived.by(() => {
+    const check = validateOscHost(desktopState.oscHost);
+    return check.ok ? undefined : check.error;
+  });
+
+  const oscPortError = $derived.by(() => {
+    const check = validateOscPort(desktopState.oscPort);
+    return check.ok ? undefined : check.error;
+  });
 
   const oscStatusText = $derived.by(() => {
     if (desktopState.oscListening) {
@@ -226,6 +240,7 @@
                   bind:value={desktopState.oscHost}
                   label="ホスト"
                   ariaLabel="OSC 受信ホスト"
+                  error={oscHostError}
                   disabled={desktopState.oscListening}
                   onchange={() => persistOscConnectionFields()}
                 />
@@ -238,6 +253,7 @@
                     ? "フォールバックポート"
                     : "受信ポート"}
                   ariaLabel="OSC 受信ポート"
+                  error={oscPortError}
                   disabled={desktopState.oscListening}
                   onchange={() => persistOscConnectionFields()}
                 />

@@ -15,9 +15,36 @@ import {
   resetOscTrackingState,
   resolveOscRelayRoleDisplay,
   shouldSyncOscConfigFromStatus,
+  validateOscHost,
   validateOscPort,
 } from "../src/core/oscBridge.ts";
 import { buildNavigatorVrPanelState } from "../src/core/vrOverlay.ts";
+
+describe("validateOscHost", () => {
+  test("ループバックアドレス（127.0.0.1 / localhost / ::1 / [::1]）のみを許可し正規化して返す", () => {
+    expect(validateOscHost("127.0.0.1")).toEqual({
+      ok: true,
+      host: "127.0.0.1",
+    });
+    expect(validateOscHost(" localhost ")).toEqual({
+      ok: true,
+      host: "127.0.0.1",
+    });
+    expect(validateOscHost("::1")).toEqual({ ok: true, host: "::1" });
+    expect(validateOscHost("[::1]")).toEqual({ ok: true, host: "::1" });
+
+    for (const bad of [
+      "",
+      "   ",
+      "0.0.0.0",
+      "192.168.1.10",
+      "example.com",
+      null,
+    ]) {
+      expect(validateOscHost(bad).ok).toBe(false);
+    }
+  });
+});
 
 describe("validateOscPort", () => {
   test("1〜65535 の整数および数字文字列を許可し数値化して返す", () => {

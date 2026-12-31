@@ -40,6 +40,9 @@ const MIN_OSC_PORT = 1;
 /** OSC 受信ポート番号の許容最大値 */
 const MAX_OSC_PORT = 65535;
 
+const INVALID_HOST_ERROR =
+  "OSC 受信ホストにはループバックアドレス（127.0.0.1 / localhost / ::1）を指定してください。";
+
 const INVALID_PORT_ERROR =
   "OSC 受信ポートには 1〜65535 の整数を指定してください。";
 
@@ -50,6 +53,11 @@ export interface StoredOscConfig {
   readonly port: number;
   readonly autoStart: boolean;
 }
+
+/** OSC ホスト検証結果 */
+export type OscHostValidationResult =
+  | { readonly ok: true; readonly host: string }
+  | { readonly ok: false; readonly error: string };
 
 /** OSC ポート検証結果 */
 export type OscPortValidationResult =
@@ -84,6 +92,15 @@ function normalizeLoopbackHost(rawHost: unknown): string | null {
     return "::1";
   }
   return null;
+}
+
+/** OSC 受信ホストが許可されたループバックアドレスであるか検証・正規化する */
+export function validateOscHost(rawHost: unknown): OscHostValidationResult {
+  const normalized = normalizeLoopbackHost(rawHost);
+  if (!normalized) {
+    return { ok: false, error: INVALID_HOST_ERROR };
+  }
+  return { ok: true, host: normalized };
 }
 
 /** OSC 受信ポート番号が 1〜65535 の整数であるか検証する */
