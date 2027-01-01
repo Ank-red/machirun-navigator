@@ -130,14 +130,14 @@
 
   const activeDrawerTitle = $derived.by(() => {
     switch (uiState.activeTab) {
+      case "explore":
+        return "";
       case "route":
         return "経路案内";
       case "layers":
         return "レイヤー・背景";
       case "desktop":
         return "連携・VR オーバーレイ";
-      default:
-        return "";
     }
   });
 
@@ -223,7 +223,7 @@
           value !== undefined &&
           value !== null &&
           value !== "" &&
-          String(value).trim() !== title,
+          formatFeaturePropValue(key, value).trim() !== title,
       )
       .map(([key, value]) => ({
         key,
@@ -269,7 +269,15 @@
     ) {
       return "あり";
     }
-    return typeof value === "object" ? JSON.stringify(value) : String(value);
+    if (typeof value === "string") return value;
+    if (
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      typeof value === "bigint"
+    ) {
+      return String(value);
+    }
+    return JSON.stringify(value) ?? "";
   }
 
   function resolveTravelModeIcon(mode: TravelMode): string {
