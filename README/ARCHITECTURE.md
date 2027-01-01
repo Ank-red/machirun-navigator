@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **44**
-- 総行数: **8,296** 行
+- 総行数: **8,301** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -29,7 +29,7 @@
 | `src/core`      | `src/core/updater.ts`                        |  140 | デスクトップアプリ専用ソフトウェア自動更新アダプタ（`aquarim` ヘッドレス更新コントローラ利用・Tauri 動的分離）     |
 | `src/core`      | `src/core/vrOverlay.ts`                      |  754 | SteamVR / OpenVR オーバーレイの型定義（ローカルパス非含有）・クランプ・Tauri 動的 IPC アダプタ                     |
 | `src`           | `src/main.ts`                                |   34 | Machirun Navigator のエントリポイント（`aquarim` スタイル・フォント・テーマ初期化・Web 限定 PWA 登録・App          |
-| `src/states`    | `src/states/desktopState.svelte.ts`          |  443 | デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信（単一オーナー調停）・自動アップデート |
+| `src/states`    | `src/states/desktopState.svelte.ts`          |  448 | デスクトップ（Tauri）専用状態管理：OSC 受信・設定永続化・E2EE テレメトリ送信（単一オーナー調停）・自動アップデート |
 | `src/states`    | `src/states/infoState.svelte.ts`             |  202 | ソフトウェア情報・ガイド・変更履歴・更新確認状態（Tauri 更新確認は動的分離）                                       |
 | `src/states`    | `src/states/mapState.svelte.ts`              |  319 | クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ状態管理（Svelte 5 Runes クラス）                      |
 | `src/states`    | `src/states/routeState.svelte.ts`            |  448 | マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ状態管理                                   |

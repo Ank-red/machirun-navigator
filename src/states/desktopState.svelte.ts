@@ -50,7 +50,10 @@ import { mapState } from "./mapState.svelte.ts";
 import { routeState } from "./routeState.svelte.ts";
 
 const TELEMETRY_OPT_IN_STORAGE_KEY = "machirun_navigator_telemetry_opt_in";
-const TELEMETRY_FLUSH_INTERVAL_MS = 60_000;
+const TELEMETRY_FLUSH_INTERVAL_MS = 300_000;
+const TELEMETRY_FLUSH_THRESHOLD_COUNT = 1_500;
+const TELEMETRY_BUCKET_DURATION_MS = 300_000;
+const TELEMETRY_MAX_BUFFER_SIZE = 60_000;
 const TELEMETRY_OWNERSHIP_POLL_INTERVAL_MS = 2_000;
 
 let positionTracker = new PositionTracker();
@@ -115,9 +118,11 @@ const telemetrySender = new CloudTelemetrySender({
   publicKeyUrl: CLOUD_TELEMETRY_PUBKEY_URL,
   autoFlush: true,
   flushIntervalMs: TELEMETRY_FLUSH_INTERVAL_MS,
+  flushThresholdCount: TELEMETRY_FLUSH_THRESHOLD_COUNT,
   requireEncryption: true,
   collectorOptions: {
-    bucketDurationMs: 60_000,
+    bucketDurationMs: TELEMETRY_BUCKET_DURATION_MS,
+    maxBufferSize: TELEMETRY_MAX_BUFFER_SIZE,
   },
   onBufferChange: (count) => {
     desktopState.telemetryBufferedCount = count;
@@ -385,7 +390,7 @@ export function setTelemetryOptIn(enabled: boolean): void {
   desktopState.telemetryOptedIn = telemetrySender.enabled;
   desktopState.telemetryBufferedCount = telemetrySender.bufferedCount;
   desktopState.telemetryNotice = enabled
-    ? "匿名移動ログの送信を有効にしました（60 秒ごとに自動送信します）。"
+    ? "匿名移動ログの送信を有効にしました（5 分ごとに自動送信します）。"
     : "匿名移動ログの送信を停止し、未送信データを破棄しました。";
   void refreshTelemetryOwnership();
 }
