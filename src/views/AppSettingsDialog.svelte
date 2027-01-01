@@ -9,9 +9,9 @@
     Card,
     Checkbox,
     Chip,
-    SearchInput,
     SegmentedButton,
     SettingsDialog,
+    TextInput,
     UpdatePanel,
   } from "aquarim/svelte";
   import { IS_TAURI } from "../core/platform.ts";
@@ -107,7 +107,7 @@
             value={uiState.themeMode}
             options={THEME_OPTIONS}
             ariaLabel="表示テーマ"
-            onchange={(val) => {
+            onChange={(val) => {
               if (isThemeMode(val)) {
                 uiState.setThemeMode(val);
               }
@@ -122,7 +122,7 @@
                 <Chip
                   label={entry.label}
                   selected={mapState.activeBasemapId === entry.id}
-                  onclick={() => mapState.setActiveBasemapId(entry.id)}
+                  onClick={() => mapState.setActiveBasemapId(entry.id)}
                 />
               {/each}
             </div>
@@ -136,7 +136,7 @@
               size="sm"
               icon="refresh"
               disabled={mapState.loading}
-              onclick={() =>
+              onClick={() =>
                 void loadNavigatorMap({
                   bustCache: true,
                   preserveViewport: true,
@@ -158,7 +158,8 @@
         <Card headingLevel={3} title="レイヤー表示" icon="layers">
           <div class="aq-stack aq-gap-3">
             {#if mapState.layers.length > 5}
-              <SearchInput
+              <TextInput
+                type="search"
                 bind:value={layerSearchQuery}
                 ariaLabel="レイヤー名で絞り込み"
                 placeholder="レイヤー名で絞り込み..."
@@ -171,7 +172,7 @@
                   <Checkbox
                     checked={layer.visible}
                     label={layer.entry.name}
-                    onchange={(checked) =>
+                    onChange={(checked) =>
                       mapState.setLayerVisible(layer.entry.id, checked)}
                   />
                   <Badge
@@ -257,7 +258,7 @@
                     variant="filled"
                     size="sm"
                     icon="install_desktop"
-                    onclick={() =>
+                    onClick={() =>
                       void infoState.openExternalUrl(infoState.downloadSiteUrl)}
                   >
                     配布ページを開く
@@ -266,7 +267,7 @@
                     variant="outlined"
                     size="sm"
                     icon="directions_bus"
-                    onclick={() =>
+                    onClick={() =>
                       void infoState.openExternalUrl(infoState.portalUrl)}
                   >
                     Machirun ポータル
@@ -280,7 +281,7 @@
                 variant="outlined"
                 size="sm"
                 icon="bug_report"
-                onclick={() =>
+                onClick={() =>
                   void infoState.openExternalUrl(infoState.issuesUrl)}
               >
                 Issues
@@ -290,7 +291,7 @@
                   variant="outlined"
                   size="sm"
                   icon="map"
-                  onclick={() =>
+                  onClick={() =>
                     void infoState.openExternalUrl(infoState.homepageUrl)}
                 >
                   Web 版マップ
@@ -299,7 +300,7 @@
                   variant="outlined"
                   size="sm"
                   icon="download"
-                  onclick={() =>
+                  onClick={() =>
                     void infoState.openExternalUrl(infoState.downloadSiteUrl)}
                 >
                   配布サイト

@@ -5,18 +5,18 @@
     "": {
       "name": "machirun-navigator",
       "dependencies": {
-        "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.5.0",
+        "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.5.1",
         "@fontsource-variable/noto-sans-jp": "^6.0.2",
         "@fontsource/monaspace-neon": "^6.0.2",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-opener": "^2.7.3",
         "@tauri-apps/plugin-process": "^2.4.0",
         "@tauri-apps/plugin-updater": "^2.14.1",
-        "aquarim": "^0.0.2",
+        "aquarim": "^1.1.0",
         "svelte": "^5.64.0",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "^1.6.1",
+        "@ankred/toolkit-dev": "^1.6.2",
         "@sveltejs/vite-plugin-svelte": "^7.4.0",
         "@tauri-apps/cli": "^2.13.1",
         "@types/bun": "^1.5.0",
@@ -31,9 +31,9 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.1", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-monI9tKwyDJaW3d06Jx7N2YpLxv+2tUBaU+BF0xJWU8WcN/oyPjlnWGgE8St8/89IHXjRYcBERb/JDkfllqx8g=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.2", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-k5pkIYWnQqEYD2A7agPD/MGHfCthY7LX2YSAVryuegUvNMQyn24EEavOX+kE2JUlU4Ufbcp+C3Slyq9MPOvuzw=="],
 
-    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#bf86747", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-bf86747", "sha512-zCKQNVYZCTfnSauh6SOxxxGBPdQRUBNnL2Mt8yC4s8nyyUcGUMkSM9xaPmikW2dj1cDdmnSjLtsyLID01J3xBw=="],
+    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#4bd470c", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-4bd470c", "sha512-IoKrKMHYz4iKYGwdbBvrkJhW3ejBzLSS+lt5sB9mU0i0ok7+rpsnkljsQbMeqCLqVq23IsIcjHYjBqMHJ5ziFg=="],
 
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
@@ -671,7 +671,7 @@
 
     "ajv": ["ajv@8.21.0", "", { "dependencies": { "fast-deep-equal": "^3.1.5", "fast-uri": "^3.0.1", "json-schema-traverse": "^1.0.0", "require-from-string": "^2.0.2" } }, "sha512-Eyl0v5TPG03C86vR1zCZ0FWzVkgnLBKhjRcw9UgatB4nKgQtjdyJkfz2ZZtELcr8Mi/8hYgaHs8dDN5vRkwgTA=="],
 
-    "aquarim": ["aquarim@0.0.2", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-SjVQ/7YhWowl+akT+CiWzMdUEQBFA5BB0cmuCjLeZEb3MrYzdeowH+yMmpHUAkaiENGpibONMueKwVPo97qVVg=="],
+    "aquarim": ["aquarim@1.1.0", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-RIg4ftQJipIsQnZ1VW+UIoFTk3+vSegR93LncxJuFQ1hya2ONhJFf6ia2/ONT5ZMt3fHVTS97anypesXhyIWIQ=="],
 
     "array-buffer-byte-length": ["array-buffer-byte-length@1.0.2", "", { "dependencies": { "call-bound": "^1.0.3", "is-array-buffer": "^3.0.5" } }, "sha512-LHE+8BuR7RYGDKvnrmcuSq3tDcKv9OFEXQt/HpbZhY7V6h0zlUXutnAD82GiFx9rdieCMjkvtcsPqBwgUl1Iiw=="],
 
@@ -761,7 +761,7 @@
 
     "ejs": ["ejs@3.1.10", "", { "dependencies": { "jake": "^10.8.5" }, "bin": { "ejs": "bin/cli.js" } }, "sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA=="],
 
-    "electron-to-chromium": ["electron-to-chromium@1.5.517", "", {}, "sha512-xLabu7/GolFWpERFLb/RNIVTAsOEmMfWHcCwFnv0I5yqs9O5FMpMxrmSiceqan+qmqLP9JxM9BLVB0TCzVGAqw=="],
+    "electron-to-chromium": ["electron-to-chromium@1.5.518", "", {}, "sha512-cxFDu0L6zmUM+dcVmAk9AbxsRN6rMIoL93bldEG6dgoSWl1SCV/VfZP0eNT49pR0me3F5VsCMak6Ilwd33FlOg=="],
 
     "error-stack-parser-es": ["error-stack-parser-es@1.0.5", "", {}, "sha512-5qucVt2XcuGMcEGgWI7i+yZpmpByQ8J1lHhcL7PwqCwu9FPP3VUXzT4ltHe5i2z9dePwEHcDVOAfSnHsOlCXRA=="],
 
@@ -1379,7 +1379,7 @@
 
     "glob/minimatch": ["minimatch@10.2.6", "", { "dependencies": { "brace-expansion": "^5.0.8" } }, "sha512-vpLQEs+VLCr1nU0BXS07maYoFwlDAH0gngQuuttxIwutDFEMHq2blX+8vpgxDdK3J1PwjCJiep77OitTZ4Ll1A=="],
 
-    "path-scurry/lru-cache": ["lru-cache@11.6.8", "", {}, "sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA=="],
+    "path-scurry/lru-cache": ["lru-cache@11.6.9", "", {}, "sha512-S9Si6keZAP3+JCmr+SK2GnQlSatozVlPCuiZfo5/afBiDKVBfn1f7m5W2VcAk5IgeztzvsfM7Qe8ndF4f5F+jQ=="],
 
     "postcss-load-config/yaml": ["yaml@1.10.3", "", {}, "sha512-vIYeF1u3CjlhAFekPPAk2h/Kv4T3mAkMox5OymRiJQB0spDP10LHvt+K7G9Ny6NuuMAb25/6n1qyUjAcGNf/AA=="],
 

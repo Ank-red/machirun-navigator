@@ -18,11 +18,10 @@
     Checkbox,
     Chip,
     Icon,
-    IconButton,
     Progress,
-    SearchInput,
     SegmentedButton,
     Select,
+    TextInput,
     Toolbar,
   } from "aquarim/svelte";
   import { untrack } from "svelte";
@@ -363,7 +362,7 @@
             size="sm"
             icon="refresh"
             disabled={mapState.loading}
-            onclick={reloadLatestMap}
+            onClick={reloadLatestMap}
           >
             再試行
           </Button>
@@ -373,11 +372,11 @@
       {#if mapState.noticeMessage}
         <div class="overlay-banner">
           <span>{mapState.noticeMessage}</span>
-          <IconButton
+          <Button
             icon="close"
             size="sm"
             ariaLabel="通知を閉じる"
-            onclick={() => (mapState.noticeMessage = "")}
+            onClick={() => (mapState.noticeMessage = "")}
           />
         </div>
       {/if}
@@ -386,11 +385,11 @@
         <aside class="floating-drawer" aria-label={activeDrawerTitle}>
           <header class="drawer-header">
             <h2 class="drawer-title">{activeDrawerTitle}</h2>
-            <IconButton
+            <Button
               icon="close"
               size="sm"
               ariaLabel="パネルを閉じる"
-              onclick={() => uiState.closeDrawer()}
+              onClick={() => uiState.closeDrawer()}
             />
           </header>
 
@@ -402,7 +401,7 @@
                   options={TRAVEL_MODE_ITEMS}
                   ariaLabel="移動手段"
                   size="sm"
-                  onchange={handleTravelModeChange}
+                  onChange={handleTravelModeChange}
                 />
 
                 <Select
@@ -431,7 +430,7 @@
                     size="sm"
                     icon="directions"
                     disabled={!canSearchRoute}
-                    onclick={() =>
+                    onClick={() =>
                       routeState.search(routeState.startId, routeState.goalId)}
                   >
                     経路を検索
@@ -441,7 +440,7 @@
                       variant="outlined"
                       size="sm"
                       icon="clear"
-                      onclick={() => routeState.clear()}
+                      onClick={() => routeState.clear()}
                     >
                       クリア
                     </Button>
@@ -536,7 +535,7 @@
                         <Chip
                           label={entry.label}
                           selected={mapState.activeBasemapId === entry.id}
-                          onclick={() => mapState.setActiveBasemapId(entry.id)}
+                          onClick={() => mapState.setActiveBasemapId(entry.id)}
                         />
                       {/each}
                     </div>
@@ -544,7 +543,8 @@
                 {/if}
 
                 {#if mapState.layers.length > 5}
-                  <SearchInput
+                  <TextInput
+                    type="search"
                     bind:value={layerFilterQuery}
                     ariaLabel="レイヤー名で絞り込み"
                     placeholder="レイヤー名で絞り込み..."
@@ -557,7 +557,7 @@
                       <Checkbox
                         checked={layer.visible}
                         label={layer.entry.name}
-                        onchange={(checked) =>
+                        onChange={(checked) =>
                           mapState.setLayerVisible(layer.entry.id, checked)}
                       />
                       <Badge
@@ -585,7 +585,7 @@
           disabled={mapState.loading}
           ariaLabel="最新の地図に更新"
           title="最新の地図に更新（現在の視点を保持）"
-          onclick={reloadLatestMap}
+          onClick={reloadLatestMap}
         >
           <span class="action-label">最新の地図に更新</span>
         </Button>
@@ -595,7 +595,7 @@
           icon="fit_screen"
           ariaLabel="全体を表示"
           title="全体を表示"
-          onclick={() => mapState.fitAllVisibleLayers()}
+          onClick={() => mapState.fitAllVisibleLayers()}
         >
           <span class="action-label">全体を表示</span>
         </Button>
@@ -625,7 +625,7 @@
             size="sm"
             pressed={entry.id === mapState.activeBasemapId}
             title={entry.attribution ?? entry.label}
-            onclick={() => mapState.setActiveBasemapId(entry.id)}
+            onClick={() => mapState.setActiveBasemapId(entry.id)}
           >
             {entry.label}
           </Button>
@@ -635,7 +635,7 @@
   {/if}
 
   <nav class="canvas-nav-controls" aria-label="地図操作コントロール">
-    <IconButton
+    <Button
       variant={mapState.orientationMode === "heading-up"
         ? "filled"
         : "elevated"}
@@ -648,18 +648,18 @@
       title={mapState.orientationMode === "heading-up"
         ? "進行方向上向き"
         : "北上向き"}
-      onclick={() => mapState.toggleOrientationMode(routeState.currentPosition)}
+      onClick={() => mapState.toggleOrientationMode(routeState.currentPosition)}
     />
 
     {#if hasCurrentPosition}
-      <IconButton
+      <Button
         variant={mapState.followPosition ? "filled" : "elevated"}
         size="sm"
         icon="my_location"
         pressed={mapState.followPosition}
         ariaLabel="現在地へ戻って追従"
         title="現在地へ追従"
-        onclick={recenterOnCurrentPosition}
+        onClick={recenterOnCurrentPosition}
       />
     {/if}
   </nav>
@@ -672,11 +672,11 @@
         icon={selectedFeatureSpec.icon}
       >
         {#snippet headerActions()}
-          <IconButton
+          <Button
             icon="close"
             size="sm"
             ariaLabel="閉じる"
-            onclick={() => (searchState.selectedHit = null)}
+            onClick={() => (searchState.selectedHit = null)}
           />
         {/snippet}
 
@@ -712,7 +712,7 @@
               variant="outlined"
               size="sm"
               icon="trip_origin"
-              onclick={() => {
+              onClick={() => {
                 if (routeState.assignFromHit(selectedHit, "start")) {
                   searchState.selectedHit = null;
                   searchState.resultsCollapsed = true;
@@ -727,7 +727,7 @@
               variant="filled"
               size="sm"
               icon="flag"
-              onclick={() => {
+              onClick={() => {
                 if (routeState.assignFromHit(selectedHit, "goal")) {
                   searchState.selectedHit = null;
                   searchState.resultsCollapsed = true;

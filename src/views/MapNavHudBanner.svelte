@@ -12,7 +12,7 @@
     formatDistanceM,
     formatDurationSec,
   } from "@ankred/toolkit-machirun/routing";
-  import { Badge, Button, Icon, IconButton } from "aquarim/svelte";
+  import { Badge, Button, Icon } from "aquarim/svelte";
   import { TRAVEL_MODE_SPECS } from "../core/routingAdapter.ts";
 
   const MANEUVER_ICONS: Record<RouteGuidanceManeuver, string> = {
@@ -129,7 +129,7 @@
   </div>
 
   <div class="hud-actions">
-    <IconButton
+    <Button
       variant={orientationMode === "heading-up" ? "filled" : "outlined"}
       size="sm"
       icon={orientationMode === "heading-up" ? "navigation" : "explore"}
@@ -140,7 +140,7 @@
       title={orientationMode === "heading-up"
         ? "進行方向が上（クリックで北が上）"
         : "北が上（クリックで進行方向が上）"}
-      onclick={() => onToggleOrientation?.()}
+      onClick={() => onToggleOrientation?.()}
     />
     <Button
       variant="tonal"
@@ -148,7 +148,7 @@
       size="sm"
       icon="close"
       ariaLabel="案内を終了"
-      onclick={() => onStopRoute?.()}
+      onClick={() => onStopRoute?.()}
     >
       <span class="stop-label">終了</span>
     </Button>

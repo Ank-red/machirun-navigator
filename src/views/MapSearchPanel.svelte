@@ -3,7 +3,7 @@
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
   import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
-  import { Badge, Chip, Icon, IconButton } from "aquarim/svelte";
+  import { Badge, Button, Chip, Icon } from "aquarim/svelte";
   import {
     buildSearchResultKey,
     SEARCH_CATEGORY_ORDER,
@@ -99,11 +99,11 @@
       }}
     />
     {#if hasFilter}
-      <IconButton
+      <Button
         icon="close"
         size="sm"
         ariaLabel="検索条件をクリア"
-        onclick={() => onClearSearch?.()}
+        onClick={() => onClearSearch?.()}
       />
     {/if}
   </div>
@@ -115,7 +115,7 @@
           label={entry.spec.label}
           icon={entry.spec.icon}
           selected={entry.selected}
-          onclick={() => onToggleChip?.(entry.spec.id)}
+          onClick={() => onToggleChip?.(entry.spec.id)}
         />
       </span>
     {/each}
@@ -152,12 +152,12 @@
               <Badge value="バス路線表示中" tone="primary" />
             {/if}
             {#if resultEntries.length > 0}
-              <IconButton
+              <Button
                 icon="chevron_left"
                 size="sm"
                 ariaLabel="検索結果リストを折りたたむ"
                 title="検索結果リストを折りたたむ"
-                onclick={() => {
+                onClick={() => {
                   resultsCollapsed = true;
                 }}
               />

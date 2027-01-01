@@ -179,7 +179,7 @@
                 tone="error"
                 size="sm"
                 icon="stop_circle"
-                onclick={() => void handleStopOsc()}
+                onClick={() => void handleStopOsc()}
               >
                 VRChat 現在地連携を停止
               </Button>
@@ -188,7 +188,7 @@
                 variant="filled"
                 size="sm"
                 icon="play_arrow"
-                onclick={() => void handleStartOsc()}
+                onClick={() => void handleStartOsc()}
               >
                 VRChat 現在地連携を開始
               </Button>
@@ -231,7 +231,7 @@
                   ? "OSCQuery で空きポートを自動割当し、9001 番ポートの競合を回避します。"
                   : "指定した固定ポートで待ち受け、対応アプリ間で座標を共有中継します。"}
                 disabled={desktopState.oscListening}
-                onchange={(val) =>
+                onChange={(val) =>
                   setOscBindMode(val === "manual" ? "manual" : "auto")}
               />
 
@@ -242,7 +242,7 @@
                   ariaLabel="OSC 受信ホスト"
                   error={oscHostError}
                   disabled={desktopState.oscListening}
-                  onchange={() => persistOscConnectionFields()}
+                  onChange={() => persistOscConnectionFields()}
                 />
                 <NumberInput
                   bind:value={desktopState.oscPort}
@@ -255,7 +255,7 @@
                   ariaLabel="OSC 受信ポート"
                   error={oscPortError}
                   disabled={desktopState.oscListening}
-                  onchange={() => persistOscConnectionFields()}
+                  onChange={() => persistOscConnectionFields()}
                 />
               </div>
             </div>
@@ -274,7 +274,7 @@
             checked={desktopState.telemetryOptedIn}
             label="匿名移動ログの送信に協力する"
             description="道路網の自動構築に活用されます（既定オフ・E2EE 暗号化送信）"
-            onchange={(checked) => setTelemetryOptIn(checked)}
+            onChange={(checked) => setTelemetryOptIn(checked)}
           />
 
           <div class="aq-cluster telemetry-row">
@@ -291,7 +291,7 @@
               disabled={!desktopState.telemetryOptedIn ||
                 desktopState.telemetryBusy ||
                 desktopState.telemetryBufferedCount === 0}
-              onclick={() => void flushTelemetryNow()}
+              onClick={() => void flushTelemetryNow()}
             >
               {desktopState.telemetryBusy ? "送信中…" : "今すぐ送信"}
             </Button>
@@ -335,7 +335,7 @@
                 : "play_arrow"}
               loading={vrOverlayState.isBusy}
               disabled={vrOverlayState.isBusy}
-              onclick={() => void toggleVrOverlayRunning()}
+              onClick={() => void toggleVrOverlayRunning()}
             >
               {vrOverlayState.status.running
                 ? "VR オーバーレイを停止"
@@ -348,7 +348,7 @@
             options={VR_PLACEMENT_OPTIONS}
             label="VR パネル配置"
             disabled={vrOverlayState.isBusy}
-            onchange={(val) =>
+            onChange={(val) =>
               void selectVrOverlayPlacement(
                 val === "headLocked" ? "headLocked" : "wrist",
               )}
@@ -361,7 +361,7 @@
               variant="card"
               label="手装着の位置"
               disabled={vrOverlayState.isBusy}
-              onchange={(val) => {
+              onChange={(val) => {
                 if (isMountPreset(val)) {
                   void selectVrOverlayMountPreset(val);
                 }
@@ -374,7 +374,7 @@
               variant="card"
               label="視界固定時の配置"
               disabled={vrOverlayState.isBusy}
-              onchange={(val) => {
+              onChange={(val) => {
                 if (isHeadLockedOptionId(val)) {
                   void selectVrOverlayHeadLockedPreset(val);
                 }
@@ -401,7 +401,7 @@
               size="sm"
               icon="refresh"
               disabled={vrOverlayState.isRenderingPreview}
-              onclick={() => void refreshVrOverlayPreview({ force: true })}
+              onClick={() => void refreshVrOverlayPreview({ force: true })}
             >
               プレビュー更新
             </Button>
@@ -414,7 +414,7 @@
                 <Chip
                   label={peer.shortLabel}
                   selected={vrOverlayState.status.activePeerId === peer.appId}
-                  onclick={() => void switchVrPeerApp(peer.appId)}
+                  onClick={() => void switchVrPeerApp(peer.appId)}
                 />
               {/each}
             </div>
