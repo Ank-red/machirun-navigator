@@ -280,5 +280,8 @@ describe("経路端点解決・幹線優先・テレメトリ安全境界", () =
     expect(headers).toContain("Referrer-Policy");
     expect(headers).toContain("Permissions-Policy");
     expect(headers).toContain("Cross-Origin-Opener-Policy");
+    expect(headers).toContain("Content-Security-Policy:");
+    expect(headers).toContain("script-src 'self'");
+    expect(headers).toContain("object-src 'none'");
   });
 });

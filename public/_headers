@@ -4,3 +4,4 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
   Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://maps.machirun.ank.red; font-src 'self' data:; connect-src 'self' https://maps.machirun.ank.red https://api.github.com; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'
