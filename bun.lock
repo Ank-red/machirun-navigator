@@ -5,7 +5,7 @@
     "": {
       "name": "machirun-navigator",
       "dependencies": {
-        "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.4.0",
+        "@ankred/toolkit-machirun": "github:Ank-red/toolkit-machirun#v1.5.0",
         "@fontsource-variable/noto-sans-jp": "^6.0.2",
         "@fontsource/monaspace-neon": "^6.0.2",
         "@tauri-apps/api": "^2.13.0",
@@ -33,7 +33,7 @@
   "packages": {
     "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.6.1", "", { "dependencies": { "@typescript-eslint/parser": "^8.79.0", "eslint-plugin-svelte": "^3.25.0", "svelte-eslint-parser": "^1.13.0", "typescript": "^6.0.3" }, "bin": { "ank-dev": "cli.ts", "ank-fmt": "src/fmt.ts", "ank-check": "src/check.ts", "ank-files": "src/files.ts", "ank-verify": "src/verify.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-architecture": "src/architecture.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-monI9tKwyDJaW3d06Jx7N2YpLxv+2tUBaU+BF0xJWU8WcN/oyPjlnWGgE8St8/89IHXjRYcBERb/JDkfllqx8g=="],
 
-    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#8e0e41b", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-8e0e41b", "sha512-H7kgrsiq2ocVeJ5lhHV94OZO8d+z3TFXa9e9EktHUF5CTlmXERbnZVo0oI7arp7nNKYcLPaoYklNqLsnhztMVQ=="],
+    "@ankred/toolkit-machirun": ["@ankred/toolkit-machirun@github:Ank-red/toolkit-machirun#bf86747", { "peerDependencies": { "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["beercss", "svelte"] }, "Ank-red-toolkit-machirun-bf86747", "sha512-zCKQNVYZCTfnSauh6SOxxxGBPdQRUBNnL2Mt8yC4s8nyyUcGUMkSM9xaPmikW2dj1cDdmnSjLtsyLID01J3xBw=="],
 
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
