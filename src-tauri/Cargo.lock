@@ -624,7 +624,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.15",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -2218,7 +2218,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.15",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -4079,8 +4079,8 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolkit-machirun"
-version = "1.5.1"
-source = "git+https://github.com/Ank-red/toolkit-machirun.git?tag=v1.5.1#55c3d47c5ecc413f6e5b2a3f60c03ea85622f15f"
+version = "1.5.2"
+source = "git+https://github.com/Ank-red/toolkit-machirun.git?tag=v1.5.2#d05f5b8b08e9211fd9a3205a13b3f20de99f28bd"
 dependencies = [
  "getrandom 0.2.17",
  "rosc",
