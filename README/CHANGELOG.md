@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [1.1.1] - 2027-01-02
+
+### 🛠️ 変更・改善
+
+- 移動ログの保持上限を6万件へ拡大し送信間隔を5分ごとに最適化 ([`1c593e8`](https://github.com/Ank-red/machirun-navigator/commit/1c593e8))
+
+### 🐛 修正
+
+- 受信先アドレスに不正な値を入力したときのエラー表示と保存防止を追加 ([`8e00b96`](https://github.com/Ank-red/machirun-navigator/commit/8e00b96))
+- 施設検索の精度とモバイル画面での重なり表示およびタブ復帰の不具合を修正 ([`29bf8a2`](https://github.com/Ank-red/machirun-navigator/commit/29bf8a2))
+
 ## [1.1.0] - 2027-01-01
 
 ### 🛠️ 変更・改善
