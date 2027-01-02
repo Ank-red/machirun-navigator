@@ -1,10 +1,11 @@
-<!-- アプリ全体のシェル（flow タイトルバー・単一 DOM 上下レスポンシブナビ・全面地図・共通設定ダイアログ） -->
+<!-- アプリ全体のシェル（aquarim 標準 TectShell + BarTitle + AppNav + 全面地図 + 設定ダイアログ + ToastRegion） -->
 <script lang="ts">
+  import { AppNav, TectShell, ToastRegion } from "aquarim/svelte";
   import { onMount } from "svelte";
-  import AppNavBar from "./components/AppNavBar.svelte";
   import BarTitle from "./components/BarTitle.svelte";
   import { resolveGlobalShortcutAction } from "./core/keyboardShortcuts.ts";
   import { IS_TAURI } from "./core/platform.ts";
+  import { buildNavigationItems } from "./core/settingsCategories.ts";
   import {
     desktopState,
     initializeDesktopServices,
@@ -16,9 +17,11 @@
   import AppSettingsDialog from "./views/AppSettingsDialog.svelte";
   import MapView from "./views/Map.svelte";
 
+  const navItems = buildNavigationItems(IS_TAURI);
+
   function getPlaceSearchInput(): HTMLInputElement | null {
     return document.querySelector<HTMLInputElement>(
-      "[data-place-search-input]",
+      "#navigator-search-host input",
     );
   }
 
@@ -83,56 +86,33 @@
   });
 </script>
 
-<div class="navigator-shell">
-  <BarTitle />
+<TectShell
+  navMode="rail"
+  workspaceAs="main"
+  skipToId="navigator-main-workspace"
+>
+  {#snippet titlebar()}
+    <BarTitle />
+  {/snippet}
 
-  <div class="app-grid">
-    <AppNavBar />
+  {#snippet nav()}
+    <AppNav
+      items={navItems}
+      activeId={uiState.activeNavId}
+      ariaLabel="ナビゲーション"
+      onSelect={(id) => {
+        const openedDrawer = uiState.selectNavigationItem(id);
+        if (openedDrawer) {
+          searchState.resultsCollapsed = true;
+          searchState.selectedHit = null;
+        }
+      }}
+    />
+  {/snippet}
 
-    <main id="navigator-main-workspace" class="map-workspace">
-      <MapView />
-    </main>
-  </div>
-</div>
+  <MapView id="navigator-main-workspace" />
+</TectShell>
 
 <AppSettingsDialog />
 
-<style>
-  .app-grid {
-    display: grid;
-    flex: 1 1 auto;
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr);
-    inline-size: 100%;
-    min-block-size: 0;
-    overflow: hidden;
-  }
-
-  .map-workspace {
-    grid-area: 2 / 1;
-    inline-size: 100%;
-    min-inline-size: 0;
-    min-block-size: 0;
-    overflow: clip;
-  }
-
-  .navigator-shell {
-    display: flex;
-    flex-direction: column;
-    inline-size: 100%;
-    block-size: 100dvh;
-    overflow: hidden;
-    color: var(--on-background);
-    background-color: var(--background);
-  }
-
-  @media (max-width: 759.98px) {
-    .app-grid {
-      grid-template-rows: minmax(0, 1fr) auto;
-    }
-
-    .map-workspace {
-      grid-area: 1 / 1;
-    }
-  }
-</style>
+<ToastRegion store={uiState.toasts} />

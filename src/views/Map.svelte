@@ -1,4 +1,4 @@
-<!-- Google マップ風全面キャンバス＋フローティング検索窓＋開閉式操作シート＋境界・視点保持ビュー -->
+<!-- aquarim TectStage ベースの全面地図キャンバス＋フローティング検索・操作パネル＋HUD 操作ビュー -->
 <script lang="ts">
   import type {
     RouteGuidanceManeuver,
@@ -14,6 +14,7 @@
   import {
     Badge,
     Button,
+    Callout,
     Card,
     Checkbox,
     Chip,
@@ -21,8 +22,10 @@
     Progress,
     SegmentedButton,
     Select,
+    TectStage,
     TextInput,
     Toolbar,
+    Tooltip,
   } from "aquarim/svelte";
   import { untrack } from "svelte";
   import { IS_TAURI } from "../core/platform.ts";
@@ -34,6 +37,8 @@
   import DesktopSettingsCard from "./DesktopSettingsCard.svelte";
   import MapNavHudBanner from "./MapNavHudBanner.svelte";
   import MapSearchPanel from "./MapSearchPanel.svelte";
+
+  let { id }: { id?: string } = $props();
 
   type MapCanvasHandle = {
     readonly fitToBounds: (
@@ -137,6 +142,19 @@
         return "レイヤー・背景";
       case "desktop":
         return "連携・VR オーバーレイ";
+    }
+  });
+
+  const activeDrawerIcon = $derived.by(() => {
+    switch (uiState.activeTab) {
+      case "explore":
+        return "explore";
+      case "route":
+        return "route";
+      case "layers":
+        return "layers";
+      case "desktop":
+        return "settings_input_antenna";
     }
   });
 
@@ -244,6 +262,16 @@
     });
   });
 
+  // mapState.noticeMessage の変化を aquarim ToastRegion へ通知する
+  $effect(() => {
+    const msg = mapState.noticeMessage;
+    if (!msg) return;
+    untrack(() => {
+      uiState.notify(msg, "info");
+      mapState.noticeMessage = "";
+    });
+  });
+
   function formatFeaturePropValue(key: string, value: unknown): string {
     if (
       key === "confidence" &&
@@ -306,523 +334,505 @@
   }
 </script>
 
-<section class="map-stage">
-  <MapCanvas
-    bind:this={mapCanvasRef}
-    layers={mapState.layers}
-    background={mapState.background}
-    basemaps={mapState.basemaps}
-    activeBasemapId={mapState.activeBasemapId}
-    onBasemapChange={(id) => mapState.setActiveBasemapId(id)}
-    showBasemapSwitcher={false}
-    showNavigationControls={false}
-    coordinateTransform={mapState.coordinateTransform}
-    bind:center={mapState.center}
-    bind:zoom={mapState.zoom}
-    bind:bearingDeg={mapState.bearingDeg}
-    bind:orientationMode={mapState.orientationMode}
-    bind:followPosition={mapState.followPosition}
-    maxBounds={mapState.maxBounds}
-    selectedFeature={searchState.selectedHit?.feature ?? null}
-    highlightedFeatures={searchState.highlighted}
-    allowHiddenPoiSelect={true}
-    routePlan={routeState.plan}
-    position={routeState.currentPosition}
-    onSelectFeature={(hit) => {
-      searchState.selectMapHit(hit);
-      if (searchState.selectedHit && uiState.drawerOpen) {
-        uiState.closeDrawer();
-      }
-    }}
-    ariaLabel="町林市インタラクティブ地図"
-  />
-
-  <div class="map-overlay-top">
-    <div class="search-column">
-      <MapSearchPanel
-        bind:query={searchState.query}
-        bind:resultsCollapsed={searchState.resultsCollapsed}
-        activeChipId={searchState.activeChipId}
-        results={searchState.results}
-        onToggleChip={(chipId) => searchState.toggleCategoryChip(chipId)}
-        onClearSearch={() => searchState.clear()}
-        onSelectResult={(result) => {
-          if (uiState.drawerOpen) {
+<div {id} class="map-view-host">
+  <TectStage ariaLabel="町林市インタラクティブ地図ステージ">
+    {#snippet stage()}
+      <MapCanvas
+        bind:this={mapCanvasRef}
+        layers={mapState.layers}
+        background={mapState.background}
+        basemaps={mapState.basemaps}
+        activeBasemapId={mapState.activeBasemapId}
+        onBasemapChange={(nextId) => mapState.setActiveBasemapId(nextId)}
+        showBasemapSwitcher={false}
+        showNavigationControls={false}
+        coordinateTransform={mapState.coordinateTransform}
+        bind:center={mapState.center}
+        bind:zoom={mapState.zoom}
+        bind:bearingDeg={mapState.bearingDeg}
+        bind:orientationMode={mapState.orientationMode}
+        bind:followPosition={mapState.followPosition}
+        maxBounds={mapState.maxBounds}
+        selectedFeature={searchState.selectedHit?.feature ?? null}
+        highlightedFeatures={searchState.highlighted}
+        allowHiddenPoiSelect={true}
+        routePlan={routeState.plan}
+        position={routeState.currentPosition}
+        onSelectFeature={(hit) => {
+          searchState.selectMapHit(hit);
+          if (searchState.selectedHit && uiState.drawerOpen) {
             uiState.closeDrawer();
           }
-          searchState.focusResult(result);
         }}
+        ariaLabel="町林市インタラクティブ地図"
       />
+    {/snippet}
 
-      {#if mapState.errorMessage}
-        <div class="overlay-banner is-error">
-          <span>{mapState.errorMessage}</span>
-          <Button
-            variant="outlined"
-            size="sm"
-            icon="refresh"
-            disabled={mapState.loading}
-            onClick={reloadLatestMap}
-          >
-            再試行
-          </Button>
-        </div>
-      {/if}
+    {#snippet hudTopStart()}
+      <div class="aq-stack aq-gap-2 hud-search-column">
+        <MapSearchPanel
+          bind:query={searchState.query}
+          bind:resultsCollapsed={searchState.resultsCollapsed}
+          activeChipId={searchState.activeChipId}
+          results={searchState.results}
+          onToggleChip={(chipId) => searchState.toggleCategoryChip(chipId)}
+          onClearSearch={() => searchState.clear()}
+          onSelectResult={(result) => {
+            if (uiState.drawerOpen) {
+              uiState.closeDrawer();
+            }
+            searchState.focusResult(result);
+          }}
+        />
 
-      {#if mapState.noticeMessage}
-        <div class="overlay-banner">
-          <span>{mapState.noticeMessage}</span>
-          <Button
-            icon="close"
-            size="sm"
-            ariaLabel="通知を閉じる"
-            onClick={() => (mapState.noticeMessage = "")}
-          />
-        </div>
-      {/if}
-
-      {#if uiState.drawerOpen && uiState.activeTab !== "explore"}
-        <aside class="floating-drawer" aria-label={activeDrawerTitle}>
-          <header class="drawer-header">
-            <h2 class="drawer-title">{activeDrawerTitle}</h2>
-            <Button
-              icon="close"
-              size="sm"
-              ariaLabel="パネルを閉じる"
-              onClick={() => uiState.closeDrawer()}
-            />
-          </header>
-
-          <div class="drawer-body">
-            {#if uiState.activeTab === "route"}
-              <div class="aq-stack aq-gap-3">
-                <SegmentedButton
-                  value={routeState.travelMode}
-                  options={TRAVEL_MODE_ITEMS}
-                  ariaLabel="移動手段"
+        {#if mapState.errorMessage}
+          <div class="hud-callout-surface">
+            <Callout tone="error">
+              <div class="aq-cluster error-callout-row">
+                <span>{mapState.errorMessage}</span>
+                <Button
+                  variant="outlined"
                   size="sm"
-                  onChange={handleTravelModeChange}
-                />
-
-                <Select
-                  bind:value={routeState.startId}
-                  options={routeEndpointOptions}
-                  searchable={routeEndpointOptions.length > 8}
-                  searchPlaceholder="スポット名で絞り込み..."
-                  placeholder="出発地を選択"
-                  label="出発地"
-                  full
-                />
-
-                <Select
-                  bind:value={routeState.goalId}
-                  options={routeEndpointOptions}
-                  searchable={routeEndpointOptions.length > 8}
-                  searchPlaceholder="スポット名で絞り込み..."
-                  placeholder="目的地を選択"
-                  label="目的地"
-                  full
-                />
-
-                <div class="aq-cluster">
-                  <Button
-                    variant="filled"
-                    size="sm"
-                    icon="directions"
-                    disabled={!canSearchRoute}
-                    onClick={() =>
-                      routeState.search(routeState.startId, routeState.goalId)}
-                  >
-                    経路を検索
-                  </Button>
-                  {#if activeRoutePlan}
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      icon="clear"
-                      onClick={() => routeState.clear()}
-                    >
-                      クリア
-                    </Button>
-                  {/if}
-                </div>
-
-                {#if activeRoutePlan}
-                  <div class="aq-cluster">
-                    <Badge
-                      value={formatDistanceM(activeRoutePlan.totalDistanceM)}
-                      tone="primary"
-                    />
-                    {#if activeRoutePlan.estimatedDurationSec !== undefined}
-                      <Badge
-                        value={formatDurationSec(
-                          activeRoutePlan.estimatedDurationSec,
-                        )}
-                        tone="secondary"
-                      />
-                    {/if}
-                    {#if activeRouteProgress?.isOffRoute}
-                      <Badge
-                        value={`ルート逸脱 (${formatDistanceM(activeRouteProgress.deviationM)})`}
-                        tone="error"
-                      />
-                    {:else if activeRouteProgress?.isArrived}
-                      <Badge value="目的地付近" tone="success" />
-                    {:else if activeRouteProgress}
-                      <Badge
-                        value={`残り ${formatDistanceM(activeRouteProgress.remainingDistanceM)}`}
-                        tone="neutral"
-                      />
-                    {/if}
-                  </div>
-
-                  {#if activeRoutePlan.legs && activeRoutePlan.legs.length > 1}
-                    <div class="aq-cluster">
-                      {#each activeRoutePlan.legs as leg, idx (idx)}
-                        <Chip
-                          icon={resolveTravelModeIcon(leg.mode)}
-                          label={leg.mode === "transit"
-                            ? (leg.lineName ?? "路線")
-                            : formatDistanceM(leg.distanceM)}
-                        />
-                      {/each}
-                    </div>
-                  {/if}
-
-                  {#if activeRoutePlan.steps.length > 0}
-                    <ul class="step-list">
-                      {#each activeRoutePlan.steps as step (step.index)}
-                        <li>
-                          <button
-                            type="button"
-                            class={activeRouteProgress?.nextStepIndex ===
-                            step.index
-                              ? "step-btn is-next"
-                              : "step-btn"}
-                            onclick={() => routeState.focusStep(step)}
-                          >
-                            <Icon
-                              name={MANEUVER_ICONS[step.maneuver]}
-                              size="1.1rem"
-                            />
-                            <span class="step-body">
-                              {#if step.transitLineName}
-                                <Badge
-                                  value={step.transitLineName}
-                                  tone="tertiary"
-                                />
-                              {/if}
-                              <span>{step.instruction}</span>
-                            </span>
-                          </button>
-                        </li>
-                      {/each}
-                    </ul>
-                  {/if}
-                {/if}
-
-                <p class="aq-muted helper-note">
-                  地図上の建物・施設・駅・バス停を選んで出発地・目的地に設定できます。
-                </p>
+                  icon="refresh"
+                  disabled={mapState.loading}
+                  onClick={reloadLatestMap}
+                >
+                  再試行
+                </Button>
               </div>
-            {:else if uiState.activeTab === "layers"}
-              <div class="aq-stack aq-gap-3">
-                {#if mapState.basemaps.length > 0}
-                  <div class="aq-stack aq-gap-1">
-                    <span class="aq-muted section-caption">背景地図</span>
-                    <div class="aq-cluster" role="group" aria-label="背景地図">
-                      {#each mapState.basemaps as entry (entry.id)}
-                        <Chip
-                          label={entry.label}
-                          selected={mapState.activeBasemapId === entry.id}
-                          onClick={() => mapState.setActiveBasemapId(entry.id)}
+            </Callout>
+          </div>
+        {/if}
+
+        {#if uiState.drawerOpen && uiState.activeTab !== "explore"}
+          <div class="hud-drawer-surface">
+            <Card
+              as="section"
+              variant="elevated"
+              headingLevel={2}
+              title={activeDrawerTitle}
+              icon={activeDrawerIcon}
+            >
+              {#snippet headerActions()}
+                <Button
+                  icon="close"
+                  size="sm"
+                  ariaLabel="パネルを閉じる"
+                  onClick={() => uiState.closeDrawer()}
+                />
+              {/snippet}
+
+              <div class="drawer-scroll-body">
+                {#if uiState.activeTab === "route"}
+                  <div class="aq-stack aq-gap-3">
+                    <SegmentedButton
+                      value={routeState.travelMode}
+                      options={TRAVEL_MODE_ITEMS}
+                      ariaLabel="移動手段"
+                      size="sm"
+                      onChange={handleTravelModeChange}
+                    />
+
+                    <Select
+                      bind:value={routeState.startId}
+                      options={routeEndpointOptions}
+                      searchable={routeEndpointOptions.length > 8}
+                      searchPlaceholder="スポット名で絞り込み..."
+                      placeholder="出発地を選択"
+                      label="出発地"
+                      full
+                    />
+
+                    <Select
+                      bind:value={routeState.goalId}
+                      options={routeEndpointOptions}
+                      searchable={routeEndpointOptions.length > 8}
+                      searchPlaceholder="スポット名で絞り込み..."
+                      placeholder="目的地を選択"
+                      label="目的地"
+                      full
+                    />
+
+                    <div class="aq-cluster">
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon="directions"
+                        disabled={!canSearchRoute}
+                        onClick={() =>
+                          routeState.search(
+                            routeState.startId,
+                            routeState.goalId,
+                          )}
+                      >
+                        経路を検索
+                      </Button>
+                      {#if activeRoutePlan}
+                        <Button
+                          variant="outlined"
+                          size="sm"
+                          icon="clear"
+                          onClick={() => routeState.clear()}
+                        >
+                          クリア
+                        </Button>
+                      {/if}
+                    </div>
+
+                    {#if activeRoutePlan}
+                      <div class="aq-cluster">
+                        <Badge
+                          value={formatDistanceM(
+                            activeRoutePlan.totalDistanceM,
+                          )}
+                          tone="primary"
                         />
+                        {#if activeRoutePlan.estimatedDurationSec !== undefined}
+                          <Badge
+                            value={formatDurationSec(
+                              activeRoutePlan.estimatedDurationSec,
+                            )}
+                            tone="secondary"
+                          />
+                        {/if}
+                        {#if activeRouteProgress?.isOffRoute}
+                          <Badge
+                            value={`ルート逸脱 (${formatDistanceM(activeRouteProgress.deviationM)})`}
+                            tone="error"
+                          />
+                        {:else if activeRouteProgress?.isArrived}
+                          <Badge value="目的地付近" tone="success" />
+                        {:else if activeRouteProgress}
+                          <Badge
+                            value={`残り ${formatDistanceM(activeRouteProgress.remainingDistanceM)}`}
+                            tone="neutral"
+                          />
+                        {/if}
+                      </div>
+
+                      {#if activeRoutePlan.legs && activeRoutePlan.legs.length > 1}
+                        <div class="aq-cluster">
+                          {#each activeRoutePlan.legs as leg, idx (idx)}
+                            <Chip
+                              icon={resolveTravelModeIcon(leg.mode)}
+                              label={leg.mode === "transit"
+                                ? (leg.lineName ?? "路線")
+                                : formatDistanceM(leg.distanceM)}
+                            />
+                          {/each}
+                        </div>
+                      {/if}
+
+                      {#if activeRoutePlan.steps.length > 0}
+                        <ul class="step-list">
+                          {#each activeRoutePlan.steps as step (step.index)}
+                            <li>
+                              <button
+                                type="button"
+                                class={activeRouteProgress?.nextStepIndex ===
+                                step.index
+                                  ? "step-btn is-next"
+                                  : "step-btn"}
+                                onclick={() => routeState.focusStep(step)}
+                              >
+                                <Icon
+                                  name={MANEUVER_ICONS[step.maneuver]}
+                                  size="1.1rem"
+                                />
+                                <span class="step-body">
+                                  {#if step.transitLineName}
+                                    <Badge
+                                      value={step.transitLineName}
+                                      tone="tertiary"
+                                    />
+                                  {/if}
+                                  <span>{step.instruction}</span>
+                                </span>
+                              </button>
+                            </li>
+                          {/each}
+                        </ul>
+                      {/if}
+                    {/if}
+
+                    <p class="aq-muted helper-note">
+                      地図上の建物・施設・駅・バス停を選んで出発地・目的地に設定できます。
+                    </p>
+                  </div>
+                {:else if uiState.activeTab === "layers"}
+                  <div class="aq-stack aq-gap-3">
+                    {#if mapState.basemaps.length > 0}
+                      <div class="aq-stack aq-gap-1">
+                        <span class="aq-muted section-caption">背景地図</span>
+                        <div
+                          class="aq-cluster"
+                          role="group"
+                          aria-label="背景地図"
+                        >
+                          {#each mapState.basemaps as entry (entry.id)}
+                            <Chip
+                              label={entry.label}
+                              selected={mapState.activeBasemapId === entry.id}
+                              onClick={() =>
+                                mapState.setActiveBasemapId(entry.id)}
+                            />
+                          {/each}
+                        </div>
+                      </div>
+                    {/if}
+
+                    {#if mapState.layers.length > 5}
+                      <TextInput
+                        type="search"
+                        bind:value={layerFilterQuery}
+                        ariaLabel="レイヤー名で絞り込み"
+                        placeholder="レイヤー名で絞り込み..."
+                      />
+                    {/if}
+
+                    <div class="layer-list">
+                      {#each filteredLayers as layer (layer.entry.id)}
+                        <div class="layer-row">
+                          <Checkbox
+                            checked={layer.visible}
+                            label={layer.entry.name}
+                            onChange={(checked) =>
+                              mapState.setLayerVisible(layer.entry.id, checked)}
+                          />
+                          <Badge
+                            value={layer.collection.features.length}
+                            tone="neutral"
+                          />
+                        </div>
                       {/each}
                     </div>
                   </div>
+                {:else if uiState.activeTab === "desktop" && IS_TAURI}
+                  <DesktopSettingsCard section="all" />
                 {/if}
+              </div>
+            </Card>
+          </div>
+        {/if}
+      </div>
+    {/snippet}
 
-                {#if mapState.layers.length > 5}
-                  <TextInput
-                    type="search"
-                    bind:value={layerFilterQuery}
-                    ariaLabel="レイヤー名で絞り込み"
-                    placeholder="レイヤー名で絞り込み..."
-                  />
+    {#snippet hudTopEnd()}
+      <div class="aq-stack aq-gap-2 hud-actions-column">
+        <div class="hud-toolbar-surface map-actions-toolbar">
+          <Toolbar ariaLabel="地図表示操作">
+            <Tooltip text="最新の地図に更新（視点を保持）">
+              <Button
+                variant="tonal"
+                size="sm"
+                icon="refresh"
+                loading={mapState.loading}
+                disabled={mapState.loading}
+                ariaLabel="最新の地図に更新"
+                title=""
+                onClick={reloadLatestMap}
+              >
+                <span class="desktop-action-label">地図更新</span>
+              </Button>
+            </Tooltip>
+
+            <Tooltip text="全体を表示">
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="fit_screen"
+                ariaLabel="全体を表示"
+                title=""
+                onClick={() => mapState.fitAllVisibleLayers()}
+              >
+                <span class="desktop-action-label">全体表示</span>
+              </Button>
+            </Tooltip>
+          </Toolbar>
+        </div>
+
+        {#if activeRoutePlan}
+          <div class="route-hud-holder">
+            <MapNavHudBanner
+              routePlan={activeRoutePlan}
+              progress={routeState.progress}
+              travelMode={routeState.travelMode}
+              orientationMode={mapState.orientationMode}
+              rerouteNotice={routeState.rerouteNotice}
+              onToggleOrientation={() =>
+                mapState.toggleOrientationMode(routeState.currentPosition)}
+              onStopRoute={() => routeState.clear()}
+            />
+          </div>
+        {/if}
+      </div>
+    {/snippet}
+
+    {#snippet hudBottomStart()}
+      {#if selectedHit}
+        <div class="hud-detail-surface">
+          <Card
+            variant="elevated"
+            title={selectedFeatureTitle}
+            icon={selectedFeatureSpec.icon}
+          >
+            {#snippet headerActions()}
+              <Button
+                icon="close"
+                size="sm"
+                ariaLabel="詳細を閉じる"
+                onClick={() => (searchState.selectedHit = null)}
+              />
+            {/snippet}
+
+            <div class="aq-stack aq-gap-3 detail-scroll-body">
+              <div class="aq-cluster">
+                <Badge value={selectedFeatureSpec.label} tone="secondary" />
+                {#if Array.isArray(selectedHit.feature.properties.tags)}
+                  {#each selectedHit.feature.properties.tags as tag (tag)}
+                    <Chip label={String(tag)} />
+                  {/each}
                 {/if}
+              </div>
 
-                <div class="layer-list">
-                  {#each filteredLayers as layer (layer.entry.id)}
-                    <div class="layer-row">
-                      <Checkbox
-                        checked={layer.visible}
-                        label={layer.entry.name}
-                        onChange={(checked) =>
-                          mapState.setLayerVisible(layer.entry.id, checked)}
-                      />
-                      <Badge
-                        value={layer.collection.features.length}
-                        tone="neutral"
-                      />
+              {#if typeof selectedHit.feature.properties.description === "string" && selectedHit.feature.properties.description.trim()}
+                <p class="feature-desc">
+                  {selectedHit.feature.properties.description}
+                </p>
+              {/if}
+
+              {#if selectedFeatureEntries.length > 0}
+                <dl class="feature-props">
+                  {#each selectedFeatureEntries as row (row.key)}
+                    <div class="feature-prop-row">
+                      <dt class="aq-muted">{row.label}</dt>
+                      <dd>{row.value}</dd>
                     </div>
                   {/each}
-                </div>
+                </dl>
+              {/if}
+
+              <div class="aq-cluster">
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="trip_origin"
+                  onClick={() => {
+                    if (routeState.assignFromHit(selectedHit, "start")) {
+                      searchState.selectedHit = null;
+                      searchState.resultsCollapsed = true;
+                      uiState.activeTab = "route";
+                      uiState.drawerOpen = true;
+                    }
+                  }}
+                >
+                  出発地に指定
+                </Button>
+                <Button
+                  variant="filled"
+                  size="sm"
+                  icon="flag"
+                  onClick={() => {
+                    if (routeState.assignFromHit(selectedHit, "goal")) {
+                      searchState.selectedHit = null;
+                      searchState.resultsCollapsed = true;
+                      uiState.activeTab = "route";
+                      uiState.drawerOpen = true;
+                    }
+                  }}
+                >
+                  目的地に指定
+                </Button>
               </div>
-            {:else if uiState.activeTab === "desktop" && IS_TAURI}
-              <DesktopSettingsCard section="all" />
-            {/if}
-          </div>
-        </aside>
-      {/if}
-    </div>
-
-    <div class="action-column">
-      <div class="map-actions">
-        <Button
-          variant="elevated"
-          size="sm"
-          icon="refresh"
-          disabled={mapState.loading}
-          ariaLabel="最新の地図に更新"
-          title="最新の地図に更新（現在の視点を保持）"
-          onClick={reloadLatestMap}
-        >
-          <span class="action-label">最新の地図に更新</span>
-        </Button>
-        <Button
-          variant="elevated"
-          size="sm"
-          icon="fit_screen"
-          ariaLabel="全体を表示"
-          title="全体を表示"
-          onClick={() => mapState.fitAllVisibleLayers()}
-        >
-          <span class="action-label">全体を表示</span>
-        </Button>
-      </div>
-
-      {#if activeRoutePlan}
-        <MapNavHudBanner
-          routePlan={activeRoutePlan}
-          progress={routeState.progress}
-          travelMode={routeState.travelMode}
-          orientationMode={mapState.orientationMode}
-          rerouteNotice={routeState.rerouteNotice}
-          onToggleOrientation={() =>
-            mapState.toggleOrientationMode(routeState.currentPosition)}
-          onStopRoute={() => routeState.clear()}
-        />
-      {/if}
-    </div>
-  </div>
-
-  {#if mapState.basemaps.length > 1 && !selectedHit}
-    <div class="basemap-hud">
-      <Toolbar ariaLabel="背景地図切替">
-        {#each mapState.basemaps as entry (entry.id)}
-          <Button
-            variant={entry.id === mapState.activeBasemapId ? "filled" : "text"}
-            size="sm"
-            pressed={entry.id === mapState.activeBasemapId}
-            title={entry.attribution ?? entry.label}
-            onClick={() => mapState.setActiveBasemapId(entry.id)}
-          >
-            {entry.label}
-          </Button>
-        {/each}
-      </Toolbar>
-    </div>
-  {/if}
-
-  <nav class="canvas-nav-controls" aria-label="地図操作コントロール">
-    <Button
-      variant={mapState.orientationMode === "heading-up"
-        ? "filled"
-        : "elevated"}
-      size="sm"
-      icon="explore"
-      pressed={mapState.orientationMode === "heading-up"}
-      ariaLabel={mapState.orientationMode === "heading-up"
-        ? "北向き固定へ切替"
-        : "進行方向追従へ切替"}
-      title={mapState.orientationMode === "heading-up"
-        ? "進行方向上向き"
-        : "北上向き"}
-      onClick={() => mapState.toggleOrientationMode(routeState.currentPosition)}
-    />
-
-    {#if hasCurrentPosition}
-      <Button
-        variant={mapState.followPosition ? "filled" : "elevated"}
-        size="sm"
-        icon="my_location"
-        pressed={mapState.followPosition}
-        ariaLabel="現在地へ戻って追従"
-        title="現在地へ追従"
-        onClick={recenterOnCurrentPosition}
-      />
-    {/if}
-  </nav>
-
-  {#if selectedHit}
-    <div class="detail-overlay">
-      <Card
-        variant="elevated"
-        title={selectedFeatureTitle}
-        icon={selectedFeatureSpec.icon}
-      >
-        {#snippet headerActions()}
-          <Button
-            icon="close"
-            size="sm"
-            ariaLabel="閉じる"
-            onClick={() => (searchState.selectedHit = null)}
-          />
-        {/snippet}
-
-        <div class="aq-stack aq-gap-3">
-          <div class="aq-cluster">
-            <Badge value={selectedFeatureSpec.label} tone="secondary" />
-            {#if Array.isArray(selectedHit.feature.properties.tags)}
-              {#each selectedHit.feature.properties.tags as tag (tag)}
-                <Chip label={String(tag)} />
-              {/each}
-            {/if}
-          </div>
-
-          {#if typeof selectedHit.feature.properties.description === "string" && selectedHit.feature.properties.description.trim()}
-            <p class="feature-desc">
-              {selectedHit.feature.properties.description}
-            </p>
-          {/if}
-
-          {#if selectedFeatureEntries.length > 0}
-            <dl class="feature-props">
-              {#each selectedFeatureEntries as row (row.key)}
-                <div class="feature-prop-row">
-                  <dt class="aq-muted">{row.label}</dt>
-                  <dd>{row.value}</dd>
-                </div>
-              {/each}
-            </dl>
-          {/if}
-
-          <div class="aq-cluster">
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="trip_origin"
-              onClick={() => {
-                if (routeState.assignFromHit(selectedHit, "start")) {
-                  searchState.selectedHit = null;
-                  searchState.resultsCollapsed = true;
-                  uiState.activeTab = "route";
-                  uiState.drawerOpen = true;
-                }
-              }}
-            >
-              出発地に指定
-            </Button>
-            <Button
-              variant="filled"
-              size="sm"
-              icon="flag"
-              onClick={() => {
-                if (routeState.assignFromHit(selectedHit, "goal")) {
-                  searchState.selectedHit = null;
-                  searchState.resultsCollapsed = true;
-                  uiState.activeTab = "route";
-                  uiState.drawerOpen = true;
-                }
-              }}
-            >
-              目的地に指定
-            </Button>
-          </div>
+            </div>
+          </Card>
         </div>
-      </Card>
-    </div>
-  {/if}
+      {:else if mapState.basemaps.length > 1}
+        <div class="hud-toolbar-surface basemap-switcher-offset">
+          <Toolbar ariaLabel="背景地図切替">
+            {#each mapState.basemaps as entry (entry.id)}
+              <Button
+                variant={entry.id === mapState.activeBasemapId
+                  ? "filled"
+                  : "text"}
+                size="sm"
+                pressed={entry.id === mapState.activeBasemapId}
+                title={entry.attribution ?? entry.label}
+                onClick={() => mapState.setActiveBasemapId(entry.id)}
+              >
+                {entry.label}
+              </Button>
+            {/each}
+          </Toolbar>
+        </div>
+      {/if}
+    {/snippet}
 
-  {#if mapState.loading}
-    <div class="status-chip">
-      <Progress variant="ring" size="1.15rem" ariaLabel="地図読み込み中" />
-      <span>地図を読込中…</span>
-    </div>
-  {/if}
-</section>
+    {#snippet hudBottomCenter()}
+      {#if mapState.loading}
+        <div class="status-chip" role="status" aria-live="polite">
+          <Progress variant="ring" size="1.1rem" ariaLabel="地図読み込み中" />
+          <span>地図を読込中…</span>
+        </div>
+      {/if}
+    {/snippet}
+
+    {#snippet hudBottomEnd()}
+      <div class="hud-toolbar-surface">
+        <Toolbar ariaLabel="地図向き・現在地操作" orientation="vertical">
+          <Button
+            variant={mapState.orientationMode === "heading-up"
+              ? "filled"
+              : "tonal"}
+            size="sm"
+            icon="explore"
+            pressed={mapState.orientationMode === "heading-up"}
+            ariaLabel={mapState.orientationMode === "heading-up"
+              ? "北向き固定へ切替"
+              : "進行方向追従へ切替"}
+            title={mapState.orientationMode === "heading-up"
+              ? "進行方向上向き"
+              : "北上向き"}
+            onClick={() =>
+              mapState.toggleOrientationMode(routeState.currentPosition)}
+          />
+
+          {#if hasCurrentPosition}
+            <Button
+              variant={mapState.followPosition ? "filled" : "tonal"}
+              size="sm"
+              icon="my_location"
+              pressed={mapState.followPosition}
+              ariaLabel="現在地へ戻って追従"
+              title="現在地へ追従"
+              onClick={recenterOnCurrentPosition}
+            />
+          {/if}
+        </Toolbar>
+      </div>
+    {/snippet}
+  </TectStage>
+</div>
 
 <style>
-  .action-column {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.5rem;
-    min-inline-size: 0;
+  .basemap-switcher-offset {
+    margin-block-end: 1.5rem;
   }
 
-  .basemap-hud {
-    position: absolute;
-    inset-block-end: 0.85rem;
-    inset-inline-start: 0.75rem;
-    z-index: 15;
-    padding: 0.25rem 0.4rem;
-    background-color: color-mix(
-      in srgb,
-      var(--surface-container) 92%,
-      transparent
-    );
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-md);
-    box-shadow: var(--aq-shadow-1);
-    backdrop-filter: blur(8px);
-  }
-
-  .canvas-nav-controls {
-    position: absolute;
-    inset-block-end: 0.9rem;
-    inset-inline-end: 0.75rem;
-    z-index: 15;
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
-  .detail-overlay {
-    position: absolute;
-    inset-block-end: 0.75rem;
-    inset-inline-start: 0.75rem;
-    z-index: 22;
-    max-inline-size: min(360px, calc(100% - 4.75rem));
-    max-block-size: 46%;
+  .detail-scroll-body {
+    max-block-size: min(17rem, 36dvh);
     overflow-y: auto;
   }
 
-  .drawer-body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.65rem;
-    min-block-size: 0;
-    padding: 0.75rem;
+  .drawer-scroll-body {
+    max-block-size: min(26rem, calc(100dvh - 16rem));
+    padding-inline-end: 2px;
     overflow-x: hidden;
     overflow-y: auto;
   }
 
-  .drawer-header {
-    display: flex;
-    flex-shrink: 0;
+  .error-callout-row {
     justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.55rem 0.55rem 0.55rem 0.9rem;
-    border-block-end: 1px solid var(--outline-variant);
-  }
-
-  .drawer-title {
-    margin: 0;
-    font-size: 0.95rem;
-    font-weight: 600;
   }
 
   .feature-desc {
@@ -850,30 +860,43 @@
     margin: 0;
   }
 
-  .floating-drawer {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    min-block-size: 0;
-    max-block-size: calc(100dvh - 13.5rem);
-    overflow: hidden;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 1rem;
-    box-shadow: var(--aq-shadow-2);
-    pointer-events: auto;
-  }
-
   .helper-note {
     margin: 0;
     font-size: 0.78rem;
+  }
+
+  .hud-actions-column {
+    align-items: flex-end;
+  }
+
+  .hud-callout-surface {
+    box-shadow: var(--aq-shadow-2);
+  }
+
+  .hud-detail-surface {
+    inline-size: min(22.5rem, calc(100dvw - 5.5rem));
+  }
+
+  .hud-detail-surface :global(.aq-card),
+  .hud-drawer-surface :global(.aq-card) {
+    background-color: var(--surface-container);
+    box-shadow: var(--aq-shadow-2);
+  }
+
+  .hud-search-column {
+    inline-size: min(23rem, 100%);
+    max-inline-size: 100%;
+  }
+
+  .hud-toolbar-surface :global(.aq-toolbar) {
+    box-shadow: var(--aq-shadow-1);
   }
 
   .layer-list {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    max-block-size: 16rem;
+    max-block-size: 15rem;
     overflow-y: auto;
   }
 
@@ -884,72 +907,18 @@
     gap: var(--aq-space-2);
   }
 
-  .map-actions {
+  .map-view-host {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    pointer-events: auto;
-  }
-
-  .map-overlay-top {
-    position: absolute;
-    inset-block-start: 0.75rem;
-    inset-inline-start: 0.75rem;
-    inset-inline-end: 0.75rem;
-    z-index: 20;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-    pointer-events: none;
-  }
-
-  .map-stage {
-    position: relative;
+    flex: 1 1 auto;
     inline-size: 100%;
+    min-inline-size: 0;
     block-size: 100%;
     min-block-size: 0;
     overflow: hidden;
-    background-color: var(--surface-container-low);
   }
 
-  .map-stage > :global(.ank-map-canvas-host) {
-    position: absolute;
-    inset: 0;
+  .route-hud-holder {
     inline-size: 100%;
-    block-size: 100%;
-  }
-
-  .overlay-banner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.82rem;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-md);
-    box-shadow: var(--aq-shadow-2);
-    pointer-events: auto;
-  }
-
-  .overlay-banner.is-error {
-    color: var(--on-error-container);
-    background-color: var(--error-container);
-    border-color: var(--error);
-  }
-
-  .search-column {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    gap: 0.5rem;
-    inline-size: min(370px, 100%);
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    min-block-size: 0;
-    max-block-size: 100%;
   }
 
   .section-caption {
@@ -957,20 +926,15 @@
   }
 
   .status-chip {
-    position: absolute;
-    inset-block-end: 0.75rem;
-    inset-inline-start: 50%;
-    z-index: 25;
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.75rem;
+    gap: var(--aq-space-2);
+    padding: 0.35rem 0.85rem;
     font-size: 0.82rem;
-    background-color: var(--surface-container-high);
+    background-color: var(--surface-container);
     border: 1px solid var(--outline-variant);
     border-radius: var(--aq-radius-full);
     box-shadow: var(--aq-shadow-2);
-    transform: translateX(-50%);
   }
 
   .step-body {
@@ -988,7 +952,6 @@
     gap: var(--aq-space-2);
     inline-size: 100%;
     padding: 0.45rem 0.6rem;
-    font: inherit;
     text-align: start;
     color: var(--on-surface);
     background: transparent;
@@ -997,8 +960,10 @@
     cursor: pointer;
   }
 
-  .step-btn:hover {
-    background-color: var(--surface-container-highest);
+  @media (hover: hover) {
+    .step-btn:hover {
+      background-color: var(--aq-hover-overlay);
+    }
   }
 
   .step-btn.is-next {
@@ -1007,7 +972,7 @@
   }
 
   .step-list {
-    max-block-size: 13rem;
+    max-block-size: 12rem;
     margin: 0;
     padding: 0;
     overflow-y: auto;
@@ -1017,60 +982,77 @@
   }
 
   @media (max-width: 759.98px) {
-    .action-column {
-      flex-shrink: 0;
-      align-items: stretch;
-    }
-
-    .action-column > :global(.nav-hud) {
-      order: -1;
-    }
-
-    .action-label {
+    .desktop-action-label {
       display: none;
     }
 
-    .canvas-nav-controls {
-      inset-block-end: 0.65rem;
-      inset-inline-end: 0.55rem;
+    .drawer-scroll-body {
+      max-block-size: min(21rem, 42dvh);
     }
 
-    .detail-overlay {
-      inset-block-end: 0.55rem;
-      inset-inline-start: 0.55rem;
-      max-inline-size: calc(100% - 4.25rem);
+    .hud-actions-column {
+      align-items: stretch;
+      inline-size: 100%;
     }
 
-    .floating-drawer {
-      max-block-size: 46dvh;
+    .hud-detail-surface {
+      inline-size: calc(100dvw - 5rem);
     }
 
-    .map-actions {
-      align-self: flex-end;
+    .hud-search-column {
+      inline-size: 100%;
     }
 
-    .map-actions :global(.aq-btn) {
+    .hud-toolbar-surface :global(.aq-toolbar .aq-btn) {
       inline-size: var(--aq-control-min-h-sm);
       padding-inline: 0;
     }
 
-    .map-actions :global(.aq-btn-label) {
+    .hud-toolbar-surface :global(.aq-toolbar .aq-btn-label) {
       display: none;
     }
 
-    .map-overlay-top {
-      inset-block-start: 0.55rem;
-      inset-block-end: 0.55rem;
-      inset-inline-start: 0.55rem;
-      inset-inline-end: 0.55rem;
-      flex-direction: column;
-      justify-content: flex-start;
-      align-items: stretch;
-      gap: 0.45rem;
+    .map-actions-toolbar {
+      align-self: flex-end;
     }
 
-    .search-column {
-      inline-size: 100%;
+    .map-view-host :global(.aq-stage-hud) {
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--aq-space-2);
+      padding: var(--aq-space-2);
+    }
+
+    .map-view-host :global(.aq-hud-slot.is-top-start) {
+      grid-row: 1;
+      grid-column: 1 / -1;
+      justify-self: stretch;
+    }
+
+    .map-view-host :global(.aq-hud-slot.is-top-end) {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      align-self: start;
+      justify-self: stretch;
+    }
+
+    .map-view-host :global(.aq-hud-slot.is-bottom-start) {
+      grid-row: 4;
+      grid-column: 1;
+    }
+
+    .map-view-host :global(.aq-hud-slot.is-bottom-center) {
+      grid-row: 4;
+      grid-column: 1 / -1;
+    }
+
+    .map-view-host :global(.aq-hud-slot.is-bottom-end) {
+      grid-row: 4;
+      grid-column: 2;
+    }
+
+    .route-hud-holder {
+      order: -1;
     }
   }
 </style>

@@ -7,12 +7,17 @@ import {
   ThemeController,
 } from "aquarim";
 import type { ResolvedColorMode, ThemeMode } from "aquarim";
+import { ToastState } from "aquarim/svelte";
 import { IS_TAURI } from "../core/platform.ts";
 import type {
+  NavigationItemId,
   SettingsCategoryId,
   WorkspaceTabId,
 } from "../core/settingsCategories.ts";
-import { sanitizeWorkspaceTab } from "../core/settingsCategories.ts";
+import {
+  resolveActiveNavigationId,
+  sanitizeWorkspaceTab,
+} from "../core/settingsCategories.ts";
 
 /** ナビゲーターの既定テーマカラー（Material 3 HCT シード） */
 const NAVIGATOR_THEME_COLOR = "#0078b2";
@@ -43,6 +48,16 @@ class UiState {
   settingsCategoryId = $state<SettingsCategoryId>("map");
   themeMode = $state<NavigatorThemeMode>(themeController.mode);
   themeResolved = $state<NavigatorThemeResolved>(themeController.resolved);
+  readonly toasts = new ToastState({ maxVisible: 4 });
+
+  /** `AppNav` で現在ハイライトすべき項目 ID */
+  readonly activeNavId = $derived<NavigationItemId>(
+    resolveActiveNavigationId({
+      settingsOpen: this.settingsOpen,
+      drawerOpen: this.drawerOpen,
+      activeTab: this.activeTab,
+    }),
+  );
 
   readonly themeIcon = $derived(getThemeModeIcon(this.themeMode));
   readonly themeLabel = $derived(getThemeModeLabel(this.themeMode));
@@ -96,6 +111,45 @@ class UiState {
     }
     this.activeTab = safeTab;
     this.drawerOpen = true;
+  }
+
+  /** `AppNav` の項目選択（タブ切替・同一タブ再押下での折りたたみ・設定ダイアログ起動）を処理する */
+  selectNavigationItem(itemId: string): boolean {
+    if (itemId === "settings") {
+      this.openSettingsDialog("map");
+      return false;
+    }
+    if (
+      itemId === "explore" ||
+      itemId === "route" ||
+      itemId === "layers" ||
+      itemId === "desktop"
+    ) {
+      this.selectWorkspaceTab(itemId);
+      return this.drawerOpen;
+    }
+    return false;
+  }
+
+  /** トースト通知を画面右下（Top Layer）へ送出する */
+  notify(
+    message: string,
+    tone:
+      | "primary"
+      | "secondary"
+      | "info"
+      | "success"
+      | "warning"
+      | "error" = "info",
+    title?: string,
+  ): void {
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    this.toasts.push({
+      ...(title ? { title } : {}),
+      message: trimmed,
+      tone,
+    });
   }
 
   /** 共通設定ダイアログを開く */
