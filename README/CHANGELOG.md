@@ -1,10 +1,21 @@
 # 更新履歴
 
-## [1.1.3] - 2027-01-02
+## [1.1.4] - 2027-01-02
+
+### 🐛 修正
+
+- 画面レイアウトを共通デザインに統一しスマホ表示で下部タブバーがはみ出る不具合を修正 ([`29e7a4b`](https://github.com/Ank-red/machirun-navigator/commit/29e7a4b))
+
+## [1.1.2] - 2027-01-02
 
 ### 🛠️ 変更・改善
 
 - Web 版の通信保護設定を強化 ([`d285b5d`](https://github.com/Ank-red/machirun-navigator/commit/d285b5d))
+
+## [1.1.1] - 2027-01-02
+
+### 🛠️ 変更・改善
+
 - 移動ログの保持上限を6万件へ拡大し送信間隔を5分ごとに最適化 ([`1c593e8`](https://github.com/Ank-red/machirun-navigator/commit/1c593e8))
 
 ### 🐛 修正
