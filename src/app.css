@@ -10,8 +10,34 @@
 
 html,
 body {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+}
+
+.aq-shell {
+  block-size: 100%;
+  max-block-size: 100dvh;
+}
+
+.aq-nav {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: clip;
+}
+
+.aq-nav-item {
+  min-inline-size: 0;
+}
+
+.aq-nav-pill {
+  max-inline-size: 100%;
 }
 
 code,

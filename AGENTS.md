@@ -14,7 +14,7 @@
 **Machirun Navigator** は、VRChat ワールド「町林市」向けの地図・路線・経路案内アプリです（Web PWA / Tauri v2 デスクトップ両対応、Public / `GPL-3.0-only`）。
 
 - `README.md`: 利用者向け概要・使い方（アプリ内蔵ガイド兼用）
-- 単一 DOM マウント＆レスポンシブ: `index.html` に `div#app` を置かず `document.body` 直下へマウントし、PC 上部バー／モバイル下部ボトムバーの切替は `AppNavBar.svelte` の単一 `<nav>` を CSS Grid 配置のみで切り替える（二重タブバー禁止）。
+- 単一 DOM マウント＆レスポンシブ: `index.html` に `div#app` を置かず `document.body` 直下へマウントし、アプリ全体の骨格と PC 左レール／モバイル下部ボトムバーの切替は `aquarim` 標準の `TectShell` + `AppNav` + `TectStage` の単一 DOM 構成で自動切替する（二重タブバー禁止）。
 - フォント・数値整列: `@fontsource-variable/noto-sans-jp` と `@fontsource/monaspace-neon`（`calt`・`tnum`・`tabular-nums`）を同梱し、外部フォント CDN を参照しない。
 
 ---

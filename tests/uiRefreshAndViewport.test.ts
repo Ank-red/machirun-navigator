@@ -31,6 +31,7 @@ import {
   buildNavigationItems,
   buildSettingsCategories,
   mapChangelogReleases,
+  resolveActiveNavigationId,
   sanitizeWorkspaceTab,
 } from "../src/core/settingsCategories.ts";
 
@@ -78,6 +79,34 @@ describe("単一 DOM ナビゲーション & 設定ダイアログ統合", () =>
 
     expect(sanitizeWorkspaceTab("desktop", false)).toBe("explore");
     expect(sanitizeWorkspaceTab("desktop", true)).toBe("desktop");
+
+    for (const item of buildNavigationItems(true)) {
+      expect(typeof item.id).toBe("string");
+      expect(typeof item.label).toBe("string");
+      expect(typeof item.icon).toBe("string");
+    }
+
+    expect(
+      resolveActiveNavigationId({
+        settingsOpen: false,
+        drawerOpen: false,
+        activeTab: "route",
+      }),
+    ).toBe("explore");
+    expect(
+      resolveActiveNavigationId({
+        settingsOpen: false,
+        drawerOpen: true,
+        activeTab: "route",
+      }),
+    ).toBe("route");
+    expect(
+      resolveActiveNavigationId({
+        settingsOpen: true,
+        drawerOpen: true,
+        activeTab: "layers",
+      }),
+    ).toBe("settings");
 
     expect(buildSettingsCategories(false).map((item) => item.id)).toEqual([
       "map",

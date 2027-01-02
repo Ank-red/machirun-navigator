@@ -12,7 +12,7 @@
     formatDistanceM,
     formatDurationSec,
   } from "@ankred/toolkit-machirun/routing";
-  import { Badge, Button, Icon } from "aquarim/svelte";
+  import { Badge, Button, Card, Icon } from "aquarim/svelte";
   import { TRAVEL_MODE_SPECS } from "../core/routingAdapter.ts";
 
   const MANEUVER_ICONS: Record<RouteGuidanceManeuver, string> = {
@@ -97,70 +97,76 @@
   const maneuverIcon = $derived(resolveManeuverIcon(progress, nextStep));
 </script>
 
-<div class="nav-hud" role="status" aria-live="polite">
-  <div class="hud-main">
-    <div
-      class={progress?.isOffRoute ? "hud-icon-box is-offroute" : "hud-icon-box"}
-    >
-      <Icon
-        name={progress?.isOffRoute ? "alt_route" : maneuverIcon}
-        size="1.3rem"
-      />
-    </div>
-
-    <div class="hud-text">
-      <div class="hud-instruction">{headlineText}</div>
-      <div class="hud-meta">
-        {#if !progress?.isArrived}
-          <span class="hud-distance mono">次まで {nextStepDistanceText}</span>
-        {/if}
-        <span class="mono">残り {remainingDistanceText}</span>
-        <span class="mono">{remainingDurationText}</span>
-        <Badge value={modeSpec.label} tone="secondary" />
-      </div>
-      {#if rerouteNotice}
-        <div class="notice-primary">{rerouteNotice}</div>
-      {:else if progress?.isOffRoute}
-        <div class="notice-error mono">
-          ルート逸脱 ({formatDistanceM(progress.deviationM)})
+<div class="nav-hud-wrap" role="status" aria-live="polite">
+  <Card variant="elevated">
+    <div class="nav-hud-inner">
+      <div class="hud-main">
+        <div
+          class={progress?.isOffRoute
+            ? "hud-icon-box is-offroute"
+            : "hud-icon-box"}
+        >
+          <Icon
+            name={progress?.isOffRoute ? "alt_route" : maneuverIcon}
+            size="1.25rem"
+          />
         </div>
-      {/if}
-    </div>
-  </div>
 
-  <div class="hud-actions">
-    <Button
-      variant={orientationMode === "heading-up" ? "filled" : "outlined"}
-      size="sm"
-      icon={orientationMode === "heading-up" ? "navigation" : "explore"}
-      pressed={orientationMode === "heading-up"}
-      ariaLabel={orientationMode === "heading-up"
-        ? "北を上にする"
-        : "進行方向を上にする"}
-      title={orientationMode === "heading-up"
-        ? "進行方向が上（クリックで北が上）"
-        : "北が上（クリックで進行方向が上）"}
-      onClick={() => onToggleOrientation?.()}
-    />
-    <Button
-      variant="tonal"
-      tone="error"
-      size="sm"
-      icon="close"
-      ariaLabel="案内を終了"
-      onClick={() => onStopRoute?.()}
-    >
-      <span class="stop-label">終了</span>
-    </Button>
-  </div>
+        <div class="hud-text">
+          <div class="hud-instruction">{headlineText}</div>
+          <div class="aq-cluster aq-gap-1 hud-meta">
+            {#if !progress?.isArrived}
+              <span class="hud-distance mono"
+                >次まで {nextStepDistanceText}</span
+              >
+            {/if}
+            <span class="mono">残り {remainingDistanceText}</span>
+            <span class="mono">{remainingDurationText}</span>
+            <Badge value={modeSpec.label} tone="secondary" />
+          </div>
+          {#if rerouteNotice}
+            <div class="notice-primary">{rerouteNotice}</div>
+          {:else if progress?.isOffRoute}
+            <div class="notice-error mono">
+              ルート逸脱 ({formatDistanceM(progress.deviationM)})
+            </div>
+          {/if}
+        </div>
+      </div>
+
+      <div class="aq-cluster aq-gap-1 hud-actions">
+        <Button
+          variant={orientationMode === "heading-up" ? "filled" : "outlined"}
+          size="sm"
+          icon={orientationMode === "heading-up" ? "navigation" : "explore"}
+          pressed={orientationMode === "heading-up"}
+          ariaLabel={orientationMode === "heading-up"
+            ? "北を上にする"
+            : "進行方向を上にする"}
+          title={orientationMode === "heading-up"
+            ? "進行方向が上（クリックで北が上）"
+            : "北が上（クリックで進行方向が上）"}
+          onClick={() => onToggleOrientation?.()}
+        />
+        <Button
+          variant="tonal"
+          tone="error"
+          size="sm"
+          icon="close"
+          ariaLabel="案内を終了"
+          onClick={() => onStopRoute?.()}
+        >
+          <span class="stop-label">終了</span>
+        </Button>
+      </div>
+    </div>
+  </Card>
 </div>
 
 <style>
   .hud-actions {
-    display: flex;
     flex-shrink: 0;
-    align-items: center;
-    gap: 0.35rem;
+    flex-wrap: nowrap;
   }
 
   .hud-distance {
@@ -176,7 +182,7 @@
     block-size: 2.35rem;
     color: var(--on-primary);
     background-color: var(--primary);
-    border-radius: 0.65rem;
+    border-radius: var(--aq-radius-md);
   }
 
   .hud-icon-box.is-offroute {
@@ -189,7 +195,7 @@
     overflow: hidden;
     font-size: 0.92rem;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.3;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow-wrap: anywhere;
@@ -198,17 +204,13 @@
 
   .hud-main {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     align-items: center;
-    gap: 0.55rem;
+    gap: var(--aq-space-2);
     min-inline-size: 0;
   }
 
   .hud-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem;
     font-size: 0.76rem;
   }
 
@@ -219,18 +221,21 @@
     min-inline-size: 0;
   }
 
-  .nav-hud {
+  .nav-hud-inner {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 0.6rem;
-    max-inline-size: min(560px, 100%);
-    padding: 0.55rem 0.7rem;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
+    gap: var(--aq-space-3);
+  }
+
+  .nav-hud-wrap {
+    max-inline-size: min(34rem, 100%);
+  }
+
+  .nav-hud-wrap :global(.aq-card) {
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container);
     box-shadow: var(--aq-shadow-2);
-    pointer-events: auto;
   }
 
   .notice-error {

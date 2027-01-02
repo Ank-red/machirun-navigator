@@ -307,3 +307,23 @@ export function sanitizeWorkspaceTab(
   }
   return tabId;
 }
+
+/**
+ * 現在のダイアログ開閉・ドロワー開閉・選択中タブから、`AppNav` でアクティブ表示すべき項目 ID を解決する
+ *
+ * @param state 現在のナビゲーション状態
+ * @returns アクティブ表示対象の `NavigationItemId`
+ */
+export function resolveActiveNavigationId(state: {
+  readonly settingsOpen: boolean;
+  readonly drawerOpen: boolean;
+  readonly activeTab: WorkspaceTabId;
+}): NavigationItemId {
+  if (state.settingsOpen) {
+    return "settings";
+  }
+  if (state.drawerOpen) {
+    return state.activeTab;
+  }
+  return "explore";
+}

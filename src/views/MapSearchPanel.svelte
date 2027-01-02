@@ -1,9 +1,9 @@
-<!-- Google マップ型のフローティング検索バー・カテゴリチップ・スリム検索結果ドロップダウン -->
+<!-- aquarim 標準部品（TextInput / Chip / Card / Button / Badge）で構成したフローティング検索パネル -->
 <script lang="ts">
   import type { MapSearchResult } from "@ankred/toolkit-machirun";
   import { resolveCategorySpec } from "@ankred/toolkit-machirun/layers";
   import { formatDistanceM } from "@ankred/toolkit-machirun/routing";
-  import { Badge, Button, Chip, Icon } from "aquarim/svelte";
+  import { Badge, Button, Card, Chip, Icon, TextInput } from "aquarim/svelte";
   import {
     buildSearchResultKey,
     SEARCH_CATEGORY_ORDER,
@@ -29,7 +29,6 @@
     onSelectResult?: (result: MapSearchResult) => void;
   } = $props();
 
-  const uid = $props.id();
   const hasFilter = $derived(query.trim().length > 0 || activeChipId !== null);
   const chipEntries = $derived(
     SEARCH_CATEGORY_ORDER.map((chipId) => ({
@@ -74,38 +73,27 @@
   }
 </script>
 
-<div class="floating-search-stack">
-  <div class="search-pill">
-    <span class="search-icon" aria-hidden="true">
-      <Icon name="search" size="1.2rem" />
-    </span>
-    <input
-      id={`${uid}-place-search`}
-      class="search-input"
-      name="placeSearch"
+<div class="aq-stack aq-gap-2 search-stack">
+  <div
+    id="navigator-search-host"
+    class="search-box-surface"
+    onfocusin={() => {
+      if (hasFilter) {
+        resultsCollapsed = false;
+      }
+    }}
+  >
+    <TextInput
       type="search"
-      data-place-search-input
-      aria-label="場所・施設・バス停を検索"
-      aria-keyshortcuts="/"
-      placeholder="場所・施設・駅・バス停を検索（/ で入力）"
+      searchLandmark={true}
       bind:value={query}
-      oninput={() => {
+      ariaLabel="場所・施設・バス停を検索"
+      placeholder="場所・施設・駅・バス停を検索 (/)"
+      onInput={() => {
         resultsCollapsed = false;
       }}
-      onfocus={() => {
-        if (hasFilter) {
-          resultsCollapsed = false;
-        }
-      }}
+      onClear={() => onClearSearch?.()}
     />
-    {#if hasFilter}
-      <Button
-        icon="close"
-        size="sm"
-        ariaLabel="検索条件をクリア"
-        onClick={() => onClearSearch?.()}
-      />
-    {/if}
   </div>
 
   <div class="chip-strip" role="group" aria-label="施設カテゴリ絞り込み">
@@ -119,85 +107,101 @@
         />
       </span>
     {/each}
+    {#if activeChipId !== null && query.trim().length === 0}
+      <span class="chip-surface">
+        <Chip
+          label="クリア"
+          icon="close"
+          tone="secondary"
+          onClick={() => onClearSearch?.()}
+        />
+      </span>
+    {/if}
   </div>
 
   {#if hasFilter}
     {#if resultsCollapsed}
-      <button
-        type="button"
-        class="results-collapsed-bar"
-        aria-expanded="false"
-        onclick={() => {
-          resultsCollapsed = false;
-        }}
-      >
-        <span class="aq-muted">
-          検索結果: <span class="mono">{results.length}</span> 件を表示
-        </span>
-        <span class="collapsed-right">
-          {#if activeChipId === "bus-transit"}
-            <Badge value="バス路線表示中" tone="primary" />
-          {/if}
-          <Icon name="expand_more" size="1.15rem" />
-        </span>
-      </button>
+      <div class="results-collapsed-surface">
+        <Button
+          variant="elevated"
+          size="sm"
+          icon="search"
+          trailingIcon="expand_more"
+          full={true}
+          onClick={() => {
+            resultsCollapsed = false;
+          }}
+        >
+          検索結果 {results.length} 件を表示
+        </Button>
+      </div>
     {:else}
-      <div class="results-card">
-        <div class="results-header">
-          <span class="aq-muted">
-            検索結果: <span class="mono">{results.length}</span> 件
-          </span>
-          <span class="collapsed-right">
-            {#if activeChipId === "bus-transit"}
-              <Badge value="バス路線表示中" tone="primary" />
-            {/if}
-            {#if resultEntries.length > 0}
+      <div class="results-surface">
+        <Card
+          variant="elevated"
+          title={`検索結果 ${results.length} 件`}
+          icon="search"
+        >
+          {#snippet headerActions()}
+            <div class="aq-cluster aq-gap-1">
+              {#if activeChipId === "bus-transit"}
+                <Badge value="バス路線" tone="primary" />
+              {/if}
+              {#if resultEntries.length > 0}
+                <Button
+                  icon="expand_more"
+                  size="sm"
+                  ariaLabel="検索結果リストを折りたたむ"
+                  title="折りたたむ"
+                  onClick={() => {
+                    resultsCollapsed = true;
+                  }}
+                />
+              {/if}
               <Button
-                icon="chevron_left"
+                icon="close"
                 size="sm"
-                ariaLabel="検索結果リストを折りたたむ"
-                title="検索結果リストを折りたたむ"
-                onClick={() => {
-                  resultsCollapsed = true;
-                }}
+                ariaLabel="検索条件をクリア"
+                title="クリア"
+                onClick={() => onClearSearch?.()}
               />
-            {/if}
-          </span>
-        </div>
+            </div>
+          {/snippet}
 
-        {#if resultEntries.length > 0}
-          <div class="results-list">
-            {#each resultEntries as entry (entry.key)}
-              <button
-                type="button"
-                class="result-row"
-                onclick={() => onSelectResult?.(entry.item)}
-              >
-                <span
-                  class="result-icon"
-                  style={`color: ${entry.catSpec.defaultColor};`}
+          {#if resultEntries.length > 0}
+            <div class="results-list">
+              {#each resultEntries as entry (entry.key)}
+                <button
+                  type="button"
+                  class="result-row"
+                  onclick={() => onSelectResult?.(entry.item)}
                 >
-                  <Icon name={entry.catSpec.icon} size="1.2rem" />
-                </span>
-                <span class="result-body">
-                  <span class="result-title">{entry.title}</span>
-                  <span class="aq-muted result-meta">
-                    {entry.catSpec.label}
-                    {#if entry.item.distanceM !== undefined}
-                      · <span class="mono"
-                        >{formatDistanceM(entry.item.distanceM)}</span
-                      >
-                    {/if}
+                  <span
+                    class="result-icon"
+                    style={`color: ${entry.catSpec.defaultColor};`}
+                  >
+                    <Icon name={entry.catSpec.icon} size="1.2rem" />
                   </span>
-                </span>
-              </button>
-            {/each}
-          </div>
-        {:else}
-          <p class="aq-muted empty-text">
-            該当する場所・施設が見つかりませんでした。
-          </p>
-        {/if}
+                  <span class="result-body">
+                    <span class="aq-truncate result-title">{entry.title}</span>
+                    <span class="aq-muted result-meta">
+                      {entry.catSpec.label}
+                      {#if entry.item.distanceM !== undefined}
+                        · <span class="mono"
+                          >{formatDistanceM(entry.item.distanceM)}</span
+                        >
+                      {/if}
+                    </span>
+                  </span>
+                </button>
+              {/each}
+            </div>
+          {:else}
+            <p class="aq-muted empty-text">
+              該当する場所・施設が見つかりませんでした。
+            </p>
+          {/if}
+        </Card>
       </div>
     {/if}
   {/if}
@@ -208,9 +212,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem;
-    padding-block-end: 0.15rem;
-    pointer-events: auto;
+    gap: var(--aq-space-1);
   }
 
   .chip-strip::-webkit-scrollbar {
@@ -219,34 +221,19 @@
 
   .chip-surface {
     flex-shrink: 0;
-    background-color: var(--surface-container-high);
-    border-radius: var(--aq-radius-full);
+    background-color: var(--surface-container-low);
+    border-radius: var(--aq-radius-sm);
     box-shadow: var(--aq-shadow-1);
-  }
-
-  .collapsed-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
   }
 
   .empty-text {
     margin: 0;
-    padding: 0.4rem 0.35rem;
-    font-size: 0.82rem;
-  }
-
-  .floating-search-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    inline-size: 100%;
-    min-inline-size: 0;
+    font-size: 0.84rem;
   }
 
   .result-body {
     display: flex;
-    flex: 1;
+    flex: 1 1 auto;
     flex-direction: column;
     min-inline-size: 0;
   }
@@ -259,149 +246,63 @@
 
   .result-meta {
     font-size: 0.78rem;
-    line-height: 1.25;
+    line-height: 1.3;
   }
 
   .result-row {
     display: flex;
     justify-content: flex-start;
     align-items: center;
-    gap: 0.55rem;
+    gap: var(--aq-space-2);
     inline-size: 100%;
-    min-block-size: 2.75rem;
+    min-block-size: var(--aq-control-min-h-md);
     margin: 0;
-    padding: 0.45rem 0.55rem;
-    font: inherit;
+    padding: var(--aq-space-2);
     text-align: start;
     color: var(--on-surface);
     background: transparent;
     border: 0;
-    border-radius: 0.65rem;
+    border-radius: var(--aq-radius-md);
     cursor: pointer;
   }
 
-  .result-row:hover {
-    background-color: var(--surface-container-highest);
+  @media (hover: hover) {
+    .result-row:hover {
+      background-color: var(--aq-hover-overlay);
+    }
   }
 
   .result-title {
-    overflow: hidden;
     font-size: 0.88rem;
-    font-weight: 500;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: 600;
   }
 
-  .results-card {
-    display: flex;
-    flex: 0 1 auto;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-block-size: 0;
-    max-block-size: min(22rem, 44dvh);
-    padding: 0.55rem 0.55rem 0.45rem;
-    overflow: hidden;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 1rem;
-    box-shadow: var(--aq-shadow-2);
-    pointer-events: auto;
-  }
-
-  .results-collapsed-bar {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.5rem;
-    inline-size: 100%;
-    padding: 0.45rem 0.85rem;
-    font: inherit;
-    font-size: 0.82rem;
-    color: var(--on-surface);
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-full);
-    box-shadow: var(--aq-shadow-2);
-    cursor: pointer;
-    pointer-events: auto;
-  }
-
-  .results-collapsed-bar:hover {
-    background-color: var(--surface-container-highest);
-  }
-
-  .results-header {
-    display: flex;
-    flex-shrink: 0;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.4rem;
-    padding-inline: 0.35rem;
-    font-size: 0.8rem;
+  .results-collapsed-surface {
+    align-self: flex-start;
   }
 
   .results-list {
     display: flex;
     flex-direction: column;
-    min-block-size: 0;
+    max-block-size: min(17rem, 36dvh);
+    margin-inline: calc(var(--aq-space-1) * -1);
+    padding-inline: var(--aq-space-1);
     overflow-y: auto;
-    border-radius: 0.65rem;
   }
 
-  .search-icon {
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    color: var(--on-surface-variant);
-  }
-
-  .search-input {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-    block-size: 100%;
-    padding: 0;
-    font-family: var(--aq-font-sans);
-    font-size: 0.92rem;
-    color: var(--on-surface);
-    background: transparent;
-    border: none;
-    outline: none;
-  }
-
-  .search-input:focus-visible {
-    outline: none;
-  }
-
-  .search-input::-webkit-search-cancel-button,
-  .search-input::-webkit-search-decoration {
-    margin: 0;
-    -webkit-appearance: none;
-    appearance: none;
-  }
-
-  .search-input::placeholder {
-    color: var(--on-surface-variant);
-    opacity: 0.85;
-  }
-
-  .search-pill {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    gap: 0.45rem;
-    block-size: 2.85rem;
-    padding-inline: 0.85rem 0.35rem;
-    background-color: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: var(--aq-radius-full);
+  .results-surface :global(.aq-card) {
+    background-color: var(--surface-container);
     box-shadow: var(--aq-shadow-2);
-    pointer-events: auto;
   }
 
-  .search-pill:focus-within {
-    outline: 2px solid var(--primary);
-    outline-offset: 2px;
+  .search-box-surface :global(.aq-input-box) {
+    background-color: var(--surface-container);
+    box-shadow: var(--aq-shadow-2);
+  }
+
+  .search-stack {
+    inline-size: 100%;
+    min-inline-size: 0;
   }
 
   @media (max-width: 759.98px) {

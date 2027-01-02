@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **44**
-- 総行数: **8,301** 行
+- 総行数: **8,375** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -23,7 +23,7 @@
 | `src/core`      | `src/core/oscBridge.ts`                      |  325 | Tauri 専用ループバック限定 OSC 位置受信・設定永続化・テレメトリ調停ブリッジ（Tauri 動的分離）                      |
 | `src/core`      | `src/core/platform.ts`                       |   44 | 実行環境判定および安全な localStorage 永続化ヘルパー                                                               |
 | `src/core`      | `src/core/routingAdapter.ts`                 |  174 | マルチモーダル経路探索アダプタ（幹線優先・交通機関徒歩フォールバック制御）                                         |
-| `src/core`      | `src/core/settingsCategories.ts`             |  310 | 単一 DOM ナビゲーションタブおよび共通設定ダイアログのカテゴリ定義モジュール                                        |
+| `src/core`      | `src/core/settingsCategories.ts`             |  330 | 単一 DOM ナビゲーションタブおよび共通設定ダイアログのカテゴリ定義モジュール                                        |
 | `src/core`      | `src/core/telemetryService.ts`               |  154 | OSC 受信購読（単調非減少 ms 時刻優先）およびテレメトリ送信結果フィードバック補助                                   |
 | `src/core`      | `src/core/types.ts`                          |   95 | アプリ固有の補助型定義（地図・経路・テレメトリ基盤型は @ankred/toolkit-machirun を利用）                           |
 | `src/core`      | `src/core/updater.ts`                        |  140 | デスクトップアプリ専用ソフトウェア自動更新アダプタ（`aquarim` ヘッドレス更新コントローラ利用・Tauri 動的分離）     |
@@ -34,7 +34,7 @@
 | `src/states`    | `src/states/mapState.svelte.ts`              |  319 | クラウド地図・背景・座標変換・境界・カメラ視点のリアクティブ状態管理（Svelte 5 Runes クラス）                      |
 | `src/states`    | `src/states/routeState.svelte.ts`            |  448 | マルチモーダル経路探索・ピン留め端点・進行評価・自動再探索のリアクティブ状態管理                                   |
 | `src/states`    | `src/states/searchState.svelte.ts`           |  160 | 検索クエリ・カテゴリチップ・25m 量子化参照・地物詳細選択のリアクティブ状態管理                                     |
-| `src/states`    | `src/states/uiState.svelte.ts`               |  119 | ナビゲーターの UI・テーマ・ダイアログ・ナビゲーション状態管理（Svelte 5 Runes クラス）                             |
+| `src/states`    | `src/states/uiState.svelte.ts`               |  173 | ナビゲーターの UI・テーマ・ダイアログ・ナビゲーション状態管理（Svelte 5 Runes クラス）                             |
 | `src/states`    | `src/states/vrOverlayState.svelte.ts`        |  522 | Tauri デスクトップ専用：SteamVR オーバーレイ状態管理・最新 1 件合流同期・設定ロールバック                          |
 | `src/states`    | `src/states/windowState.svelte.ts`           |   19 | Tauri ボーダーレスウィンドウ操作アダプタの遅延読み込み・共有状態管理                                               |
 | `src-tauri`     | `src-tauri/build.rs`                         |    5 | Tauri v2 ビルドスクリプト                                                                                          |
@@ -201,6 +201,7 @@ flowchart LR
 | `function` | `export function buildNavigationItems( isDesktop: boolean, ): readonly NavigationItemSpec[]`                                                                                                                                    | `src/core/settingsCategories.ts`             | 実行環境に応じた単一 DOM ナビゲーション項目一覧を返す                                                                    |
 | `function` | `export function buildSettingsCategories( isDesktop: boolean, ): readonly SettingsCategoryItem[]`                                                                                                                               | `src/core/settingsCategories.ts`             | 実行環境に応じた共通設定ダイアログのカテゴリ一覧を返す                                                                   |
 | `function` | `export function sanitizeWorkspaceTab( tabId: WorkspaceTabId, isDesktop: boolean, ): WorkspaceTabId`                                                                                                                            | `src/core/settingsCategories.ts`             | 指定タブ ID が現在の実行環境で有効か検証し、無効時は `"explore"` へ丸める                                                |
+| `function` | `export function resolveActiveNavigationId(state: { readonly settingsOpen: boolean; readonly drawerOpen: boolean; readonly activeTab: WorkspaceTabId; }): NavigationItemId`                                                     | `src/core/settingsCategories.ts`             | 現在のダイアログ開閉・ドロワー開閉・選択中タブから、`AppNav` でアクティブ表示すべき項目 ID を解決する                    |
 | `function` | `export function resolveTelemetryFlushFeedback( result: TelemetryFlushResult, lastErrorMessage: string = "", ): TelemetryFlushFeedback`                                                                                         | `src/core/telemetryService.ts`               | 構造化 `TelemetryFlushResult` から誤解のない UI メッセージを解決する                                                     |
 | `function` | `export function resolveOscEventTimestampMs( event: OscPoseEvent, nowFn: () => number = Date.now, ): number`                                                                                                                    | `src/core/telemetryService.ts`               | OSC イベントから単調非減少 ms タイムスタンプを優先解決する                                                               |
 | `function` | `export async function attachOscPoseTelemetrySubscription( options: OscPoseSubscriptionOptions, ): Promise<void>`                                                                                                               | `src/core/telemetryService.ts`               | OSC 位置購読を `disposed` ガード付きで登録し、平滑化・方位補正済み `PositionSnapshot` をテレメトリへ記録する             |
